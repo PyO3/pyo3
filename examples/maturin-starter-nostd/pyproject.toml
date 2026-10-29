@@ -3,7 +3,7 @@ requires = ["maturin>=1,<2"]
 build-backend = "maturin"
 
 [project]
-name = "maturin-starter"
+name = "maturin-starter-nostd"
 version = "0.1.0"
 classifiers = [
     "License :: OSI Approved :: MIT License",
