@@ -193,10 +193,6 @@ extern_libpython! {
 
 // skipped _Py_GetThreadLocal_Addr
 
-// skipped _Py_ThreadID
-
-// skipped _Py_IsOwnedByCurrentThread
-
 #[cfg(GraalPy)]
 extern_libpython! {
     #[cfg(GraalPy)]

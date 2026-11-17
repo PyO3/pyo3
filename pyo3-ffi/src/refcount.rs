@@ -187,15 +187,8 @@ extern_libpython! {
 
 #[inline(always)]
 pub unsafe fn Py_INCREF(op: *mut PyObject) {
-    // On limited API, the free-threaded build, or with refcount debugging, let the interpreter do refcounting
-    // TODO: reimplement the logic in the header in the free-threaded build, for a little bit of performance.
-    #[cfg(any(
-        Py_GIL_DISABLED,
-        Py_LIMITED_API,
-        py_sys_config = "Py_REF_DEBUG",
-        GraalPy,
-        PyPy
-    ))]
+    // On limited API or with refcount debugging, let the interpreter do refcounting.
+    #[cfg(any(Py_LIMITED_API, py_sys_config = "Py_REF_DEBUG", GraalPy, PyPy))]
     {
         // _Py_IncRef was added to the ABI in 3.10; skips null checks
         #[cfg(all(Py_3_10, not(PyPy)))]
@@ -210,15 +203,29 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
     }
 
     // version-specific builds are allowed to directly manipulate the reference count
-    #[cfg(not(any(
-        Py_GIL_DISABLED,
-        Py_LIMITED_API,
-        py_sys_config = "Py_REF_DEBUG",
-        GraalPy,
-        PyPy
-    )))]
+    #[cfg(not(any(Py_LIMITED_API, py_sys_config = "Py_REF_DEBUG", GraalPy, PyPy)))]
     {
-        #[cfg(all(Py_3_14, target_pointer_width = "64"))]
+        #[cfg(Py_GIL_DISABLED)]
+        {
+            use core::sync::atomic::Ordering::SeqCst;
+
+            let local = (*op).ob_ref_local.load(Relaxed);
+            let new_local = local.wrapping_add(1);
+            if new_local == 0 {
+                return;
+            }
+            match free_threaded::_Py_IsOwnedByCurrentThread(op) {
+                Some(true) => (*op).ob_ref_local.store(new_local, Relaxed),
+                Some(false) => {
+                    (*op)
+                        .ob_ref_shared
+                        .fetch_add(1_isize << _Py_REF_SHARED_SHIFT, SeqCst);
+                }
+                None => _Py_IncRef(op),
+            }
+        }
+
+        #[cfg(all(not(Py_GIL_DISABLED), Py_3_14, target_pointer_width = "64"))]
         {
             let cur_refcnt = (*op).ob_refcnt.ob_refcnt;
             if (cur_refcnt as i32) < 0 {
@@ -227,7 +234,12 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
             (*op).ob_refcnt.ob_refcnt = cur_refcnt.wrapping_add(1);
         }
 
-        #[cfg(all(Py_3_12, not(Py_3_14), target_pointer_width = "64"))]
+        #[cfg(all(
+            not(Py_GIL_DISABLED),
+            Py_3_12,
+            not(Py_3_14),
+            target_pointer_width = "64"
+        ))]
         {
             let cur_refcnt = (*op).ob_refcnt.ob_refcnt_split[crate::PY_BIG_ENDIAN];
             let new_refcnt = cur_refcnt.wrapping_add(1);
@@ -237,7 +249,7 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
             (*op).ob_refcnt.ob_refcnt_split[crate::PY_BIG_ENDIAN] = new_refcnt;
         }
 
-        #[cfg(all(Py_3_12, target_pointer_width = "32"))]
+        #[cfg(all(not(Py_GIL_DISABLED), Py_3_12, target_pointer_width = "32"))]
         {
             if _Py_IsImmortal(op) != 0 {
                 return;
@@ -245,7 +257,7 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
             (*op).ob_refcnt.ob_refcnt += 1
         }
 
-        #[cfg(not(Py_3_12))]
+        #[cfg(all(not(Py_GIL_DISABLED), not(Py_3_12)))]
         {
             (*op).ob_refcnt += 1
         }
@@ -255,9 +267,101 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
     }
 }
 
-// skipped _Py_DecRefShared
 // skipped _Py_DecRefSharedDebug
-// skipped _Py_MergeZeroLocalRefcount
+
+#[cfg(all(
+    Py_GIL_DISABLED,
+    not(Py_LIMITED_API),
+    not(any(py_sys_config = "Py_REF_DEBUG", GraalPy))
+))]
+mod free_threaded {
+    use super::PyObject;
+    use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    extern_libpython! {
+        pub(super) fn _Py_DecRefShared(o: *mut PyObject);
+        pub(super) fn _Py_MergeZeroLocalRefcount(o: *mut PyObject);
+    }
+
+    #[inline(always)]
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "returns `None` on targets where reading the thread id is not implemented"
+    )]
+    unsafe fn _Py_ThreadId() -> Option<libc::uintptr_t> {
+        // Mirrors the platform-specific branches of CPython's `_Py_ThreadId`; the value must
+        // be identical to the one CPython stores in `ob_tid`.
+        #[cfg(all(
+            target_pointer_width = "64",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ))]
+        {
+            use core::arch::asm;
+
+            let tid: libc::uintptr_t;
+            #[cfg(target_arch = "x86_64")]
+            if cfg!(windows) {
+                asm!(
+                    "mov {tid}, gs:[0x30]",
+                    tid = out(reg) tid,
+                    options(pure, readonly, nostack, preserves_flags),
+                );
+            } else if cfg!(target_vendor = "apple") {
+                asm!(
+                    "mov {tid}, gs:0",
+                    tid = out(reg) tid,
+                    options(pure, readonly, nostack, preserves_flags),
+                );
+            } else {
+                asm!(
+                    "mov {tid}, fs:0",
+                    tid = out(reg) tid,
+                    options(pure, readonly, nostack, preserves_flags),
+                );
+            }
+
+            #[cfg(target_arch = "aarch64")]
+            if cfg!(windows) {
+                asm!(
+                    "mov {tid}, x18",
+                    tid = out(reg) tid,
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            } else if cfg!(target_vendor = "apple") {
+                asm!(
+                    "mrs {tid}, tpidrro_el0",
+                    tid = out(reg) tid,
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            } else {
+                asm!(
+                    "mrs {tid}, tpidr_el0",
+                    tid = out(reg) tid,
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            }
+
+            Some(tid)
+        }
+
+        #[cfg(not(all(
+            target_pointer_width = "64",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        )))]
+        {
+            None
+        }
+    }
+
+    #[inline(always)]
+    pub(super) unsafe fn _Py_IsOwnedByCurrentThread(op: *mut PyObject) -> Option<bool> {
+        _Py_ThreadId().map(|tid| {
+            // CPython can clear ob_tid concurrently when merging reference counts.
+            let owner = AtomicUsize::from_ptr(&raw mut (*op).ob_tid);
+            owner.load(Relaxed) == tid
+        })
+    }
+}
 
 #[inline(always)]
 #[cfg_attr(
@@ -265,13 +369,13 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
     track_caller
 )]
 pub unsafe fn Py_DECREF(op: *mut PyObject) {
-    // On limited API, the free-threaded build, or with refcount debugging, let the interpreter do refcounting
-    // On 3.12+ we implement refcount debugging to get better assertion locations on negative refcounts
-    // TODO: reimplement the logic in the header in the free-threaded build, for a little bit of performance.
+    // On limited API, or with refcount debugging on free-threaded / older builds,
+    // let the interpreter do refcounting. On 3.12+ non-free-threaded builds we
+    // implement refcount debugging to get better assertion locations on negative
+    // refcounts.
     #[cfg(any(
-        Py_GIL_DISABLED,
         Py_LIMITED_API,
-        all(py_sys_config = "Py_REF_DEBUG", not(Py_3_12)),
+        all(py_sys_config = "Py_REF_DEBUG", any(Py_GIL_DISABLED, not(Py_3_12))),
         GraalPy,
         PyPy
     ))]
@@ -289,14 +393,32 @@ pub unsafe fn Py_DECREF(op: *mut PyObject) {
     }
 
     #[cfg(not(any(
-        Py_GIL_DISABLED,
         Py_LIMITED_API,
-        all(py_sys_config = "Py_REF_DEBUG", not(Py_3_12)),
+        all(py_sys_config = "Py_REF_DEBUG", any(Py_GIL_DISABLED, not(Py_3_12))),
         GraalPy,
         PyPy
     )))]
     {
-        #[cfg(Py_3_12)]
+        #[cfg(Py_GIL_DISABLED)]
+        {
+            let local = (*op).ob_ref_local.load(Relaxed);
+            if local == _Py_IMMORTAL_REFCNT_LOCAL {
+                return;
+            }
+            match free_threaded::_Py_IsOwnedByCurrentThread(op) {
+                Some(true) => {
+                    let local = local.wrapping_sub(1);
+                    (*op).ob_ref_local.store(local, Relaxed);
+                    if local == 0 {
+                        free_threaded::_Py_MergeZeroLocalRefcount(op);
+                    }
+                }
+                Some(false) => free_threaded::_Py_DecRefShared(op),
+                None => _Py_DecRef(op),
+            }
+        }
+
+        #[cfg(all(not(Py_GIL_DISABLED), Py_3_12))]
         if _Py_IsImmortal(op) != 0 {
             return;
         }
@@ -307,7 +429,7 @@ pub unsafe fn Py_DECREF(op: *mut PyObject) {
         #[cfg(py_sys_config = "Py_REF_DEBUG")]
         _Py_DECREF_DecRefTotal();
 
-        #[cfg(Py_3_12)]
+        #[cfg(all(not(Py_GIL_DISABLED), Py_3_12))]
         {
             (*op).ob_refcnt.ob_refcnt -= 1;
 
@@ -323,7 +445,7 @@ pub unsafe fn Py_DECREF(op: *mut PyObject) {
             }
         }
 
-        #[cfg(not(Py_3_12))]
+        #[cfg(all(not(Py_GIL_DISABLED), not(Py_3_12)))]
         {
             (*op).ob_refcnt -= 1;
 

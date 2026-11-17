@@ -338,3 +338,57 @@ fn test_inc_dec_ref_immortal() {
         assert_eq!(obj._get_refcnt(py), ref_count);
     })
 }
+
+#[test]
+#[cfg(all(Py_GIL_DISABLED, not(Py_LIMITED_API)))]
+fn test_inc_dec_ref_free_threaded_owning_thread() {
+    use core::sync::atomic::Ordering::Relaxed;
+
+    Python::attach(|py| {
+        let obj = crate::types::PyList::empty(py);
+        let ptr = obj.as_ptr();
+        let local = || unsafe { (*ptr).ob_ref_local.load(Relaxed) };
+
+        let (initial_local, initial_total) = (local(), obj._get_refcnt());
+
+        unsafe { Py_INCREF(ptr) };
+        assert_eq!(local(), initial_local + 1);
+        assert_eq!(obj._get_refcnt(), initial_total + 1);
+
+        unsafe { Py_DECREF(ptr) };
+        assert_eq!(local(), initial_local);
+        assert_eq!(obj._get_refcnt(), initial_total);
+    })
+}
+
+#[test]
+#[cfg(all(Py_GIL_DISABLED, not(Py_LIMITED_API)))]
+#[cfg(not(target_arch = "wasm32"))] // needs threads
+fn test_inc_dec_ref_free_threaded_other_thread() {
+    use core::sync::atomic::Ordering::Relaxed;
+
+    Python::attach(|py| {
+        let obj = crate::types::PyList::empty(py).unbind();
+        let local = || unsafe { (*obj.as_ptr()).ob_ref_local.load(Relaxed) };
+
+        let (initial_local, initial_total) = (local(), obj._get_refcnt(py));
+
+        py.detach(|| {
+            std::thread::scope(|s| {
+                s.spawn(|| {
+                    Python::attach(|py| {
+                        let ptr = obj.as_ptr();
+
+                        unsafe { Py_INCREF(ptr) };
+                        assert_eq!(local(), initial_local);
+                        assert_eq!(obj._get_refcnt(py), initial_total + 1);
+
+                        unsafe { Py_DECREF(ptr) };
+                        assert_eq!(local(), initial_local);
+                        assert_eq!(obj._get_refcnt(py), initial_total);
+                    })
+                });
+            });
+        });
+    })
+}
