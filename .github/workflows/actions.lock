@@ -41,10 +41,12 @@ workflows:
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
+        - 'astral-sh/setup-uv@v10.3.3'
         - 'astral-sh/setup-uv@v10.4.0'
         - 'bytecodealliance/actions@9152e710e9f7182e4c29ad218e4f335a7b203613'
         - 'bytecodealliance/setup-wasi-sdk-action@77d09f3df1e8da344d8403cf8631af8977938b4c'
         - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+        - 'emscripten-core/setup-emsdk@v16'
         - 'obi1kenobi/cargo-semver-checks-action@v2.9'
         - 'pyo3/maturin-action@v1.51.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
@@ -145,6 +147,11 @@ dependencies:
         commit: 'sha1-c18668ad3cf93ea998bef934396af7bb5c839dc7'
         owner_id: 115962839
         repo_id: 846733598
+    'astral-sh/setup-uv@v10.3.3':
+        ref: 'v10.3.3'
+        commit: 'sha1-68559e99cc807c1eb7e9238fd43a15bba460eec2'
+        owner_id: 115962839
+        repo_id: 846733598
     'astral-sh/setup-uv@v10.4.0':
         ref: 'v10.4.0'
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
@@ -180,6 +187,11 @@ dependencies:
         commit: 'sha1-ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         owner_id: 1588572
         repo_id: 265601040
+    'emscripten-core/setup-emsdk@v16':
+        ref: 'v16'
+        commit: 'sha1-4528d102f7230f0e7b276855c01ea1159be0e984'
+        owner_id: 46011144
+        repo_id: 203863565
     'obi1kenobi/cargo-semver-checks-action@v2.9':
         ref: 'v2.9'
         commit: 'sha1-6b69fcf40e9b5fb17adeb57e4b6ecd020649a239'
