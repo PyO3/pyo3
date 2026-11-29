@@ -129,5 +129,5 @@ Python::attach(|py| {
 });
 ```
 
-[`Python::version()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_str
+[`Python::version_str()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_str
 [`Python::version_info()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_info
