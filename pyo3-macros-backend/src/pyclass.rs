@@ -2325,7 +2325,7 @@ fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Optio
 
     Ok(Some(if let Some(ord) = options.ord {
         quote_spanned! { ord.span() =>
-            #pyo3_path::impl_::pyclass::compare_ord(py, self_val, other, op)
+            #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op)
         }
     } else {
         quote_spanned! { eq.span() =>

@@ -76,8 +76,14 @@ pub fn compare_eq<T: PartialEq>(py: Python<'_>, left: &T, right: &T, op: Compare
 }
 
 /// Similar to [`compare_eq`], but for full ordering comparisons.
+/// (`PartialOrd` implies `PartialEq`.)
 #[inline]
-pub fn compare_ord<T: PartialOrd>(py: Python<'_>, left: &T, right: &T, op: CompareOp) -> Py<PyAny> {
+pub fn compare_eq_ord<T: PartialOrd>(
+    py: Python<'_>,
+    left: &T,
+    right: &T,
+    op: CompareOp,
+) -> Py<PyAny> {
     let compares_true = match op {
         CompareOp::Eq => left == right,
         CompareOp::Ne => left != right,
