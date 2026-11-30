@@ -84,9 +84,13 @@ impl<'py> PyBytesWriter<'py> {
 
     /// Set the length of the internal buffer to `new_len`. The new bytes are uninitialized.
     ///
+    /// On error the writer is left unchanged (CPython doesn't document this so it might change
+    /// in future).
+    ///
     /// # Safety
-    /// The caller must ensure the new bytes are initialized. This will also make all pointers
-    /// returned by `as_mut_ptr` invalid, so the caller must not hold any references to the buffer
+    ///
+    /// On succes, the caller must ensure the new bytes are initialized. This will also make all
+    /// pointers returned by `as_mut_ptr` invalid, so the caller must not hold any references to the buffer
     /// across this call.
     #[inline]
     #[cfg(not(Py_LIMITED_API))]
@@ -237,6 +241,47 @@ mod tests {
         Python::attach(|py| {
             let writer = PyBytesWriter::with_capacity(py, 0).unwrap();
             assert!(writer.is_empty());
+        });
+    }
+
+    #[test]
+    #[cfg(not(any(Py_LIMITED_API, PyPy, GraalPy)))]
+    fn failed_growth_preserves_contents() {
+        Python::attach(|py| {
+            for prefix in [b"hello".as_slice(), &[b'A'; 1024]] {
+                let mut writer = PyBytesWriter::with_capacity(py, 0).unwrap();
+                writer.write_bytes(prefix).unwrap();
+
+                // SAFETY: This call will fail so the bytes are still initialized
+                let err = unsafe { writer.set_len(ffi::PY_SSIZE_T_MAX as usize) }.unwrap_err();
+                assert!(err.is_instance_of::<crate::exceptions::PyOverflowError>(py));
+                assert_eq!(writer.len(), prefix.len());
+
+                let bytes: Bound<'_, PyBytes> = writer.try_into().unwrap();
+                assert_eq!(crate::types::PyBytesMethods::as_bytes(&bytes), prefix);
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(not(Py_LIMITED_API))]
+    fn finish_with_size_rejects_size_past_end() {
+        Python::attach(|py| {
+            for capacity in [0, 1024] {
+                let mut writer = PyBytesWriter::with_capacity(py, capacity).unwrap();
+                writer.write_bytes(b"abc").unwrap();
+                // SAFETY: Shrinking does not introduce uninitialized bytes.
+                unsafe { writer.set_len(2).unwrap() };
+
+                let writer = ManuallyDrop::new(writer);
+                // SAFETY: Finish consumes the writer, including on error.
+                let err = unsafe {
+                    ffi::compat::PyBytesWriter_FinishWithSize(writer.writer.as_ptr(), 3)
+                        .assume_owned_or_err(py)
+                }
+                .unwrap_err();
+                assert!(err.is_instance_of::<crate::exceptions::PyValueError>(py));
+            }
         });
     }
 
