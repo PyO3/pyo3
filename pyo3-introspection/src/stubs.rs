@@ -143,10 +143,14 @@ fn dunder_all_stubs(module: &Module, imports: &Imports) -> Option<String> {
         // The introspection data carries an explicit `__all__`, it is more accurate than ours
         return None;
     }
-    let member_count = module.attributes.len()
-        + module.classes.len()
-        + module.functions.len()
-        + module.modules.len();
+    // `@typing.type_check_only` classes only exist in the stubs, so they are not in it at runtime
+    let classes = module
+        .classes
+        .iter()
+        .filter(|c| !is_type_check_only(c))
+        .collect::<Vec<_>>();
+    let member_count =
+        module.attributes.len() + classes.len() + module.functions.len() + module.modules.len();
     if member_count == 0 {
         // Nothing was ever added to the module, so it has no `__all__` at runtime either
         return None;
@@ -160,7 +164,7 @@ fn dunder_all_stubs(module: &Module, imports: &Imports) -> Option<String> {
             .attributes
             .iter()
             .map(|a| &a.name)
-            .chain(module.classes.iter().map(|c| &c.name))
+            .chain(classes.iter().map(|c| &c.name))
             .chain(module.functions.iter().map(|f| &f.name))
             .chain(module.modules.iter().map(|m| &m.name))
             .map(|name| Expr::Constant {
@@ -173,7 +177,19 @@ fn dunder_all_stubs(module: &Module, imports: &Imports) -> Option<String> {
     Some(buffer)
 }
 
+fn is_type_check_only(class: &Class) -> bool {
+    class.decorators.iter().any(|decorator| {
+        matches!(
+            decorator,
+            Expr::Attribute { value, attr }
+                if attr == "type_check_only"
+                    && matches!(&**value, Expr::Name { id } if id == "typing")
+        )
+    })
+}
+
 fn class_stubs(class: &Class, imports: &Imports) -> String {
+    let methods = emitted_methods(class).collect::<Vec<_>>();
     let mut buffer = String::new();
     for decorator in &class.decorators {
         buffer.push('@');
@@ -194,7 +210,7 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
     }
     buffer.push(':');
     if class.docstring.is_none()
-        && class.methods.is_empty()
+        && methods.is_empty()
         && class.attributes.is_empty()
         && class.inner_classes.is_empty()
     {
@@ -208,7 +224,7 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
         buffer.push_str("\n    ");
         push_indented(&mut buffer, "    ", &attribute_stubs(attribute, imports));
     }
-    for method in &class.methods {
+    for method in methods {
         // We do the indentation
         buffer.push_str("\n    ");
         push_indented(
@@ -223,6 +239,49 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
         push_indented(&mut buffer, "    ", &class_stubs(inner_class, imports));
     }
     buffer
+}
+
+/// The methods to write in the class stub
+fn emitted_methods(class: &Class) -> impl Iterator<Item = &Function> {
+    class
+        .methods
+        .iter()
+        .filter(|method| !is_redundant_object_method(method))
+}
+
+/// `__str__` and `__repr__` with the exact same signature as their `object` counterpart are
+/// inherited from `object` by every class, so declaring them again is redundant (ruff `PYI029`).
+///
+/// Methods with a docstring are kept to not lose documentation.
+fn is_redundant_object_method(method: &Function) -> bool {
+    let Arguments {
+        positional_only_arguments,
+        arguments,
+        vararg,
+        keyword_only_arguments,
+        kwarg,
+    } = &method.arguments;
+    matches!(method.name.as_str(), "__str__" | "__repr__")
+        && method.decorators.is_empty()
+        && !method.is_async
+        && method.docstring.is_none()
+        && matches!(
+            positional_only_arguments.as_slice(),
+            [Argument {
+                annotation: None,
+                default_value: None,
+                ..
+            }]
+        )
+        && arguments.is_empty()
+        && vararg.is_none()
+        && keyword_only_arguments.is_empty()
+        && kwarg.is_none()
+        && matches!(
+            &method.returns,
+            Some(Expr::Attribute { value, attr })
+                if attr == "str" && matches!(&**value, Expr::Name { id } if id == "builtins")
+        )
 }
 
 fn function_stubs(function: &Function, imports: &Imports, class_name: Option<&str>) -> String {
@@ -672,7 +731,7 @@ impl ReferencedNames {
         for decorator in &class.decorators {
             self.walk_expr(decorator);
         }
-        for method in &class.methods {
+        for method in emitted_methods(class) {
             self.walk_function(method);
         }
         for attr in &class.attributes {
@@ -1122,6 +1181,39 @@ mod tests {
         );
         // Nothing was added to an empty module, so it has no `__all__` at runtime either
         assert_eq!(module_stubs(&empty_module("bar"), &["foo"]), "");
+    }
+
+    /// A `@typing.type_check_only` class only exists in the stubs, so it is not exported at runtime
+    #[test]
+    fn test_dunder_all_skips_type_check_only_classes() {
+        let protocol = Class {
+            name: "Proto".into(),
+            bases: Vec::new(),
+            methods: Vec::new(),
+            attributes: Vec::new(),
+            decorators: vec![Expr::Attribute {
+                value: Box::new(Expr::Name {
+                    id: "typing".into(),
+                }),
+                attr: "type_check_only".into(),
+            }],
+            inner_classes: Vec::new(),
+            docstring: None,
+        };
+        let mut module = populated_module();
+        module.classes.insert(0, protocol.clone());
+        assert!(
+            module_stubs(&module, &["foo"])
+                .contains("__all__ = [\"CONST\", \"Zulu\", \"func\", \"sub\"]\n")
+        );
+        let module = Module {
+            classes: vec![protocol],
+            ..empty_module("bar")
+        };
+        assert_eq!(
+            module_stubs(&module, &["foo"]),
+            "from typing import type_check_only\n\n@type_check_only\nclass Proto: ...\n"
+        );
     }
 
     /// A `#[pymodule_init]` that is handed the module can add anything to it, so the module is

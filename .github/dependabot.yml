@@ -37,7 +37,9 @@ updates:
       default-days: 3
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
     cooldown:
@@ -71,7 +73,7 @@ updates:
       - "CI-skip-changelog"
 
   - package-ecosystem: "npm"
-    directory: "/.github/tools/netlify"
+    directory: "/ci/tools/netlify"
     schedule:
       interval: "quarterly"
     cooldown:
