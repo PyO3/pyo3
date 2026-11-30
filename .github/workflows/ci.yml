@@ -980,6 +980,26 @@ jobs:
       - run: uv run --project .. --isolated --only-group nox nox -s ${{matrix.checker}}
         working-directory: pytests
 
+  verify-nostd:
+    needs: [fmt]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
+          rustup default stable
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
+      - run: uv run --isolated --only-group nox nox -s verify-nostd
+
   conclusion:
     needs:
       - zizmor
