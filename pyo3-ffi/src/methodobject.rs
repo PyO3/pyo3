@@ -7,6 +7,7 @@ use core::ffi::{c_char, c_int, c_void};
 use core::{mem, ptr};
 
 #[cfg(all(not(Py_LIMITED_API), not(GraalPy)))]
+#[repr(C)]
 pub struct PyCFunctionObject {
     pub ob_base: PyObject,
     pub m_ml: *mut PyMethodDef,
