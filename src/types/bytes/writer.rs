@@ -89,7 +89,7 @@ impl<'py> PyBytesWriter<'py> {
     ///
     /// # Safety
     ///
-    /// On succes, the caller must ensure the new bytes are initialized. This will also make all
+    /// On success, the caller must ensure the new bytes are initialized. This will also make all
     /// pointers returned by `as_mut_ptr` invalid, so the caller must not hold any references to the buffer
     /// across this call.
     #[inline]
