@@ -36,15 +36,17 @@ use crate::{BoundObject, py_result_ext::PyResultExt, types::PyTuple};
 use crate::{Py, sync::PyOnceLock};
 #[cfg(not(Py_LIMITED_API))]
 use core::ffi::c_int;
+#[cfg(not(Py_LIMITED_API))]
+use core::ptr::null_mut;
 
 #[cfg(not(Py_LIMITED_API))]
 fn ensure_datetime_api(py: Python<'_>) -> PyResult<&'static PyDateTime_CAPI> {
-    if let Some(api) = unsafe { pyo3_ffi::PyDateTimeAPI().as_ref() } {
+    if let Some(api) = unsafe { ffi::PyDateTimeAPI().as_ref() } {
         Ok(api)
     } else {
         unsafe {
             PyDateTime_IMPORT();
-            pyo3_ffi::PyDateTimeAPI().as_ref()
+            ffi::PyDateTimeAPI().as_ref()
         }
         .ok_or_else(|| PyErr::fetch(py))
     }
@@ -400,6 +402,7 @@ impl PyDateTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
+            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
             unsafe {
                 (api.DateTime_FromDateAndTime)(
                     year,
@@ -409,7 +412,7 @@ impl PyDateTime {
                     c_int::from(minute),
                     c_int::from(second),
                     microsecond as c_int,
-                    opt_to_pyobj(tzinfo),
+                    tzinfo,
                     api.DateTimeType,
                 )
                 .assume_owned_or_err(py)
@@ -449,6 +452,7 @@ impl PyDateTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
+            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
             unsafe {
                 (api.DateTime_FromDateAndTimeAndFold)(
                     year,
@@ -458,7 +462,7 @@ impl PyDateTime {
                     c_int::from(minute),
                     c_int::from(second),
                     microsecond as c_int,
-                    opt_to_pyobj(tzinfo),
+                    tzinfo,
                     c_int::from(fold),
                     api.DateTimeType,
                 )
@@ -685,13 +689,14 @@ impl PyTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
+            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
             unsafe {
                 (api.Time_FromTime)(
                     c_int::from(hour),
                     c_int::from(minute),
                     c_int::from(second),
                     microsecond as c_int,
-                    opt_to_pyobj(tzinfo),
+                    tzinfo,
                     api.TimeType,
                 )
                 .assume_owned_or_err(py)
@@ -718,13 +723,14 @@ impl PyTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
+            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
             unsafe {
                 (api.Time_FromTimeAndFold)(
                     c_int::from(hour),
                     c_int::from(minute),
                     c_int::from(second),
                     microsecond as c_int,
-                    opt_to_pyobj(tzinfo),
+                    tzinfo,
                     fold as c_int,
                     api.TimeType,
                 )
@@ -1048,16 +1054,6 @@ impl PyDeltaAccess for Bound<'_, PyDelta> {
                 unsafe { PyDateTime_DELTA_GET_MICROSECONDS(self.as_ptr()) }
             }
         }
-    }
-}
-
-// Utility function which returns a borrowed reference to either
-// the underlying tzinfo or None.
-#[cfg(not(Py_LIMITED_API))]
-fn opt_to_pyobj(opt: Option<&Bound<'_, PyTzInfo>>) -> *mut ffi::PyObject {
-    match opt {
-        Some(tzi) => tzi.as_ptr(),
-        None => unsafe { ffi::Py_None() },
     }
 }
 

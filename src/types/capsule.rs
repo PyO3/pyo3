@@ -20,7 +20,7 @@ use alloc::ffi::CString;
 use core::ffi::CStr;
 use core::ffi::{c_char, c_int, c_void};
 use core::mem::offset_of;
-use core::ptr::{self, NonNull};
+use core::ptr::{self, NonNull, null};
 
 /// Represents a Python Capsule
 /// as described in [Capsules](https://docs.python.org/3/c-api/capsule.html#capsules):
@@ -502,20 +502,22 @@ impl<'py> PyCapsuleMethods<'py> for Bound<'py, PyCapsule> {
     }
 
     fn pointer_checked(&self, name: Option<&CStr>) -> PyResult<NonNull<c_void>> {
+        let name = name.map_or(null(), CStr::as_ptr);
         // SAFETY:
         // - `self.as_ptr()` is a valid object pointer
         // - `name_ptr` is either a valid C string or null
         // - thread is attached to the Python interpreter
-        let ptr = unsafe { ffi::PyCapsule_GetPointer(self.as_ptr(), name_ptr(name)) };
+        let ptr = unsafe { ffi::PyCapsule_GetPointer(self.as_ptr(), name) };
         NonNull::new(ptr).ok_or_else(|| PyErr::fetch(self.py()))
     }
 
     fn is_valid_checked(&self, name: Option<&CStr>) -> bool {
+        let name = name.map_or(null(), CStr::as_ptr);
         // SAFETY:
         // - `self.as_ptr()` is a valid object pointer
         // - `name_ptr` is either a valid C string or null
         // - thread is attached to the Python interpreter
-        let r = unsafe { ffi::PyCapsule_IsValid(self.as_ptr(), name_ptr(name)) };
+        let r = unsafe { ffi::PyCapsule_IsValid(self.as_ptr(), name) };
         r != 0
     }
 
@@ -632,13 +634,6 @@ fn ensure_no_error(py: Python<'_>) -> PyResult<()> {
         Err(err)
     } else {
         Ok(())
-    }
-}
-
-fn name_ptr(name: Option<&CStr>) -> *const c_char {
-    match name {
-        Some(name) => name.as_ptr(),
-        None => ptr::null(),
     }
 }
 

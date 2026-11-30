@@ -532,23 +532,13 @@ impl PyErr {
         module: Option<&CStr>,
         registry: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<()> {
-        let module_ptr = match module {
-            None => core::ptr::null_mut(),
-            Some(s) => s.as_ptr(),
-        };
-        let registry: *mut ffi::PyObject = match registry {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
+        let category = category.as_ptr();
+        let message = message.as_ptr();
+        let filename = filename.as_ptr();
+        let module = module.map_or(null(), CStr::as_ptr);
+        let registry = registry.map_or(null_mut(), Bound::as_ptr);
         error_on_negative(py, unsafe {
-            ffi::PyErr_WarnExplicit(
-                category.as_ptr(),
-                message.as_ptr(),
-                filename.as_ptr(),
-                lineno,
-                module_ptr,
-                registry,
-            )
+            ffi::PyErr_WarnExplicit(category, message, filename, lineno, module, registry)
         })
     }
 
