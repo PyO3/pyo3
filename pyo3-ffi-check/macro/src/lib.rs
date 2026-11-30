@@ -122,6 +122,16 @@ fn get_bindgen_name(name: &str, names: &HashSet<String>) -> String {
     name.to_owned()
 }
 
+// GraalPy exports these statics on Unix but doesn't declare them in its headers.
+// On windows we disable them in pyo3-ffi
+const GRAALPY_LINK_ONLY_STATICS: &[&str] = &[
+    "PyEnum_Type",
+    "PyFilter_Type",
+    "PyMap_Type",
+    "PyReversed_Type",
+    "PyZip_Type",
+];
+
 /// Macro which expands to multiple macro calls, one per pyo3-ffi static.
 #[proc_macro]
 pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
@@ -150,7 +160,8 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             continue;
         }
 
-        let is_pypy = pyo3_build_config::get().implementation() == PythonImplementation::PyPy;
+        let implementation = pyo3_build_config::get().implementation();
+        let is_pypy = implementation == PythonImplementation::PyPy;
         if is_pypy && static_name == "PySuper_Type" {
             // PyPy declares this in its headers but does not export it.
             continue;
@@ -171,12 +182,32 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             },
             &BINDGEN_STATIC_NAMES,
         );
-        if is_pypy && !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
-            // As with functions, PyPy may not yet offer all of the declared symbols.
+        let static_ident = Ident::new(static_name, Span::call_site());
+        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
+            if is_pypy {
+                // As with functions, PyPy may not yet offer all of the declared symbols.
+                continue;
+            }
+        }
+
+        if implementation == PythonImplementation::GraalPy
+            && GRAALPY_LINK_ONLY_STATICS.contains(&static_name)
+        {
+            if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
+                // GraalPy 25.4 doesn't declare these statics in its headers, just make sure
+                // it's exported
+                output.extend(quote!(#macro_name!(@link_only #static_ident);));
+            } else {
+                // Unexpectedly present; presumably has been added let's error and clean up
+                let message = format!(
+                    "GraalPy now declares static `{}` in its headers; please update GRAALPY_LINK_ONLY_STATICS",
+                    static_name
+                );
+                output.extend(quote!(compile_error!(#message)));
+            }
             continue;
         }
 
-        let static_ident = Ident::new(static_name, Span::call_site());
         let bindgen_ident = Ident::new(&bindgen_name, Span::call_site());
         output.extend(quote!(#macro_name!(#static_ident, #bindgen_ident);));
     }
