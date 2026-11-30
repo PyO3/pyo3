@@ -24,6 +24,7 @@ use crate::{BoundObject, Py, PyAny, Python};
 use crate::{exceptions::PyBaseException, ffi};
 use core::convert::Infallible;
 use core::ffi::CStr;
+use core::ptr::{null, null_mut};
 use err_state::{PyErrState, PyErrStateLazyFnOutput, PyErrStateNormalized};
 
 mod cast_error;
@@ -354,25 +355,16 @@ impl PyErr {
         base: Option<&Bound<'py, PyType>>,
         dict: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyType>> {
-        let base: *mut ffi::PyObject = match base {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
-
-        let dict: *mut ffi::PyObject = match dict {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
-
-        let doc_ptr = match doc.as_ref() {
-            Some(c) => c.as_ptr(),
-            None => core::ptr::null(),
-        };
+        let name = name.as_ptr();
+        let base = base.map_or(null_mut(), Bound::as_ptr);
+        // NB `dict` is owned (historical wart not worth fixing now)
+        let dict = dict.as_ref().map_or(null_mut(), Py::as_ptr);
+        let doc_ptr = doc.map_or(null(), CStr::as_ptr);
 
         // SAFETY: correct call to FFI function, return value is known to be a new
         // exception type or null on error
         unsafe {
-            ffi::PyErr_NewExceptionWithDoc(name.as_ptr(), doc_ptr, base, dict)
+            ffi::PyErr_NewExceptionWithDoc(name, doc_ptr, base, dict)
                 .assume_owned_or_err(py)
                 .cast_into_unchecked()
         }
