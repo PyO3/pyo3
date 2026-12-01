@@ -3,17 +3,17 @@
 #[cfg(pyo3_disable_reference_pool)]
 use crate::impl_::panic::PanicTrap;
 use crate::platform::prelude::*;
-use crate::{ffi, Py, PyAny, Python};
+use crate::{Py, PyAny, Python, ffi};
 
 #[cfg(not(pyo3_disable_reference_pool))]
-use crate::platform::sync::non_poison::Mutex;
+use crate::platform::sync::nonpoison::Mutex;
 use core::cell::Cell;
 #[cfg_attr(pyo3_disable_reference_pool, allow(unused_imports))]
 use core::mem;
 #[cfg(not(pyo3_disable_reference_pool))]
 use core::sync::atomic::{AtomicBool, Ordering};
 
-std::thread_local! {
+crate::platform::thread_local! {
     /// This is an internal counter in pyo3 monitoring whether this thread is attached to the interpreter.
     ///
     /// It will be incremented whenever an AttachGuard is created, and decremented whenever
@@ -92,21 +92,21 @@ impl AttachGuard {
             }
             // Cannot attach during GC traversal.
             Ok(ATTACH_FORBIDDEN_DURING_TRAVERSE) => {
-                return Err(AttachError::ForbiddenDuringTraverse)
+                return Err(AttachError::ForbiddenDuringTraverse);
             }
             // other cases handled below
             _ => {}
         }
 
         // SAFETY: always safe to call this
-        if unsafe { ffi::Py_IsInitialized() } == 0 {
-            return Err(AttachError::NotInitialized);
-        }
+        let is_initialized = unsafe { ffi::Py_IsInitialized() } != 0;
 
         // Py_IsInitialized() can return 1 while Py_InitializeEx is still
         // running (e.g. importing site.py). Block until any in-progress PyO3
         // initialization has fully completed.
-        crate::interpreter_lifecycle::wait_for_initialization();
+        if is_initialized {
+            crate::interpreter_lifecycle::wait_for_initialization();
+        }
 
         // Calling `PyGILState_Ensure` while finalizing may crash CPython in unpredictable
         // ways, we'll make a best effort attempt here to avoid that. (There's a time of
@@ -115,8 +115,11 @@ impl AttachGuard {
         // SAFETY: always safe to call this
         #[cfg(Py_3_13)]
         if unsafe { ffi::Py_IsFinalizing() } != 0 {
-            // If the interpreter is not initialized, we cannot attach.
             return Err(AttachError::Finalizing);
+        }
+
+        if !is_initialized {
+            return Err(AttachError::NotInitialized);
         }
 
         // SAFETY: We have done everything reasonable to ensure we're in a safe state to
@@ -300,9 +303,9 @@ impl SuspendAttach {
 
 impl Drop for SuspendAttach {
     fn drop(&mut self) {
-        ATTACH_COUNT.with(|c| c.set(self.count));
         // SAFETY: tstate come from call to PyEval_SaveThread and it was not re-attached yet
         unsafe { ffi::PyEval_RestoreThread(self.tstate) };
+        ATTACH_COUNT.with(|c| c.set(self.count));
         // Update counts of `Py<T>` that were dropped while not attached.
         #[cfg(not(pyo3_disable_reference_pool))]
         {
@@ -367,6 +370,7 @@ pub fn register_decref(obj: Py<PyAny>) {
 
 /// Private helper function to check if we are currently in a GC traversal (as detected by PyO3).
 #[cfg(any(not(Py_LIMITED_API), Py_3_11))]
+#[cfg_attr(not(wip_feature_std), expect(dead_code))] // keep code if not used to minimize refactoring friction
 pub(crate) fn is_in_gc_traversal() -> bool {
     ATTACH_COUNT
         .try_with(|c| c.get() == ATTACH_FORBIDDEN_DURING_TRAVERSE)
@@ -403,6 +407,8 @@ fn decrement_attach_count() {
 #[allow(clippy::undocumented_unsafe_blocks, reason = "tests")]
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
 
     use crate::ffi_ptr_ext::FfiPtrExt;
@@ -464,7 +470,7 @@ mod tests {
 
     #[test]
     #[cfg(all(not(pyo3_disable_reference_pool), not(target_arch = "wasm32")))] // We are building wasm Python with pthreads disabled
-    fn test_pyobject_drop_detached_doesnt_decrease_refcnt() {
+    fn test_pyobject_drop_detached_defers_decref_to_next_attach() {
         let obj = Python::attach(|py| {
             let obj = get_object(py);
             // Create a reference to drop while detached.
@@ -476,11 +482,17 @@ mod tests {
             // Drop reference in a separate (detached) thread.
             std::thread::spawn(move || drop(reference)).join().unwrap();
 
-            // The reference count should not have changed, it is remembered
-            // to release later.
-            assert_eq!(obj._get_refcnt(py), 2);
+            // On the GIL-enabled build, the reference count should not
+            // have changed, it is remembered to release later.
+            //
+            // On free-threaded builds, another thread could plausibly have
+            // already processed the decref. We could add test-only machinery
+            // (e.g. events or local pool) but that doesn't seem worth it.
             #[cfg(not(Py_GIL_DISABLED))]
-            assert!(pool_dec_refs_contains(&obj));
+            {
+                assert_eq!(obj._get_refcnt(py), 2);
+                assert!(pool_dec_refs_contains(&obj));
+            }
             obj
         });
 

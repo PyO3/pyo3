@@ -7,20 +7,20 @@ use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::internal_tricks::box_into_non_null;
 use crate::platform::prelude::*;
 use crate::py_result_ext::PyResultExt;
-use crate::{ffi, PyAny};
+use crate::{Bound, Python};
 #[cfg(RustPython)]
 use crate::{
+    Py,
     sync::PyOnceLock,
     types::{PyType, PyTypeMethods},
-    Py,
 };
-use crate::{Bound, Python};
+use crate::{PyAny, ffi};
 use crate::{PyErr, PyResult};
 use alloc::ffi::CString;
 use core::ffi::CStr;
 use core::ffi::{c_char, c_int, c_void};
 use core::mem::offset_of;
-use core::ptr::{self, NonNull};
+use core::ptr::{NonNull, null};
 
 /// Represents a Python Capsule
 /// as described in [Capsules](https://docs.python.org/3/c-api/capsule.html#capsules):
@@ -167,17 +167,6 @@ impl PyCapsule {
         }
     }
 
-    /// See [`PyCapsule::new_with_value`]
-    #[deprecated(since = "0.29.0", note = "use `PyCapsule::new_with_value` instead")]
-    pub fn new<T: 'static + Send>(
-        py: Python<'_>,
-        value: T,
-        name: Option<CString>,
-    ) -> PyResult<Bound<'_, Self>> {
-        #[allow(deprecated)]
-        Self::new_with_destructor(py, value, name, |_, _| {})
-    }
-
     /// Constructs a new capsule whose contents are `value`, associated with `name`.
     ///
     /// Also provides a destructor: when the `PyCapsule` is destroyed, it will be passed the original object,
@@ -228,45 +217,9 @@ impl PyCapsule {
         }
     }
 
-    /// See [`PyCapsule::new_with_value_and_destructor`]
-    #[deprecated(
-        since = "0.29.0",
-        note = "use `PyCapsule::new_with_value_and_destructor` instead"
-    )]
-    pub fn new_with_destructor<T: 'static + Send, F: FnOnce(T, *mut c_void) + Send + 'static>(
-        py: Python<'_>,
-        value: T,
-        name: Option<CString>,
-        destructor: F,
-    ) -> PyResult<Bound<'_, Self>> {
-        // Sanity check for capsule layout
-        debug_assert_eq!(offset_of!(CapsuleContents::<T, F>, value), 0);
-
-        let name_ptr = name
-            .as_ref()
-            .map_or(core::ptr::null(), |name| name.as_ptr());
-        let val = Box::into_raw(Box::new(CapsuleContents {
-            value,
-            destructor,
-            name,
-        }));
-
-        // SAFETY:
-        // - `val` is a non-null pointer to valid capsule data
-        // - `name_ptr` is either a valid C string or null
-        // - `destructor` will delete this data when called
-        // - thread is attached to the Python interpreter
-        // - `PyCapsule_New` returns a new reference or null on error
-        unsafe {
-            ffi::PyCapsule_New(val.cast(), name_ptr, Some(capsule_destructor::<T, F>))
-                .assume_owned_or_err(py)
-                .cast_into_unchecked()
-        }
-    }
-
     /// Constructs a new capsule from a raw pointer.
     ///
-    /// Unlike [`PyCapsule::new`], which stores a value and sets the capsule's pointer
+    /// Unlike [`PyCapsule::new_with_value`], which stores a value and sets the capsule's pointer
     /// to that value's address, this method uses the pointer directly. This is useful
     /// for APIs that expect the capsule to hold a specific address (e.g., a function
     /// pointer for FFI) rather than a pointer to owned data.
@@ -318,7 +271,7 @@ impl PyCapsule {
     /// This is the full-featured version of [`PyCapsule::new_with_pointer`], allowing
     /// a destructor to be called when the capsule is garbage collected.
     ///
-    /// Unlike [`PyCapsule::new_with_destructor`], the destructor here must be a raw
+    /// Unlike [`PyCapsule::new_with_value_and_destructor`], the destructor here must be a raw
     /// `extern "C"` function pointer, not a Rust closure. This is because there is
     /// no internal storage for a closure—the capsule holds only the raw pointer you
     /// provide.
@@ -341,9 +294,9 @@ impl PyCapsule {
     /// use core::ptr::NonNull;
     ///
     /// unsafe extern "C" fn free_data(capsule: *mut pyo3::ffi::PyObject) {
-    ///     let ptr = pyo3::ffi::PyCapsule_GetPointer(capsule, c"my_module.data".as_ptr());
+    ///     let ptr = unsafe { pyo3::ffi::PyCapsule_GetPointer(capsule, c"my_module.data".as_ptr()) };
     ///     if !ptr.is_null() {
-    ///         drop(Box::from_raw(ptr as *mut u32));
+    ///         unsafe { drop(Box::from_raw(ptr as *mut u32)) };
     ///     }
     /// }
     ///
@@ -549,20 +502,22 @@ impl<'py> PyCapsuleMethods<'py> for Bound<'py, PyCapsule> {
     }
 
     fn pointer_checked(&self, name: Option<&CStr>) -> PyResult<NonNull<c_void>> {
+        let name = name.map_or(null(), CStr::as_ptr);
         // SAFETY:
         // - `self.as_ptr()` is a valid object pointer
         // - `name_ptr` is either a valid C string or null
         // - thread is attached to the Python interpreter
-        let ptr = unsafe { ffi::PyCapsule_GetPointer(self.as_ptr(), name_ptr(name)) };
+        let ptr = unsafe { ffi::PyCapsule_GetPointer(self.as_ptr(), name) };
         NonNull::new(ptr).ok_or_else(|| PyErr::fetch(self.py()))
     }
 
     fn is_valid_checked(&self, name: Option<&CStr>) -> bool {
+        let name = name.map_or(null(), CStr::as_ptr);
         // SAFETY:
         // - `self.as_ptr()` is a valid object pointer
         // - `name_ptr` is either a valid C string or null
         // - thread is attached to the Python interpreter
-        let r = unsafe { ffi::PyCapsule_IsValid(self.as_ptr(), name_ptr(name)) };
+        let r = unsafe { ffi::PyCapsule_IsValid(self.as_ptr(), name) };
         r != 0
     }
 
@@ -682,23 +637,19 @@ fn ensure_no_error(py: Python<'_>) -> PyResult<()> {
     }
 }
 
-fn name_ptr(name: Option<&CStr>) -> *const c_char {
-    match name {
-        Some(name) => name.as_ptr(),
-        None => ptr::null(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use crate::exceptions::{PyAttributeError, PyImportError, PySystemError, PyValueError};
     use crate::platform::prelude::*;
     use crate::prelude::PyModule;
     use crate::types::capsule::PyCapsuleMethods;
     use crate::types::module::PyModuleMethods;
-    use crate::{types::PyCapsule, Py, PyResult, Python};
-    use core::ffi::{c_void, CStr};
+    use crate::{Py, PyResult, Python, types::PyCapsule};
+    use core::ffi::{CStr, c_void};
     use core::ptr::NonNull;
-    use std::sync::mpsc::{channel, Sender};
+    use std::sync::mpsc::{Sender, channel};
 
     const NAME: &CStr = c"foo";
 
@@ -778,6 +729,7 @@ mod tests {
 
     #[test]
     fn test_pycapsule_import() {
+        #[derive(Debug)]
         #[repr(C)]
         struct Foo {
             pub val: u32,
@@ -794,8 +746,8 @@ mod tests {
 
             // check error when wrong named passed for capsule.
             // SAFETY: this function will fail so the cast is never done
-            let result: PyResult<&Foo> = unsafe { PyCapsule::import(py, c"builtins.non_existent") };
-            assert!(result.is_err());
+            let result = unsafe { PyCapsule::import::<Foo>(py, c"builtins.non_existent") };
+            assert!(result.unwrap_err().is_instance_of::<PyAttributeError>(py));
 
             // correct name is okay.
             // SAFETY: we know the capsule at `name` contains a `Foo`
@@ -806,6 +758,7 @@ mod tests {
 
     #[test]
     fn test_misaligned_import() {
+        #[derive(Debug)]
         #[repr(align(128))]
         struct Align128 {
             _n: usize,
@@ -813,16 +766,18 @@ mod tests {
 
         Python::attach(|py| {
             let ptr = NonNull::new(129 as *mut c_void).unwrap();
-            let name = c"builtins.capsule";
+            let name = c"builtins.misaligned_capsule";
 
             // SAFETY: the pointer will never be dereferenced
             let capsule = unsafe { PyCapsule::new_with_pointer(py, ptr, name) }.unwrap();
 
             let module = PyModule::import(py, "builtins").unwrap();
-            module.add("capsule", capsule).unwrap();
+            module.add("misaligned_capsule", capsule).unwrap();
 
             // SAFETY: this should return an error so no reference will be created
-            assert!(unsafe { PyCapsule::import::<Align128>(py, name) }.is_err());
+            let err = unsafe { PyCapsule::import::<Align128>(py, name) }.unwrap_err();
+            assert!(err.is_instance_of::<PySystemError>(py));
+            assert!(err.to_string().contains("is not aligned to rust type"));
         });
     }
 
@@ -886,22 +841,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
-    fn test_pycapsule_no_name() {
-        Python::attach(|py| {
-            let cap = PyCapsule::new(py, 0usize, None).unwrap();
-
-            assert_eq!(
-                // SAFETY: `cap` is known to contain a `usize`
-                unsafe { cap.pointer_checked(None).unwrap().cast::<usize>().as_ref() },
-                &0usize
-            );
-            assert!(cap.name().unwrap().is_none());
-            assert_eq!(cap.context().unwrap(), core::ptr::null_mut());
-        });
-    }
-
-    #[test]
     fn test_pycapsule_new_with_pointer() {
         extern "C" fn dummy_handler(_: *mut c_void) -> *mut c_void {
             core::ptr::null_mut()
@@ -924,7 +863,7 @@ mod tests {
 
     #[test]
     fn test_pycapsule_new_with_pointer_and_destructor() {
-        use std::sync::mpsc::{channel, TryRecvError};
+        use std::sync::mpsc::{TryRecvError, channel};
 
         let (tx, rx) = channel::<bool>();
 
@@ -979,27 +918,11 @@ mod tests {
 
             // Requesting with wrong name should fail
             let result = cap.pointer_checked(Some(c"wrong.name"));
-            assert!(result.is_err());
+            assert!(result.unwrap_err().is_instance_of::<PyValueError>(py));
 
             // Requesting with None when capsule has a name should also fail
             let result = cap.pointer_checked(None);
-            assert!(result.is_err());
-        });
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_pycapsule_pointer_checked_none_vs_some() {
-        Python::attach(|py| {
-            // Capsule with no name
-            let cap_no_name = PyCapsule::new(py, 123u32, None).unwrap();
-
-            // Should succeed with None
-            assert!(cap_no_name.pointer_checked(None).is_ok());
-
-            // Should fail with Some(name)
-            let result = cap_no_name.pointer_checked(Some(c"some.name"));
-            assert!(result.is_err());
+            assert!(result.unwrap_err().is_instance_of::<PyValueError>(py));
         });
     }
 
@@ -1020,20 +943,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
-    fn test_pycapsule_is_valid_checked_no_name() {
-        Python::attach(|py| {
-            let cap = PyCapsule::new(py, 123u32, None).unwrap();
-
-            // Should be valid with None
-            assert!(cap.is_valid_checked(None));
-
-            // Should be invalid with any name
-            assert!(!cap.is_valid_checked(Some(c"any.name")));
-        });
-    }
-
-    #[test]
     fn test_pycapsule_context_on_invalid_capsule() {
         Python::attach(|py| {
             let cap = PyCapsule::new_with_value(py, 123u32, NAME).unwrap();
@@ -1045,8 +954,11 @@ mod tests {
             }
 
             // context() on invalid capsule should fail
-            let result = cap.context();
-            assert!(result.is_err());
+            assert!(
+                cap.context()
+                    .unwrap_err()
+                    .is_instance_of::<PyValueError>(py)
+            );
         });
     }
 
@@ -1057,7 +969,7 @@ mod tests {
             // SAFETY: we expect this to fail, no cast will occur
             let result: PyResult<&u32> =
                 unsafe { PyCapsule::import(py, c"nonexistent_module.capsule") };
-            assert!(result.is_err());
+            assert!(result.unwrap_err().is_instance_of::<PyImportError>(py));
         });
     }
 
@@ -1073,7 +985,7 @@ mod tests {
             // SAFETY: we expect this to fail
             let result: PyResult<&u32> =
                 unsafe { PyCapsule::import(py, c"builtins.wrong_attribute") };
-            assert!(result.is_err());
+            assert!(result.unwrap_err().is_instance_of::<PyAttributeError>(py));
         });
     }
 

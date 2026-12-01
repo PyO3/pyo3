@@ -8,7 +8,7 @@ use crate::impl_::pyclass::PyClassBaseType;
 use crate::internal::get_slot::TP_NEW;
 use crate::types::{PyTuple, PyType, PyTypeMethods};
 use crate::{
-    ffi, IntoPyObject, IntoPyObjectExt, PyClass, PyClassInitializer, PyErr, PyResult, Python,
+    IntoPyObject, IntoPyObjectExt, PyClass, PyClassInitializer, PyErr, PyResult, Python, ffi,
 };
 use crate::{ffi::PyTypeObject, type_object::PyTypeInfo};
 use core::marker::PhantomData;
@@ -111,21 +111,6 @@ where
 {
     pub fn resolve(&self, value: ValueT) -> PyClassInitializer<ClassT> {
         value.into_pyclass_initializer()
-    }
-}
-
-impl<S, B> TpNewTupleResolver<S, (S, B)>
-where
-    S: PyClass<BaseType = B>,
-    B: PyClass + PyClassBaseType<Initializer = PyClassInitializer<B>>,
-    B::BaseType: PyClassBaseType<Initializer = PyNativeTypeInitializer<B::BaseType>>,
-{
-    #[deprecated(
-        since = "0.29.0",
-        note = "Tuple syntax for super class initialization is phased out. Use `PyClassInitializer` instead."
-    )]
-    pub fn resolve(&self, value: (S, B)) -> PyClassInitializer<S> {
-        value.into()
     }
 }
 

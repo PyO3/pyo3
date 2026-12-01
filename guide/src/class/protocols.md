@@ -36,12 +36,9 @@ The given signatures should be interpreted as follows:
   It can be `&self`, `&mut self` or a `Bound` reference like `self_: PyRef<'_, Self>` and `self_: PyRefMut<'_, Self>`, as described [in the parent section](../class.md#inheritance).
 - An optional `Python<'py>` argument is always allowed as the first argument.
 - Return values can be optionally wrapped in `PyResult`.
-- `object` means that any type is allowed that can be extracted from a Python
-  object (if argument) or converted to a Python object (if return value).
-- Other types must match what's given, e.g. `pyo3::basic::CompareOp` for
-  `__richcmp__`'s second argument.
-- For the comparison and arithmetic methods, extraction errors are not
-  propagated as exceptions, but lead to a return of `NotImplemented`.
+- `object` means that any type is allowed that can be extracted from a Python object (if argument) or converted to a Python object (if return value).
+- Other types must match what's given, e.g. `pyo3::basic::CompareOp` for `__richcmp__`'s second argument.
+- For the comparison and arithmetic methods, extraction errors are not propagated as exceptions, but lead to a return of `NotImplemented`.
 - For some magic methods, the return values are not restricted by PyO3, but checked by the Python interpreter.
   For example, `__str__` needs to return a string object.
   This is indicated by `object (Python type)`.
@@ -49,7 +46,9 @@ The given signatures should be interpreted as follows:
 ### Basic object customization
 
 - `__str__(<self>) -> object (str)`
+
 - `__repr__(<self>) -> object (str)`
+
 - `__hash__(<self>) -> isize`
 
   Objects that compare equal must have the same hash value.
@@ -79,10 +78,15 @@ The given signatures should be interpreted as follows:
   </details>
 
 - `__lt__(<self>, object) -> object`
+
 - `__le__(<self>, object) -> object`
+
 - `__eq__(<self>, object) -> object`
+
 - `__ne__(<self>, object) -> object`
+
 - `__gt__(<self>, object) -> object`
+
 - `__ge__(<self>, object) -> object`
 
   The implementations of Python's "rich comparison" operators `<`, `<=`, `==`, `!=`, `>` and `>=` respectively.
@@ -94,8 +98,6 @@ The given signatures should be interpreted as follows:
 
   The return type will normally be `bool` or `PyResult<bool>`, however any Python object can be returned.
   </details>
-
-<!-- rumdl-disable MD013 -->
 
 - `__richcmp__(<self>, object, pyo3::basic::CompareOp) -> object`
 
@@ -133,12 +135,10 @@ The given signatures should be interpreted as follows:
   }
   ```
 
-  If the second argument `object` is not of the type specified in the signature, the generated code will automatically `return NotImplemented`.
-  </details>
-
-<!-- rumdl-enable MD013 -->
+  If the second argument `object` is not of the type specified in the signature, the generated code will automatically `return NotImplemented`. </details>
 
 - `__getattr__(<self>, object) -> object`
+
 - `__getattribute__(<self>, object) -> object`
 
     <details>
@@ -152,14 +152,16 @@ The given signatures should be interpreted as follows:
     </details>
 
 - `__setattr__(<self>, value: object) -> ()`
+
 - `__delattr__(<self>, object) -> ()`
 
   Overrides attribute access.
+
 - `__bool__(<self>) -> bool`
 
   Determines the "truthyness" of an object.
-- `__call__(<self>, ...) -> object` - here, any argument list can be defined
-  as for normal `pymethods`
+
+- `__call__(<self>, ...) -> object` - here, any argument list can be defined as for normal `pymethods`
 
 ### Iterable objects
 

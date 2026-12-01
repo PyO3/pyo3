@@ -8,7 +8,7 @@ use pyo3_ffi::Py_IsInitialized;
 use crate::init_config::{InitializeFromConfigError, PyInitConfig};
 
 #[cfg(not(any(PyPy, GraalPy)))]
-use crate::{ffi, internal::state::AttachGuard, Python};
+use crate::{Python, ffi, internal::state::AttachGuard};
 
 static START: OnceCell<()> = OnceCell::new();
 
@@ -98,11 +98,13 @@ pub(crate) fn initialize_from_config(
 /// - This function should only ever be called once per process (usually as part of the `main`
 ///   function). It is also not thread-safe.
 /// - No Python APIs can be used after this function has finished executing.
+///   (Note: this also includes Rust 2024's merged doctests; doctests using this function should
+///   typically be marked with `standalone_crate`.)
 /// - The return value of the closure must not contain any Python value, _including_ `PyResult`.
 ///
 /// # Examples
 ///
-/// ```rust
+/// ```rust,standalone_crate
 /// unsafe {
 ///     pyo3::with_embedded_python_interpreter(|py| {
 ///         if let Err(e) = py.run(c"print('Hello World')", None, None) {

@@ -36,6 +36,11 @@ const MINIMUM_SUPPORTED_VERSION_GRAALPY: PythonVersion = PythonVersion {
     minor: 0,
 };
 
+/// PyPy releases which get a `PyPy_X_Y` cfg when building for that release or newer.
+///
+/// - 8.1: datetime structs, datetime accessor macros, and `Py_buffer` match CPython's layout.
+pub(crate) const PYPY_VERSION_CFGS: &[(u8, u8)] = &[(8, 1)];
+
 /// Maximum Python version that can be used as minimum required Python version with abi3.
 pub(crate) const STABLE_ABI_MAX_MINOR: u8 = 15;
 
@@ -147,35 +152,19 @@ pub struct InterpreterConfig {
     /// The host Python implementation flavor.
     ///
     /// Serialized to `implementation`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.implementation()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub implementation: PythonImplementation,
+    implementation: PythonImplementation,
 
     /// The host Python `X.Y` version. e.g. `3.9`.
     ///
     /// Serialized to `version`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.version()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub version: PythonVersion,
+    version: PythonVersion,
 
     /// Whether link library is shared.
     ///
     /// Serialized to `shared`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.shared()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub shared: bool,
+    shared: bool,
 
     target_abi: PythonAbi,
-
-    /// Serialized to `abi3`.
-    #[deprecated(since = "0.29.0", note = "please match against target_abi instead")]
-    pub abi3: bool,
 
     /// The name of the link library defining Python.
     ///
@@ -184,11 +173,7 @@ pub struct InterpreterConfig {
     /// prefix.
     ///
     /// Serialized to `lib_name`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.lib_name()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub lib_name: Option<String>,
+    lib_name: Option<String>,
 
     /// The directory containing the Python library to link against.
     ///
@@ -196,11 +181,7 @@ pub struct InterpreterConfig {
     /// to add an additional library search path for the linker.
     ///
     /// Serialized to `lib_dir`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.lib_dir()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub lib_dir: Option<String>,
+    lib_dir: Option<String>,
 
     /// Path of host `python` executable.
     ///
@@ -209,29 +190,17 @@ pub struct InterpreterConfig {
     /// executable invoked.
     ///
     /// Serialized to `executable`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.executable()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub executable: Option<String>,
+    executable: Option<String>,
 
     /// Width in bits of pointers on the target machine.
     ///
     /// Serialized to `pointer_width`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.pointer_width()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub pointer_width: Option<u32>,
+    pointer_width: Option<u32>,
 
     /// Additional relevant Python build flags / configuration settings.
     ///
     /// Serialized to `build_flags`.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.build_flags()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub build_flags: BuildFlags,
+    build_flags: BuildFlags,
 
     /// Whether to suppress emitting of `cargo:rustc-link-*` lines from the build script.
     ///
@@ -243,11 +212,7 @@ pub struct InterpreterConfig {
     ///
     /// If suppression is enabled, `extra_build_script_lines` should contain equivalent
     /// functionality or else a build failure is likely.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.suppress_build_script_link_lines()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub suppress_build_script_link_lines: bool,
+    suppress_build_script_link_lines: bool,
 
     /// Additional lines to `println!()` from Cargo build scripts.
     ///
@@ -259,21 +224,16 @@ pub struct InterpreterConfig {
     /// is build/configured.
     ///
     /// Serialized to multiple `extra_build_script_line` values.
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.extra_build_script_lines()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub extra_build_script_lines: Vec<String>,
+    extra_build_script_lines: Vec<String>,
+
     /// macOS Python3.framework requires special rpath handling
-    #[deprecated(
-        since = "0.29.0",
-        note = "please use `.python_framework_prefix()` getter or `InterpreterConfigBuilder` instead"
-    )]
-    pub python_framework_prefix: Option<String>,
+    python_framework_prefix: Option<String>,
+
+    /// PyPy abi version
+    pypy_version: Option<PythonVersion>,
 }
 
 // Should no longer be deprecated once the internal fields are private
-#[expect(deprecated, reason = "this impl block touches the internal fields")]
 impl InterpreterConfig {
     /// The Python implementation flavor.
     ///
@@ -302,13 +262,6 @@ impl InterpreterConfig {
     /// Serialized to `target_abi`.
     pub fn target_abi(&self) -> PythonAbi {
         self.target_abi
-    }
-
-    /// Whether linking against the stable/limited Python 3 API.
-    ///
-    #[deprecated(since = "0.29.0", note = "please use `target_abi()` instead")]
-    pub fn abi3(&self) -> bool {
-        matches!(self.target_abi.kind, PythonAbiKind::Stable(StableAbi::Abi3))
     }
 
     /// The name of the link library defining Python.
@@ -374,6 +327,10 @@ impl InterpreterConfig {
         self.python_framework_prefix.as_deref()
     }
 
+    pub fn pypy_version(&self) -> Option<PythonVersion> {
+        self.pypy_version
+    }
+
     #[doc(hidden)]
     pub fn build_script_outputs(&self) -> Vec<String> {
         // This should have been checked during pyo3-build-config build time.
@@ -387,7 +344,16 @@ impl InterpreterConfig {
 
         match self.target_abi.implementation() {
             PythonImplementation::CPython => {}
-            PythonImplementation::PyPy => out.push("cargo:rustc-cfg=PyPy".to_owned()),
+            PythonImplementation::PyPy => {
+                out.push("cargo:rustc-cfg=PyPy".to_owned());
+                if let Some(pypy_version) = self.pypy_version {
+                    for &(major, minor) in PYPY_VERSION_CFGS {
+                        if pypy_version >= (PythonVersion { major, minor }) {
+                            out.push(format!("cargo:rustc-cfg=PyPy_{major}_{minor}"));
+                        }
+                    }
+                }
+            }
             PythonImplementation::GraalPy => out.push("cargo:rustc-cfg=GraalPy".to_owned()),
             PythonImplementation::RustPython => out.push("cargo:rustc-cfg=RustPython".to_owned()),
         }
@@ -434,6 +400,9 @@ from sysconfig import get_config_var, get_platform
 PYPY = platform.python_implementation() == "PyPy"
 GRAALPY = platform.python_implementation() == "GraalVM"
 
+if PYPY:
+    print("pypy_version", "{}.{}".format(*sys.pypy_version_info[:2]))
+
 if GRAALPY:
     graalpy_ver = map(int, __graalpython__.get_graalvm_version().split('.'));
     print("graalpy_major", next(graalpy_ver))
@@ -477,8 +446,12 @@ print("executable", sys.executable)
 print("calcsize_pointer", struct.calcsize("P"))
 print("mingw", get_platform().startswith("mingw"))
 print("cygwin", get_platform().startswith("cygwin"))
-print("ext_suffix", get_config_var("EXT_SUFFIX"))
 print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
+debug = get_config_var("Py_DEBUG")
+if debug is None:
+    # Windows before 3.13 does not expose Py_DEBUG in sysconfig.
+    debug = (get_config_var("EXT_SUFFIX") or "").startswith("_d.")
+print("debug", bool(debug))
 "#;
         let output = run_python_script(interpreter.as_ref(), SCRIPT)?;
         let map: HashMap<String, String> = parse_script_output(&output);
@@ -505,6 +478,12 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
                 graalpy_version
             );
         };
+
+        let pypy_version = map
+            .get("pypy_version")
+            .map(|v| v.parse())
+            .transpose()
+            .context("failed to parse PyPy version")?;
 
         let shared = map["shared"].as_str() == "True";
         let python_framework_prefix = map.get("python_framework_prefix").cloned();
@@ -536,25 +515,18 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
         );
 
         let target_abi =
-            PythonAbi::from_stable_abi(implementation, version, stable_abi, gil_disabled)?;
-
-        let cygwin = map["cygwin"].as_str() == "True";
+            PythonAbi::builder_from_stable_abi(implementation, version, stable_abi, gil_disabled)?
+                .maybe_debug(map["debug"] == "True")
+                .finalize()?;
 
         let lib_name = if cfg!(windows) {
-            default_lib_name_windows(
-                target_abi,
-                map["mingw"].as_str() == "True",
-                // This is the best heuristic currently available to detect debug build
-                // on Windows from sysconfig - e.g. ext_suffix may be
-                // `_d.cp312-win_amd64.pyd` for 3.12 debug build
-                map["ext_suffix"].starts_with("_d."),
-            )?
+            default_lib_name_windows(target_abi, map["mingw"].as_str() == "True")
         } else {
             default_lib_name_unix(
                 target_abi,
-                cygwin,
+                map["cygwin"].as_str() == "True",
                 map.get("ld_version").map(String::as_str),
-            )?
+            )
         };
 
         let lib_dir = if cfg!(windows) {
@@ -582,6 +554,7 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
             .pointer_width(calcsize_pointer * 8)
             .build_flags(BuildFlags::from_interpreter(interpreter)?)
             .python_framework_prefix(python_framework_prefix)
+            .pypy_version(pypy_version)
             .finalize()
     }
 
@@ -624,26 +597,20 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
             .get_value("PYTHONFRAMEWORKPREFIX")
             .map(str::to_string);
         let lib_dir = get_key!(sysconfigdata, "LIBDIR").ok().map(str::to_string);
-        let gil_disabled = match sysconfigdata.get_value("Py_GIL_DISABLED") {
-            Some(value) => value == "1",
-            None => false,
-        };
         let cygwin = soabi.ends_with("cygwin");
         // purely descriptive of the interpreter in the sysconfigdata: PyO3's own
         // build pipeline applies any abi3/abi3t cargo features to this config
         // afterwards, in apply_build_env
-        let target_abi = if gil_disabled {
-            PythonAbiBuilder::new(implementation, version).free_threaded()
-        } else {
-            PythonAbiBuilder::new(implementation, version)
-        }
-        .finalize()?;
+        let build_flags = BuildFlags::from_sysconfigdata(sysconfigdata);
+        let target_abi = PythonAbiBuilder::new(implementation, version)
+            .maybe_free_threaded(build_flags.0.contains(&BuildFlag::Py_GIL_DISABLED))
+            .maybe_debug(build_flags.0.contains(&BuildFlag::Py_DEBUG))
+            .finalize()?;
         let lib_name =
-            default_lib_name_unix(target_abi, cygwin, sysconfigdata.get_value("LDVERSION"))?;
+            default_lib_name_unix(target_abi, cygwin, sysconfigdata.get_value("LDVERSION"));
         let pointer_width = parse_key!(sysconfigdata, "SIZEOF_VOID_P")
             .map(|bytes_width: u32| bytes_width * 8)
             .ok();
-        let build_flags = BuildFlags::from_sysconfigdata(sysconfigdata);
 
         InterpreterConfigBuilder::new(implementation, version)
             .target_abi(target_abi)
@@ -724,7 +691,7 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
         let mut version = None;
         let mut shared = None;
         let mut target_abi = None;
-        // deprecated in the struct but we still allow it to support old config files
+        // removed from the struct but we still allow it to support old config files
         let mut abi3 = None;
         let mut lib_name = None;
         let mut lib_dir = None;
@@ -734,6 +701,7 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
         let mut suppress_build_script_link_lines: Option<bool> = None;
         let mut extra_build_script_lines = vec![];
         let mut python_framework_prefix = None;
+        let mut pypy_version = None;
 
         for (i, line) in lines.enumerate() {
             let line = line.context("failed to read line from config")?;
@@ -764,35 +732,34 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
                     extra_build_script_lines.push(value.to_string());
                 }
                 "python_framework_prefix" => parse_value!(python_framework_prefix, value),
+                "pypy_version" => parse_value!(pypy_version, value),
                 unknown => warn!("unknown config key `{}`", unknown),
             }
         }
 
         let version = version.ok_or("missing value for version")?;
         let implementation = implementation.unwrap_or(PythonImplementation::CPython);
-        let flags_contains_free_threaded = if let Some(ref flags) = build_flags {
-            flags.0.contains(&BuildFlag::Py_GIL_DISABLED)
-        } else {
-            false
-        };
+        let build_flags = build_flags.unwrap_or_default();
+        let flags_contains_free_threaded = build_flags.0.contains(&BuildFlag::Py_GIL_DISABLED);
+        let flags_contains_debug = build_flags.0.contains(&BuildFlag::Py_DEBUG);
         let target_abi = if let Some(target_abi) = target_abi {
             ensure!(
                 abi3.is_none(),
                 "Invalid config that sets both target_abi and abi3."
             );
             target_abi
-        } else if flags_contains_free_threaded {
-            // This fires even if is_abi3() is True for backward compatibility reasons
-            PythonAbiBuilder::new(implementation, version)
-                .free_threaded()
-                .finalize()?
-        } else if abi3 == Some(true) {
-            warn!("abi3 configuration file option is deprecated since pyo3 0.29, set target_abi instead");
-            PythonAbiBuilder::new(implementation, version)
-                .stable_abi(StableAbi::Abi3)
-                .finalize()?
         } else {
-            PythonAbiBuilder::new(implementation, version).finalize()?
+            let mut builder = PythonAbiBuilder::new(implementation, version);
+            if flags_contains_free_threaded {
+                // This fires even if is_abi3() is True for backward compatibility reasons
+                builder = builder.free_threaded()
+            } else if abi3 == Some(true) {
+                warn!(
+                    "abi3 configuration file option is deprecated since pyo3 0.29, set target_abi instead"
+                );
+                builder = builder.stable_abi(StableAbi::Abi3)
+            };
+            builder.maybe_debug(flags_contains_debug).finalize()?
         };
 
         let builder = InterpreterConfigBuilder::new(implementation, version)
@@ -802,10 +769,11 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
             .lib_dir(lib_dir)
             .executable(executable)
             .pointer_width(pointer_width)
-            .build_flags(build_flags.unwrap_or_default())
+            .build_flags(build_flags)
             .suppress_build_script_link_lines(suppress_build_script_link_lines.unwrap_or(false))
             .extra_build_script_lines(extra_build_script_lines)
-            .python_framework_prefix(python_framework_prefix);
+            .python_framework_prefix(python_framework_prefix)
+            .pypy_version(pypy_version);
 
         builder.finalize()
     }
@@ -865,6 +833,7 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
         write_option_line!(pointer_width)?;
         write_line!(build_flags)?;
         write_option_line!(python_framework_prefix)?;
+        write_option_line!(pypy_version)?;
         write_line!(suppress_build_script_link_lines)?;
         for line in &self.extra_build_script_lines {
             writeln!(writer, "extra_build_script_line={line}")
@@ -916,6 +885,7 @@ print("gil_disabled", get_config_var("Py_GIL_DISABLED"))
             self.target_abi.implementation,
             self.version,
             self.target_abi.kind().is_free_threaded(),
+            self.target_abi.debug,
         )?;
         Ok(self)
     }
@@ -926,6 +896,7 @@ pub struct PythonAbiBuilder {
     implementation: PythonImplementation,
     version: PythonVersion,
     kind: Option<PythonAbiKind>,
+    debug: bool,
 }
 
 impl PythonAbiBuilder {
@@ -934,13 +905,16 @@ impl PythonAbiBuilder {
             implementation,
             version,
             kind: None,
+            debug: false,
         }
     }
 
     pub fn stable_abi(self, kind: StableAbi) -> PythonAbiBuilder {
         let mut build_version = self.version;
         if self.version.minor > STABLE_ABI_MAX_MINOR {
-            warn!("Automatically falling back to {kind}-py3{STABLE_ABI_MAX_MINOR} because current Python is higher than the maximum supported");
+            warn!(
+                "Automatically falling back to {kind}-py3{STABLE_ABI_MAX_MINOR} because current Python is higher than the maximum supported"
+            );
             build_version.minor = STABLE_ABI_MAX_MINOR;
         }
 
@@ -951,10 +925,26 @@ impl PythonAbiBuilder {
         }
     }
 
+    pub fn debug(self) -> PythonAbiBuilder {
+        self.maybe_debug(true)
+    }
+
+    fn maybe_debug(self, debug: bool) -> PythonAbiBuilder {
+        PythonAbiBuilder { debug, ..self }
+    }
+
     pub fn free_threaded(self) -> PythonAbiBuilder {
         PythonAbiBuilder {
             kind: Some(PythonAbiKind::VersionSpecific(GilUsed::FreeThreaded)),
             ..self
+        }
+    }
+
+    fn maybe_free_threaded(self, free_threaded: bool) -> PythonAbiBuilder {
+        if free_threaded {
+            self.free_threaded()
+        } else {
+            self
         }
     }
 
@@ -965,8 +955,10 @@ impl PythonAbiBuilder {
             _ => PythonAbiKind::VersionSpecific(GilUsed::GilEnabled),
         });
         if matches!(self.implementation, PythonImplementation::RustPython) {
-            ensure!(matches!(kind, PythonAbiKind::Stable(StableAbi::Abi3t)),
-                    "RustPython only supports targeting abi3t, it does not allow targeting other Python ABIs. Currently targeting '{kind}'")
+            ensure!(
+                matches!(kind, PythonAbiKind::Stable(StableAbi::Abi3t)),
+                "RustPython only supports targeting abi3t, it does not allow targeting other Python ABIs. Currently targeting '{kind}'"
+            )
         }
         if matches!(kind, PythonAbiKind::VersionSpecific(GilUsed::FreeThreaded))
             && self.version
@@ -976,17 +968,21 @@ impl PythonAbiBuilder {
                 })
         {
             bail!(
-                "Cannot target free-threaded builds for Python versions before 3.13, tried to build for {}", self.version
+                "Cannot target free-threaded builds for Python versions before 3.13, tried to build for {}",
+                self.version
             )
         }
         Ok(PythonAbi {
             implementation: self.implementation,
             kind,
             version: self.version,
+            debug: self.debug,
         })
     }
 }
 
+/// A Python ABI, displayed as `implementation-kind-version` with an optional
+/// `-debug` suffix.
 #[non_exhaustive]
 #[derive(Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
@@ -994,11 +990,16 @@ pub struct PythonAbi {
     implementation: PythonImplementation,
     kind: PythonAbiKind,
     version: PythonVersion,
+    debug: bool,
 }
 
 impl Display for PythonAbi {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}-{}-{}", self.implementation, self.kind, self.version)
+        write!(f, "{}-{}-{}", self.implementation, self.kind, self.version)?;
+        if self.debug {
+            write!(f, "-debug")?;
+        }
+        Ok(())
     }
 }
 
@@ -1006,21 +1007,29 @@ impl FromStr for PythonAbi {
     type Err = crate::errors::Error;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let (value, debug) = match value.strip_suffix("-debug") {
+            Some(value) => (value, true),
+            None => (value, false),
+        };
         let mut parts = value.splitn(3, '-');
-        Ok(PythonAbi {
+        PythonAbiBuilder {
             implementation: parts
                 .next()
                 .ok_or_else(|| format!("Invalid ABI string representation: {value}"))?
                 .parse()?,
-            kind: parts
-                .next()
-                .ok_or_else(|| format!("Invalid ABI string representation: {value}"))?
-                .parse()?,
+            kind: Some(
+                parts
+                    .next()
+                    .ok_or_else(|| format!("Invalid ABI string representation: {value}"))?
+                    .parse()?,
+            ),
             version: parts
                 .next()
                 .ok_or_else(|| format!("Invalid ABI string representation: {value}"))?
                 .parse()?,
-        })
+            debug,
+        }
+        .finalize()
     }
 }
 
@@ -1038,6 +1047,15 @@ impl PythonAbi {
         stable_abi: Option<(StableAbi, PythonVersion)>,
         gil_disabled: bool,
     ) -> Result<PythonAbi> {
+        Self::builder_from_stable_abi(implementation, version, stable_abi, gil_disabled)?.finalize()
+    }
+
+    fn builder_from_stable_abi(
+        implementation: PythonImplementation,
+        version: PythonVersion,
+        stable_abi: Option<(StableAbi, PythonVersion)>,
+        gil_disabled: bool,
+    ) -> Result<PythonAbiBuilder> {
         let builder = match stable_abi {
             Some((kind, min_version)) => {
                 ensure!(
@@ -1054,7 +1072,7 @@ impl PythonAbi {
             None if gil_disabled => PythonAbiBuilder::new(implementation, version).free_threaded(),
             None => PythonAbiBuilder::new(implementation, version),
         };
-        builder.finalize()
+        Ok(builder)
     }
 
     /// Constructs the ABI to target for an interpreter of `version` from the
@@ -1068,6 +1086,7 @@ impl PythonAbi {
         implementation: PythonImplementation,
         version: PythonVersion,
         gil_disabled: bool,
+        debug: bool,
     ) -> Result<PythonAbi> {
         let stable_abi = applicable_stable_abi(
             implementation,
@@ -1076,7 +1095,9 @@ impl PythonAbi {
             get_abi3_version(),
             get_abi3t_version(),
         );
-        Self::from_stable_abi(implementation, version, stable_abi, gil_disabled)
+        let mut new_abi = Self::from_stable_abi(implementation, version, stable_abi, gil_disabled)?;
+        new_abi.debug = debug;
+        Ok(new_abi)
     }
 
     #[deprecated(
@@ -1093,6 +1114,7 @@ impl PythonAbi {
             implementation,
             version: sanitize_stable_abi_version(stable_abi_version, version)?,
             kind: None,
+            debug: false,
         };
         let builder = if get_abi3t_version().is_some() && version >= MINIMUM_SUPPORTED_VERSION_ABI3T
         {
@@ -1126,6 +1148,11 @@ impl PythonAbi {
     /// Serialized to `version`.
     pub fn version(&self) -> PythonVersion {
         self.version
+    }
+
+    /// Whether this is targeting a debug build of the interpreter.
+    pub fn is_debug(&self) -> bool {
+        self.debug
     }
 }
 
@@ -1229,6 +1256,7 @@ pub struct InterpreterConfigBuilder {
     suppress_build_script_link_lines: bool,
     extra_build_script_lines: Vec<String>,
     python_framework_prefix: Option<String>,
+    pypy_version: Option<PythonVersion>,
 }
 
 impl InterpreterConfigBuilder {
@@ -1249,9 +1277,12 @@ impl InterpreterConfigBuilder {
             suppress_build_script_link_lines: false,
             extra_build_script_lines: vec![],
             python_framework_prefix: None,
+            pypy_version: None,
         }
     }
 
+    /// Sets the target ABI. `Py_DEBUG` in the build flags promotes a non-debug
+    /// ABI to a debug ABI when the configuration is finalized.
     pub fn target_abi(self, target_abi: PythonAbi) -> InterpreterConfigBuilder {
         InterpreterConfigBuilder {
             target_abi: Some(target_abi),
@@ -1338,64 +1369,92 @@ impl InterpreterConfigBuilder {
         self
     }
 
+    pub fn pypy_version(
+        mut self,
+        pypy_version: impl Into<Option<PythonVersion>>,
+    ) -> InterpreterConfigBuilder {
+        self.pypy_version = pypy_version.into();
+        self
+    }
+
     pub fn finalize(self) -> Result<InterpreterConfig> {
         let mut build_flags = self.build_flags;
         let py_gil_disabled = build_flags.0.contains(&BuildFlag::Py_GIL_DISABLED);
-        let target_abi = match (self.target_abi, py_gil_disabled) {
-            // No target ABI set, no Py_GIL_DISABLED: default to GIL-enabled version-specific.
-            (None, false) => PythonAbiBuilder::new(self.implementation, self.version).finalize()?,
-            // No target ABI set, Py_GIL_DISABLED in build flags: infer free-threaded.
-            (None, true) => PythonAbiBuilder::new(self.implementation, self.version)
-                .free_threaded()
-                .finalize()?,
-            // Target ABI set, no Py_GIL_DISABLED: use as-is.
-            (Some(target_abi), false) => target_abi,
-            // Target ABI set + Py_GIL_DISABLED: reconcile.
-            (Some(target_abi), true) => match target_abi.kind() {
-                // abi3 + Py_GIL_DISABLED: the abi3 feature is a no-op on free-threaded
-                // interpreters, so for backward compatibility fall back to a free-threaded
-                // version-specific build.
-                PythonAbiKind::Stable(StableAbi::Abi3) => {
-                    let new_abi =
-                        PythonAbiBuilder::new(target_abi.implementation(), target_abi.version())
-                            .free_threaded()
-                            .finalize()?;
-                    warn!(
-                        "Targeting an abi3 build but build_flags contains Py_GIL_DISABLED, \
-                         falling back to a version-specific free-threaded build"
-                    );
-                    new_abi
+        let py_debug = build_flags.0.contains(&BuildFlag::Py_DEBUG);
+
+        let target_abi = if let Some(mut target_abi) = self.target_abi {
+            if py_gil_disabled {
+                match target_abi.kind() {
+                    PythonAbiKind::Stable(StableAbi::Abi3) => {
+                        warn!(
+                            "Targeting an abi3 build but build_flags contains Py_GIL_DISABLED, \
+                             falling back to a version-specific free-threaded build"
+                        );
+                        target_abi = PythonAbiBuilder::new(
+                            target_abi.implementation(),
+                            target_abi.version(),
+                        )
+                        .maybe_debug(target_abi.is_debug())
+                        .free_threaded()
+                        .finalize()?;
+                    }
+                    PythonAbiKind::VersionSpecific(GilUsed::GilEnabled) => bail!(
+                        "build_flags contains Py_GIL_DISABLED but target_abi \
+                         '{target_abi}' is not free-threaded"
+                    ),
+                    // ABI and flags both free-threaded
+                    PythonAbiKind::Stable(StableAbi::Abi3t)
+                    | PythonAbiKind::VersionSpecific(GilUsed::FreeThreaded) => {}
                 }
-                // GIL-enabled version-specific + Py_GIL_DISABLED is contradictory.
-                PythonAbiKind::VersionSpecific(GilUsed::GilEnabled) => bail!(
-                    "build_flags contains Py_GIL_DISABLED but target_abi \
-                     '{target_abi}' is not free-threaded"
-                ),
-                // Already free-threaded (Stable(Abi3t) or VersionSpecific(FreeThreaded)).
-                _ => target_abi,
-            },
+            } else if target_abi.kind().is_free_threaded() {
+                // lack of Py_GIL_DISABLED in build flags is allowed; fixup the build flags to match
+                // the requested target ABI
+                build_flags.0.insert(BuildFlag::Py_GIL_DISABLED);
+            }
+
+            match (py_debug, target_abi.is_debug()) {
+                // Py_DEBUG in build flags will cause ABI to be adjusted to debug
+                (true, false) => target_abi.debug = true,
+                // lack of Py_DEBUG in build flags is allowed; fixup the build flags to match
+                // the requested target ABI
+                (false, true) => {
+                    build_flags.0.insert(BuildFlag::Py_DEBUG);
+                }
+                // ABI and flags align
+                (true, true) | (false, false) => {}
+            }
+
+            target_abi
+        } else {
+            // No target ABI set, implementation, version and flags
+            let abi = PythonAbiBuilder::new(self.implementation, self.version)
+                .maybe_free_threaded(py_gil_disabled)
+                .maybe_debug(py_debug)
+                .finalize()?;
+
+            if abi.kind().is_free_threaded() && !py_gil_disabled {
+                // e.g. RustPython only ever supports a free-threaded API, `.finalize()`
+                // above will force it
+                build_flags.0.insert(BuildFlag::Py_GIL_DISABLED);
+            }
+
+            abi
         };
-        if target_abi.kind().is_free_threaded() {
-            build_flags.0.insert(BuildFlag::Py_GIL_DISABLED);
-        }
-        #[expect(
-            deprecated,
-            reason = "constructing an InterpreterConfig directly, need to write to fields"
-        )]
+
         Ok(InterpreterConfig {
             implementation: self.implementation,
             version: self.version,
             shared: self.shared,
             target_abi,
-            abi3: matches!(target_abi.kind(), PythonAbiKind::Stable(StableAbi::Abi3)),
             lib_name: self.lib_name,
             lib_dir: self.lib_dir,
             executable: self.executable,
             pointer_width: self.pointer_width,
-            build_flags,
+            build_flags: build_flags.fixup(),
             suppress_build_script_link_lines: self.suppress_build_script_link_lines,
             extra_build_script_lines: self.extra_build_script_lines,
             python_framework_prefix: self.python_framework_prefix,
+            pypy_version: self.pypy_version,
         })
     }
 }
@@ -1417,19 +1476,13 @@ impl PythonVersion {
         major: 3,
         minor: 14,
     };
-    #[deprecated(
-        since = "0.29.0",
-        note = "please construct `PythonVersion` directly rather than use these constants"
-    )]
-    pub const PY313: Self = PythonVersion {
+    #[cfg(test)]
+    pub(crate) const PY313: Self = PythonVersion {
         major: 3,
         minor: 13,
     };
-    #[deprecated(
-        since = "0.29.0",
-        note = "please construct `PythonVersion` directly rather than use these constants"
-    )]
-    pub const PY312: Self = PythonVersion {
+    #[cfg(test)]
+    pub(crate) const PY312: Self = PythonVersion {
         major: 3,
         minor: 12,
     };
@@ -1819,22 +1872,30 @@ pub fn cross_compiling_from_to(
 
 #[allow(non_camel_case_types)]
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BuildFlag {
     Py_DEBUG,
     Py_REF_DEBUG,
-    #[deprecated(since = "0.29.0", note = "no longer supported by PyO3")]
-    Py_TRACE_REFS,
     Py_GIL_DISABLED,
     COUNT_ALLOCS,
     Other(String),
 }
 
+impl BuildFlag {
+    fn as_str(&self) -> &str {
+        match self {
+            BuildFlag::Py_DEBUG => "Py_DEBUG",
+            BuildFlag::Py_REF_DEBUG => "Py_REF_DEBUG",
+            BuildFlag::Py_GIL_DISABLED => "Py_GIL_DISABLED",
+            BuildFlag::COUNT_ALLOCS => "COUNT_ALLOCS",
+            BuildFlag::Other(flag) => flag,
+        }
+    }
+}
+
 impl Display for BuildFlag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            BuildFlag::Other(flag) => write!(f, "{flag}"),
-            _ => write!(f, "{self:?}"),
-        }
+        write!(f, "{}", self.as_str())
     }
 }
 
@@ -1884,7 +1945,7 @@ impl BuildFlags {
         Self(
             BuildFlags::ALL
                 .iter()
-                .filter(|flag| config_map.get_value(flag.to_string()) == Some("1"))
+                .filter(|flag| config_map.get_value(flag.as_str()) == Some("1"))
                 .cloned()
                 .collect(),
         )
@@ -2237,7 +2298,6 @@ fn cross_compile_from_sysconfigdata(
     if let Some(path) = find_sysconfigdata(cross_compile_config)? {
         let data = parse_sysconfigdata(path)?;
         let mut config = InterpreterConfig::from_sysconfigdata(&data)?;
-        #[expect(deprecated, reason = "modifying config inline")]
         if let Some(cross_lib_dir) = cross_compile_config.lib_dir_string() {
             config.lib_dir = Some(cross_lib_dir)
         }
@@ -2341,7 +2401,7 @@ fn default_stable_abi_config(
     let builder = InterpreterConfigBuilder::new(PythonImplementation::CPython, version)
         .target_abi(target_abi);
     if host.operating_system == OperatingSystem::Windows {
-        builder.lib_name(default_lib_name_windows(target_abi, false, false)?)
+        builder.lib_name(default_lib_name_windows(target_abi, false))
     } else {
         builder
     }
@@ -2376,123 +2436,99 @@ fn load_cross_compile_config(
     Ok(config)
 }
 
-// These contains only the limited ABI symbols.
-const WINDOWS_STABLE_ABI_LIB_NAME: &str = "python3";
-const WINDOWS_STABLE_ABI_DEBUG_LIB_NAME: &str = "python3_d";
-
 /// Generates the default library name for the target platform.
-#[allow(dead_code)]
 fn default_lib_name_for_target(abi: PythonAbi, target: &Triple) -> String {
     if target.operating_system == OperatingSystem::Windows {
-        default_lib_name_windows(abi, false, false).unwrap()
+        // assume not mingw
+        default_lib_name_windows(abi, false)
     } else {
         default_lib_name_unix(
             abi,
             target.operating_system == OperatingSystem::Cygwin,
             None,
         )
-        .unwrap()
     }
 }
 
-fn default_lib_name_windows(abi: PythonAbi, mingw: bool, debug: bool) -> Result<String> {
-    // mingw formats lib names like unix, and uses a "lib" prefix. We could let the linker
-    // handle "lib" prefix, but that means the `raw-dylib` name is incorrect (where the
-    // "lib" prefix is not automatically added).
-    if mingw {
-        let mut lib_name = default_lib_name_unix(abi, true, None)?;
-        lib_name.insert_str(0, "lib");
-        return Ok(lib_name);
-    }
-
+fn default_lib_name_windows(abi: PythonAbi, mingw: bool) -> String {
     if abi.implementation.is_pypy() {
         // PyPy on Windows ships `libpypy3.X-c.dll` (e.g. `libpypy3.11-c.dll`),
         // not CPython's `pythonXY.dll`. With raw-dylib linking we need the real
         // DLL name rather than the import-library alias.
-        Ok(format!(
-            "libpypy{}.{}-c",
-            abi.version.major, abi.version.minor
-        ))
-    } else if debug && abi.version < PythonVersion::PY310 {
+        return format!("libpypy{}.{}-c", abi.version.major, abi.version.minor);
+    }
+
+    if abi.implementation == PythonImplementation::GraalPy {
+        // Similar for GraalPy on Windows, which ships `python-native.dll`
+        return "python-native".to_string();
+    }
+
+    // mingw formats lib names like unix, and uses a "lib" prefix. We could let the linker
+    // handle "lib" prefix, but that means the `raw-dylib` name is incorrect (where the
+    // "lib" prefix is not automatically added).
+    if mingw {
+        let mut lib_name = default_lib_name_unix(abi, true, None);
+        lib_name.insert_str(0, "lib");
+        return lib_name;
+    }
+
+    if abi.debug
+        && matches!(abi.implementation, PythonImplementation::CPython)
+        && abi.version < PythonVersion::PY310
+    {
         // CPython bug: linking against python3_d.dll raises error
         // https://github.com/python/cpython/issues/101614
-        Ok(format!(
-            "python{}{}_d",
-            abi.version.major, abi.version.minor
-        ))
-    } else if abi.kind == PythonAbiKind::Stable(StableAbi::Abi3)
-        || abi.kind == PythonAbiKind::Stable(StableAbi::Abi3t)
-    {
-        let mut lib_name = if debug {
-            WINDOWS_STABLE_ABI_DEBUG_LIB_NAME.to_owned()
-        } else {
-            WINDOWS_STABLE_ABI_LIB_NAME.to_owned()
-        };
-        if abi.kind == PythonAbiKind::Stable(StableAbi::Abi3t) {
-            lib_name = lib_name.replace("python3", "python3t");
-        }
-        Ok(lib_name)
-    } else if abi.kind().is_free_threaded() {
-        #[expect(deprecated, reason = "using constant internally")]
-        {
-            ensure!(abi.version() >= PythonVersion::PY313, "Cannot compile extensions for the free-threaded build on Python versions earlier than 3.13, found {}.{}", abi.version.major, abi.version.minor);
-        }
-        if debug {
-            Ok(format!(
-                "python{}{}t_d",
-                abi.version.major, abi.version.minor
-            ))
-        } else {
-            Ok(format!("python{}{}t", abi.version.major, abi.version.minor))
-        }
-    } else if debug {
-        Ok(format!(
-            "python{}{}_d",
-            abi.version.major, abi.version.minor
-        ))
-    } else {
-        Ok(format!("python{}{}", abi.version.major, abi.version.minor))
+        return format!("python{}{}_d", abi.version.major, abi.version.minor);
     }
+
+    let major = abi.version.major;
+    // Stable ABI uses python3 without the minor version number
+    let minor = if matches!(abi.kind(), PythonAbiKind::Stable(_)) {
+        "".to_string()
+    } else {
+        abi.version.minor.to_string()
+    };
+    let free_threaded = if abi.kind().is_free_threaded() {
+        "t"
+    } else {
+        ""
+    };
+    let debug = if abi.is_debug() { "_d" } else { "" };
+
+    format!("python{major}{minor}{free_threaded}{debug}")
 }
 
 fn default_lib_name_unix(
     abi: PythonAbi,
-    use_stable_abi_lib: bool,
+    mut use_stable_abi_lib: bool,
     ld_version: Option<&str>,
-) -> Result<String> {
+) -> String {
     match abi.implementation {
         PythonImplementation::CPython => match ld_version {
-            Some(ld_version) => Ok(format!("python{ld_version}")),
-            None => match abi.kind {
-                PythonAbiKind::Stable(StableAbi::Abi3) if use_stable_abi_lib => {
-                    Ok("python3".to_string())
-                }
-                PythonAbiKind::Stable(StableAbi::Abi3t) if use_stable_abi_lib => {
-                    Ok("python3t".to_string())
-                }
-                _ => {
-                    if abi.kind.is_free_threaded() {
-                        #[expect(deprecated, reason = "using constant internally")]
-                        {
-                            ensure!(abi.version >= PythonVersion::PY313, "Cannot compile extensions for the free-threaded build on Python versions earlier than 3.13, found {}.{}", abi.version.major, abi.version.minor);
-                        }
-                        Ok(format!(
-                            "python{}.{}t",
-                            abi.version.major, abi.version.minor
-                        ))
-                    } else {
-                        Ok(format!("python{}.{}", abi.version.major, abi.version.minor))
-                    }
-                }
-            },
+            Some(ld_version) => format!("python{ld_version}"),
+            None => {
+                let major = abi.version.major;
+                // Stable ABI uses python3 without the minor version number, on unix
+                // the minor version has a `.` separator if present
+                use_stable_abi_lib &= matches!(abi.kind, PythonAbiKind::Stable(_));
+                let sep = if use_stable_abi_lib { "" } else { "." };
+                let minor = if use_stable_abi_lib {
+                    "".to_string()
+                } else {
+                    abi.version.minor.to_string()
+                };
+                let free_threaded = if abi.kind.is_free_threaded() { "t" } else { "" };
+                let debug = if abi.is_debug() { "d" } else { "" };
+                format!("python{major}{sep}{minor}{free_threaded}{debug}")
+            }
         },
         PythonImplementation::PyPy => match ld_version {
-            Some(ld_version) => Ok(format!("pypy{ld_version}-c")),
-            None => Ok(format!("pypy{}.{}-c", abi.version.major, abi.version.minor)),
+            Some(ld_version) => format!("pypy{ld_version}-c"),
+            None => format!("pypy{}.{}-c", abi.version.major, abi.version.minor),
         },
 
-        PythonImplementation::GraalPy => Ok("python-native".to_string()),
-        PythonImplementation::RustPython => Ok("rustpython_capi".to_string()),
+        PythonImplementation::GraalPy => "python-native".to_string(),
+        PythonImplementation::RustPython => "rustpython_capi".to_string(),
     }
 }
 
@@ -2597,14 +2633,15 @@ pub fn find_interpreter() -> Result<PathBuf> {
         ["python", "python3"]
             .iter()
             .find(|bin| {
-                if let Ok(out) = Command::new(bin).arg("--version").output() {
-                    // begin with `Python 3.X.X :: additional info`
-                    out.stdout.starts_with(b"Python 3")
-                        || out.stderr.starts_with(b"Python 3")
-                        || out.stdout.starts_with(b"GraalPy 3")
-                } else {
-                    false
-                }
+                Command::new(bin)
+                    .arg("--version")
+                    .output()
+                    .is_ok_and(|out| {
+                        // begin with `Python 3.X.X :: additional info`
+                        out.stdout.starts_with(b"Python 3")
+                            || out.stderr.starts_with(b"Python 3")
+                            || out.stdout.starts_with(b"GraalPy 3")
+                    })
             })
             .map(PathBuf::from)
             .ok_or_else(|| "no Python 3.x interpreter found".into())
@@ -2708,8 +2745,6 @@ fn unescape(escaped: &str) -> Vec<u8> {
 }
 
 #[cfg(test)]
-// can remove this expect when fields are private
-#[expect(deprecated, reason = "accessing config fields directly for testing")]
 mod tests {
     use target_lexicon::triple;
 
@@ -2807,14 +2842,91 @@ mod tests {
             InterpreterConfig::from_reader("version=3.14\ntarget_abi=foo-bar-baz".as_bytes())
                 .is_err()
         );
-        assert!(InterpreterConfig::from_reader(
-            "version=3.14\ntarget_abi=CPython-bar-baz".as_bytes()
-        )
-        .is_err());
-        assert!(InterpreterConfig::from_reader(
-            "version=3.14\ntarget_abi=CPython-abi3-baz".as_bytes()
-        )
-        .is_err());
+        assert!(
+            InterpreterConfig::from_reader("version=3.14\ntarget_abi=CPython-bar-baz".as_bytes())
+                .is_err()
+        );
+        assert!(
+            InterpreterConfig::from_reader("version=3.14\ntarget_abi=CPython-abi3-baz".as_bytes())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn debug_config_file_roundtrip() {
+        for config in [
+            "version=3.14\nbuild_flags=Py_DEBUG",
+            "version=3.14\nabi3=true\nbuild_flags=Py_DEBUG",
+            "version=3.14\nbuild_flags=Py_DEBUG,Py_GIL_DISABLED",
+            "version=3.14\nabi3=true\nbuild_flags=Py_DEBUG,Py_GIL_DISABLED",
+            "version=3.14\ntarget_abi=CPython-gil_enabled-3.14-debug",
+            "version=3.14\ntarget_abi=CPython-abi3-3.10-debug",
+            "version=3.14\ntarget_abi=CPython-abi3-3.14-debug\nbuild_flags=Py_GIL_DISABLED",
+        ] {
+            let config = InterpreterConfig::from_reader(config.as_bytes()).unwrap();
+            assert!(config.target_abi().is_debug());
+            assert!(config.build_flags().0.contains(&BuildFlag::Py_DEBUG));
+            assert!(config.build_flags().0.contains(&BuildFlag::Py_REF_DEBUG));
+
+            let mut buf = Vec::new();
+            config.to_writer(&mut buf).unwrap();
+            assert_eq!(config, InterpreterConfig::from_reader(&*buf).unwrap());
+            assert!(config.apply_build_env().unwrap().target_abi().is_debug());
+        }
+    }
+
+    // Tests backwards compatibility before target abi accepted debug
+    #[test]
+    fn debug_flags_promote_non_debug_target_abi() {
+        for abi in [
+            "CPython-gil_enabled-3.14",
+            "CPython-free_threaded-3.14",
+            "CPython-abi3-3.14",
+            "CPython-abi3t-3.15",
+        ] {
+            let config = format!("version=3.15\ntarget_abi={abi}\nbuild_flags=Py_DEBUG");
+            let config = InterpreterConfig::from_reader(config.as_bytes()).unwrap();
+            assert!(config.target_abi().is_debug());
+        }
+    }
+
+    #[test]
+    fn debug_interpreter_config_builder() {
+        let implementation = PythonImplementation::CPython;
+        let version = PythonVersion::PY314;
+        for free_threaded in [false, true] {
+            let mut flags = BuildFlags::new();
+            flags.0.insert(BuildFlag::Py_DEBUG);
+            if free_threaded {
+                flags.0.insert(BuildFlag::Py_GIL_DISABLED);
+            }
+            let config = InterpreterConfigBuilder::new(implementation, version)
+                .build_flags(flags.clone())
+                .finalize()
+                .unwrap();
+            assert!(config.target_abi().is_debug());
+            assert_eq!(config.is_free_threaded(), free_threaded);
+            assert!(config.build_flags().0.contains(&BuildFlag::Py_REF_DEBUG));
+
+            for debug in [false, true] {
+                let abi = PythonAbiBuilder::new(implementation, version)
+                    .maybe_free_threaded(free_threaded)
+                    .maybe_debug(debug)
+                    .finalize()
+                    .unwrap();
+                for builder in [
+                    InterpreterConfigBuilder::new(implementation, version)
+                        .target_abi(abi)
+                        .build_flags(flags.clone()),
+                    InterpreterConfigBuilder::new(implementation, version)
+                        .build_flags(flags.clone())
+                        .target_abi(abi),
+                ] {
+                    let result = builder.finalize();
+                    assert_eq!(result.unwrap(), config);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2844,21 +2956,25 @@ mod tests {
                 .unwrap()
         );
         // target_abi=gil_enabled with build_flags=Py_GIL_DISABLED is inconsistent and rejected.
-        assert!(InterpreterConfig::from_reader(
-            "version=3.13\ntarget_abi=CPython-gil_enabled-3.13\nbuild_flags=Py_GIL_DISABLED"
-                .as_bytes()
-        )
-        .is_err());
+        assert!(
+            InterpreterConfig::from_reader(
+                "version=3.13\ntarget_abi=CPython-gil_enabled-3.13\nbuild_flags=Py_GIL_DISABLED"
+                    .as_bytes()
+            )
+            .is_err()
+        );
         // build_flags=Py_GIL_DISABLED on a builder without target_abi is ok
         let mut flags = BuildFlags::default();
         flags.0.insert(BuildFlag::Py_GIL_DISABLED);
-        assert!(InterpreterConfigBuilder::new(implementation, version)
-            .build_flags(flags)
-            .finalize()
-            .unwrap()
-            .target_abi
-            .kind
-            .is_free_threaded());
+        assert!(
+            InterpreterConfigBuilder::new(implementation, version)
+                .build_flags(flags)
+                .finalize()
+                .unwrap()
+                .target_abi
+                .kind
+                .is_free_threaded()
+        );
 
         let mut flags = BuildFlags::default();
         flags.0.insert(BuildFlag::Py_GIL_DISABLED);
@@ -2901,12 +3017,14 @@ mod tests {
 
     #[test]
     fn test_target_abi_and_abi3() {
-        assert!(InterpreterConfig::from_reader(
-            "version=3.13\nabi3=true\ntarget_abi=CPython-abi3-3.13".as_bytes()
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("Invalid config"),);
+        assert!(
+            InterpreterConfig::from_reader(
+                "version=3.13\nabi3=true\ntarget_abi=CPython-abi3-3.13".as_bytes()
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("Invalid config"),
+        );
     }
 
     #[test]
@@ -3005,6 +3123,26 @@ mod tests {
                 .finalize()
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn debug_config_from_sysconfigdata() {
+        let mut sysconfigdata = Sysconfigdata::new();
+        sysconfigdata.insert("SOABI", "cpython-314d-x86_64-linux-gnu");
+        sysconfigdata.insert("VERSION", "3.14");
+        sysconfigdata.insert("Py_ENABLE_SHARED", "1");
+        sysconfigdata.insert("SIZEOF_VOID_P", "8");
+        sysconfigdata.insert("Py_DEBUG", "1");
+
+        let config = InterpreterConfig::from_sysconfigdata(&sysconfigdata).unwrap();
+        assert!(config.target_abi().is_debug());
+        assert_eq!(config.lib_name(), Some("python3.14d"));
+
+        sysconfigdata.insert("Py_GIL_DISABLED", "1");
+        let config = InterpreterConfig::from_sysconfigdata(&sysconfigdata).unwrap();
+        assert!(config.target_abi().is_debug());
+        assert!(config.is_free_threaded());
+        assert_eq!(config.lib_name(), Some("python3.14td"));
     }
 
     #[test]
@@ -3340,15 +3478,24 @@ mod tests {
 
     #[test]
     fn default_lib_name_windows() {
+        for mingw in [false, true] {
+            for (implementation, expected) in [
+                (PythonImplementation::PyPy, "libpypy3.11-c"),
+                (PythonImplementation::GraalPy, "python-native"),
+            ] {
+                let abi = PythonAbiBuilder::new(implementation, PythonVersion::PY311)
+                    .finalize()
+                    .unwrap();
+                assert_eq!(super::default_lib_name_windows(abi, mingw), expected);
+            }
+        }
         assert_eq!(
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY39)
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "python39",
         );
         // free-threaded Python 3.9 builds should be impossible
@@ -3365,9 +3512,7 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "python3",
         );
         assert_eq!(
@@ -3376,9 +3521,7 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 true,
-                false,
-            )
-            .unwrap(),
+            ),
             "libpython3.9",
         );
         assert_eq!(
@@ -3388,9 +3531,7 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 true,
-                false,
-            )
-            .unwrap(),
+            ),
             "libpython3",
         );
         assert_eq!(
@@ -3400,9 +3541,7 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "libpypy3.9-c",
         );
         assert_eq!(
@@ -3412,21 +3551,18 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "libpypy3.11-c",
         );
         assert_eq!(
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY310)
                     .stable_abi(StableAbi::Abi3)
+                    .debug()
                     .finalize()
                     .unwrap(),
                 false,
-                true,
-            )
-            .unwrap(),
+            ),
             "python3_d",
         );
         // abi3 debug builds on windows use version-specific lib on 3.9 and older
@@ -3435,24 +3571,22 @@ mod tests {
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY39)
                     .stable_abi(StableAbi::Abi3)
+                    .debug()
                     .finalize()
                     .unwrap(),
                 false,
-                true,
-            )
-            .unwrap(),
+            ),
             "python39_d",
         );
         assert_eq!(
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY310)
                     .stable_abi(StableAbi::Abi3)
+                    .debug()
                     .finalize()
                     .unwrap(),
                 false,
-                true,
-            )
-            .unwrap(),
+            ),
             "python3_d",
         );
         assert_eq!(
@@ -3462,21 +3596,18 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "python313t",
         );
         assert_eq!(
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY313)
                     .free_threaded()
+                    .debug()
                     .finalize()
                     .unwrap(),
                 false,
-                true,
-            )
-            .unwrap(),
+            ),
             "python313t_d",
         );
         assert_eq!(
@@ -3486,21 +3617,18 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                false,
-            )
-            .unwrap(),
+            ),
             "python3t",
         );
         assert_eq!(
             super::default_lib_name_windows(
                 PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY315)
                     .stable_abi(StableAbi::Abi3t)
+                    .debug()
                     .finalize()
                     .unwrap(),
                 false,
-                true,
-            )
-            .unwrap(),
+            ),
             "python3t_d",
         );
     }
@@ -3515,8 +3643,7 @@ mod tests {
                     .unwrap(),
                 false,
                 None,
-            )
-            .unwrap(),
+            ),
             "python3.9",
         );
         // Can use ldversion to override for CPython
@@ -3527,8 +3654,7 @@ mod tests {
                     .unwrap(),
                 false,
                 Some("3.9d"),
-            )
-            .unwrap(),
+            ),
             "python3.9d",
         );
 
@@ -3540,8 +3666,7 @@ mod tests {
                     .unwrap(),
                 false,
                 None,
-            )
-            .unwrap(),
+            ),
             "pypy3.11-c",
         );
 
@@ -3552,8 +3677,7 @@ mod tests {
                     .unwrap(),
                 false,
                 Some("3.11d"),
-            )
-            .unwrap(),
+            ),
             "pypy3.11d-c",
         );
 
@@ -3566,8 +3690,7 @@ mod tests {
                     .unwrap(),
                 false,
                 None,
-            )
-            .unwrap(),
+            ),
             "python3.13t",
         );
         // cygwin abi3 links to unversioned libpython
@@ -3579,8 +3702,7 @@ mod tests {
                     .unwrap(),
                 true,
                 None,
-            )
-            .unwrap(),
+            ),
             "python3",
         );
     }
@@ -3612,19 +3734,22 @@ mod tests {
 
         assert!("invalid".parse::<PythonAbi>().is_err());
         assert!("CPython-invalid".parse::<PythonAbi>().is_err());
-        assert!("CPython-free_threaded-invalid"
-            .parse::<PythonAbi>()
-            .is_err());
+        assert!(
+            "CPython-free_threaded-invalid"
+                .parse::<PythonAbi>()
+                .is_err()
+        );
 
         let builder = PythonAbiBuilder::new(PythonImplementation::RustPython, PythonVersion::PY315)
             .free_threaded();
         let res = builder.finalize();
 
         assert!(res.is_err());
-        assert!(res
-            .unwrap_err()
-            .to_string()
-            .contains("RustPython only supports targeting abi3t"));
+        assert!(
+            res.unwrap_err()
+                .to_string()
+                .contains("RustPython only supports targeting abi3t")
+        );
     }
 
     #[test]
@@ -3794,6 +3919,94 @@ mod tests {
     }
 
     #[test]
+    fn python_abi_from_str_validates() {
+        for (value, builder) in [
+            (
+                "CPython-free_threaded-3.12",
+                PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY312)
+                    .free_threaded(),
+            ),
+            (
+                "RustPython-abi3-3.15",
+                PythonAbiBuilder::new(PythonImplementation::RustPython, PythonVersion::PY315)
+                    .stable_abi(StableAbi::Abi3),
+            ),
+            (
+                "RustPython-gil_enabled-3.15",
+                PythonAbiBuilder {
+                    kind: Some(PythonAbiKind::VersionSpecific(GilUsed::GilEnabled)),
+                    ..PythonAbiBuilder::new(PythonImplementation::RustPython, PythonVersion::PY315)
+                },
+            ),
+        ] {
+            assert_eq!(
+                value.parse::<PythonAbi>().unwrap_err().to_string(),
+                builder.finalize().unwrap_err().to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn python_abi_from_str_preserves_stable_abi_version() {
+        let version = PythonVersion {
+            major: 3,
+            minor: STABLE_ABI_MAX_MINOR + 1,
+        };
+        for kind in [StableAbi::Abi3, StableAbi::Abi3t] {
+            let value = format!("CPython-{kind}-{version}");
+            let abi: PythonAbi = value.parse().unwrap();
+            assert_eq!(abi.kind(), PythonAbiKind::Stable(kind));
+            assert_eq!(abi.version(), version);
+            assert_eq!(abi.to_string(), value);
+        }
+    }
+
+    #[test]
+    fn python_abi_debug_roundtrip() {
+        for (builder, name) in [
+            (
+                PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY314),
+                "CPython-gil_enabled-3.14",
+            ),
+            (
+                PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY314)
+                    .free_threaded(),
+                "CPython-free_threaded-3.14",
+            ),
+            (
+                PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY310)
+                    .stable_abi(StableAbi::Abi3),
+                "CPython-abi3-3.10",
+            ),
+            (
+                PythonAbiBuilder::new(PythonImplementation::CPython, PythonVersion::PY315)
+                    .stable_abi(StableAbi::Abi3t),
+                "CPython-abi3t-3.15",
+            ),
+        ] {
+            let release: PythonAbi = name.parse().unwrap();
+            assert!(!release.is_debug());
+            assert_eq!(release.to_string(), name);
+
+            let debug = builder.debug().finalize().unwrap();
+            assert!(debug.is_debug());
+            assert_ne!(debug, release);
+            assert_eq!(debug.to_string(), format!("{name}-debug"));
+            assert_eq!(debug, debug.to_string().parse().unwrap());
+        }
+        assert!(
+            "CPython-gil_enabled-3.14-debug-debug"
+                .parse::<PythonAbi>()
+                .is_err()
+        );
+        assert!(
+            "CPython-gil_enabled-3.14-unknown"
+                .parse::<PythonAbi>()
+                .is_err()
+        );
+    }
+
+    #[test]
     fn python_abi_from_stable_abi() {
         let implementation = PythonImplementation::CPython;
 
@@ -3846,6 +4059,7 @@ mod tests {
             PythonImplementation::CPython,
             PythonVersion::PY314,
             true,
+            true,
         )
         .unwrap();
         assert_eq!(
@@ -3853,10 +4067,12 @@ mod tests {
             PythonAbiKind::VersionSpecific(GilUsed::FreeThreaded)
         );
         assert_eq!(abi.version(), PythonVersion::PY314);
+        assert!(abi.is_debug());
 
         let abi = PythonAbi::from_cargo_features(
             PythonImplementation::CPython,
             PythonVersion::PY314,
+            false,
             false,
         )
         .unwrap();
@@ -4049,64 +4265,80 @@ mod tests {
 
     #[test]
     fn test_not_cross_compiling_from_to() {
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-unknown-linux-gnu"),
-            &triple!("x86_64-unknown-linux-gnu"),
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-unknown-linux-gnu"),
+                &triple!("x86_64-unknown-linux-gnu"),
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-apple-darwin"),
-            &triple!("x86_64-apple-darwin")
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-apple-darwin"),
+                &triple!("x86_64-apple-darwin")
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("aarch64-apple-darwin"),
-            &triple!("x86_64-apple-darwin")
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("aarch64-apple-darwin"),
+                &triple!("x86_64-apple-darwin")
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-apple-darwin"),
-            &triple!("aarch64-apple-darwin")
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-apple-darwin"),
+                &triple!("aarch64-apple-darwin")
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-pc-windows-msvc"),
-            &triple!("i686-pc-windows-msvc")
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-pc-windows-msvc"),
+                &triple!("i686-pc-windows-msvc")
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-unknown-linux-gnu"),
-            &triple!("x86_64-unknown-linux-musl")
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-unknown-linux-gnu"),
+                &triple!("x86_64-unknown-linux-musl")
+            )
+            .unwrap()
+            .is_none()
+        );
 
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-pc-windows-msvc"),
-            &triple!("x86_64-win7-windows-msvc"),
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-pc-windows-msvc"),
+                &triple!("x86_64-win7-windows-msvc"),
+            )
+            .unwrap()
+            .is_none()
+        );
     }
 
     #[test]
     fn test_is_cross_compiling_from_to() {
-        assert!(cross_compiling_from_to(
-            &triple!("x86_64-pc-windows-msvc"),
-            &triple!("aarch64-pc-windows-msvc")
-        )
-        .unwrap()
-        .is_some());
+        assert!(
+            cross_compiling_from_to(
+                &triple!("x86_64-pc-windows-msvc"),
+                &triple!("aarch64-pc-windows-msvc")
+            )
+            .unwrap()
+            .is_some()
+        );
     }
 
     #[test]
@@ -4308,11 +4540,13 @@ mod tests {
         .unwrap();
         let mut flags = BuildFlags::new();
         flags.0.insert(BuildFlag::Py_GIL_DISABLED);
-        assert!(builder
-            .target_abi(target_abi)
-            .build_flags(flags)
-            .finalize()
-            .is_err());
+        assert!(
+            builder
+                .target_abi(target_abi)
+                .build_flags(flags)
+                .finalize()
+                .is_err()
+        );
 
         let builder = InterpreterConfigBuilder::new(
             PythonImplementation::CPython,
@@ -4336,11 +4570,14 @@ mod tests {
             .build_flags(build_flags)
             .finalize()
             .unwrap();
+        let mut outputs = interpreter_config.build_script_outputs();
+        outputs.sort();
         assert_eq!(
-            interpreter_config.build_script_outputs(),
+            outputs,
             [
                 "cargo:rustc-cfg=Py_3_9".to_owned(),
                 "cargo:rustc-cfg=py_sys_config=\"Py_DEBUG\"".to_owned(),
+                "cargo:rustc-cfg=py_sys_config=\"Py_REF_DEBUG\"".to_owned(),
             ]
         );
     }
@@ -4437,5 +4674,52 @@ mod tests {
 
         let lib_name = default_lib_name_for_target(cpy313_abi3, &win_arm64);
         assert_eq!(lib_name, "python3");
+    }
+
+    #[test]
+    fn debug_lib_name_for_target() {
+        let unix = triple!("x86_64-unknown-linux-gnu");
+        let windows = triple!("x86_64-pc-windows-msvc");
+        for (abi, unix_name, windows_name) in [
+            (
+                "CPython-gil_enabled-3.14-debug",
+                "python3.14d",
+                "python314_d",
+            ),
+            (
+                "CPython-free_threaded-3.14-debug",
+                "python3.14td",
+                "python314t_d",
+            ),
+            ("CPython-abi3-3.10-debug", "python3.10d", "python3_d"),
+            ("CPython-abi3t-3.15-debug", "python3.15td", "python3t_d"),
+        ] {
+            let abi = abi.parse().unwrap();
+            assert_eq!(default_lib_name_for_target(abi, &unix), unix_name);
+            assert_eq!(default_lib_name_for_target(abi, &windows), windows_name);
+        }
+    }
+
+    #[test]
+    fn rustpython_default_abi_sets_free_threaded_flag() {
+        let config =
+            InterpreterConfigBuilder::new(PythonImplementation::RustPython, PythonVersion::PY315)
+                .finalize()
+                .unwrap();
+
+        assert!(config.is_free_threaded());
+        assert!(config.build_flags().0.contains(&BuildFlag::Py_GIL_DISABLED));
+    }
+
+    #[test]
+    fn rustpython_default_config_roundtrip() {
+        let config =
+            InterpreterConfigBuilder::new(PythonImplementation::RustPython, PythonVersion::PY315)
+                .finalize()
+                .unwrap();
+
+        let mut buf = Vec::new();
+        config.to_writer(&mut buf).unwrap();
+        assert_eq!(config, InterpreterConfig::from_reader(&*buf).unwrap());
     }
 }

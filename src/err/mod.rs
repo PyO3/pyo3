@@ -13,17 +13,18 @@ use crate::panic::PanicException;
 use crate::platform::prelude::*;
 use crate::py_result_ext::PyResultExt;
 use crate::type_object::PyTypeInfo;
-use crate::types::any::PyAnyMethods;
 #[cfg(Py_3_11)]
 use crate::types::PyString;
+use crate::types::any::PyAnyMethods;
 use crate::types::{
-    string::PyStringMethods, traceback::PyTracebackMethods, typeobject::PyTypeMethods, PyTraceback,
-    PyType,
+    PyTraceback, PyType, string::PyStringMethods, traceback::PyTracebackMethods,
+    typeobject::PyTypeMethods,
 };
-use crate::{exceptions::PyBaseException, ffi};
 use crate::{BoundObject, Py, PyAny, Python};
+use crate::{exceptions::PyBaseException, ffi};
 use core::convert::Infallible;
 use core::ffi::CStr;
+use core::ptr::{null, null_mut};
 use err_state::{PyErrState, PyErrStateLazyFnOutput, PyErrStateNormalized};
 
 mod cast_error;
@@ -305,8 +306,10 @@ impl PyErr {
             .map(|py_str| py_str.to_string_lossy().into())
             .unwrap_or_else(|_| String::from("Unwrapped panic from Python code"));
 
-        eprintln!("--- PyO3 is resuming a panic after fetching a PanicException from Python. ---");
-        eprintln!("Python stack trace below:");
+        std::eprintln!(
+            "--- PyO3 is resuming a panic after fetching a PanicException from Python. ---"
+        );
+        std::eprintln!("Python stack trace below:");
 
         PyErrState::normalized(state).restore(py);
 
@@ -352,25 +355,16 @@ impl PyErr {
         base: Option<&Bound<'py, PyType>>,
         dict: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyType>> {
-        let base: *mut ffi::PyObject = match base {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
-
-        let dict: *mut ffi::PyObject = match dict {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
-
-        let doc_ptr = match doc.as_ref() {
-            Some(c) => c.as_ptr(),
-            None => core::ptr::null(),
-        };
+        let name = name.as_ptr();
+        let base = base.map_or(null_mut(), Bound::as_ptr);
+        // NB `dict` is owned (historical wart not worth fixing now)
+        let dict = dict.as_ref().map_or(null_mut(), Py::as_ptr);
+        let doc_ptr = doc.map_or(null(), CStr::as_ptr);
 
         // SAFETY: correct call to FFI function, return value is known to be a new
         // exception type or null on error
         unsafe {
-            ffi::PyErr_NewExceptionWithDoc(name.as_ptr(), doc_ptr, base, dict)
+            ffi::PyErr_NewExceptionWithDoc(name, doc_ptr, base, dict)
                 .assume_owned_or_err(py)
                 .cast_into_unchecked()
         }
@@ -512,7 +506,7 @@ impl PyErr {
         message: &CStr,
         stacklevel: i32,
     ) -> PyResult<()> {
-        error_on_minusone(py, unsafe {
+        error_on_negative(py, unsafe {
             ffi::PyErr_WarnEx(
                 category.as_ptr(),
                 message.as_ptr(),
@@ -538,23 +532,13 @@ impl PyErr {
         module: Option<&CStr>,
         registry: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<()> {
-        let module_ptr = match module {
-            None => core::ptr::null_mut(),
-            Some(s) => s.as_ptr(),
-        };
-        let registry: *mut ffi::PyObject = match registry {
-            None => core::ptr::null_mut(),
-            Some(obj) => obj.as_ptr(),
-        };
-        error_on_minusone(py, unsafe {
-            ffi::PyErr_WarnExplicit(
-                category.as_ptr(),
-                message.as_ptr(),
-                filename.as_ptr(),
-                lineno,
-                module_ptr,
-                registry,
-            )
+        let category = category.as_ptr();
+        let message = message.as_ptr();
+        let filename = filename.as_ptr();
+        let module = module.map_or(null(), CStr::as_ptr);
+        let registry = registry.map_or(null_mut(), Bound::as_ptr);
+        error_on_negative(py, unsafe {
+            ffi::PyErr_WarnExplicit(category, message, filename, lineno, module, registry)
         })
     }
 
@@ -755,53 +739,36 @@ where
     }
 }
 
-/// Returns Ok if the error code is not -1.
+/// Returns Ok if the error code is non-negative.
 #[inline]
-pub(crate) fn error_on_minusone<T: SignedInteger>(py: Python<'_>, result: T) -> PyResult<()> {
-    if result != T::MINUS_ONE {
+pub(crate) fn error_on_negative<T: From<i8> + Ord>(py: Python<'_>, result: T) -> PyResult<()> {
+    if result >= T::from(0) {
         Ok(())
     } else {
+        debug_assert!(result == T::from(-1));
         Err(PyErr::fetch(py))
     }
 }
 
-/// Returns Ok wrapping the result if the error code is not -1.
+/// Returns Ok wrapping the result if the error code is non-negative.
 #[inline]
-pub(crate) fn error_on_minusone_with_result<T: SignedInteger>(
+pub(crate) fn error_on_negative_with_result<T: From<i8> + Ord>(
     py: Python<'_>,
     result: T,
 ) -> PyResult<T> {
-    if result != T::MINUS_ONE {
+    if result >= T::from(0) {
         Ok(result)
     } else {
+        debug_assert!(result == T::from(-1));
         Err(PyErr::fetch(py))
     }
 }
-
-pub(crate) trait SignedInteger: Eq {
-    const MINUS_ONE: Self;
-}
-
-macro_rules! impl_signed_integer {
-    ($t:ty) => {
-        impl SignedInteger for $t {
-            const MINUS_ONE: Self = -1;
-        }
-    };
-}
-
-impl_signed_integer!(i8);
-impl_signed_integer!(i16);
-impl_signed_integer!(i32);
-impl_signed_integer!(i64);
-impl_signed_integer!(i128);
-impl_signed_integer!(isize);
 
 #[cfg(test)]
 mod tests {
     use super::PyErrState;
     use crate::exceptions::{self, PyTypeError, PyValueError};
-    use crate::impl_::pyclass::{value_of, IsSend, IsSync};
+    use crate::impl_::pyclass::{IsSend, IsSync, value_of};
     use crate::platform::prelude::*;
     use crate::test_utils::assert_warnings;
     use crate::{PyErr, PyTypeInfo, Python};
@@ -944,12 +911,13 @@ mod tests {
             let err = PyErr::new::<PyValueError, _>("foo");
             assert!(err.matches(py, PyValueError::type_object(py)).unwrap());
 
-            assert!(err
-                .matches(
+            assert!(
+                err.matches(
                     py,
                     (PyValueError::type_object(py), PyTypeError::type_object(py))
                 )
-                .unwrap());
+                .unwrap()
+            );
 
             assert!(!err.matches(py, PyTypeError::type_object(py)).unwrap());
 
@@ -1040,14 +1008,15 @@ mod tests {
                 None,
             )
             .unwrap_err();
-            assert!(err
-                .value(py)
-                .getattr("args")
-                .unwrap()
-                .get_item(0)
-                .unwrap()
-                .eq("I am warning you")
-                .unwrap());
+            assert!(
+                err.value(py)
+                    .getattr("args")
+                    .unwrap()
+                    .get_item(0)
+                    .unwrap()
+                    .eq("I am warning you")
+                    .unwrap()
+            );
 
             // Finally, reset filter again
             warnings.call_method0("resetwarnings").unwrap();

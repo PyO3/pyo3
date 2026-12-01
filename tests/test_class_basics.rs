@@ -1,10 +1,10 @@
 #![cfg(feature = "macros")]
 
+#[cfg(not(target_arch = "wasm32"))]
+use pyo3::PyClass;
 use pyo3::prelude::*;
 use pyo3::py_run;
 use pyo3::types::PyType;
-#[cfg(not(target_arch = "wasm32"))]
-use pyo3::PyClass;
 
 mod test_utils;
 
@@ -290,38 +290,44 @@ impl UnsendableChild {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn test_unsendable<T: PyClass + 'static>() -> PyResult<()> {
-    let (keep_obj_here, obj) = Python::attach(|py| -> PyResult<_> {
-        let obj: Py<T> = PyType::new::<T>(py).call1((5,))?.extract()?;
+fn test_unsendable<T: PyClass + 'static>(py: Python<'_>) -> PyResult<()> {
+    let obj: Py<T> = PyType::new::<T>(py).call1((5,))?.extract()?;
 
-        // Accessing the value inside this thread should not panic
-        let caught_panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
-                assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
-                Ok(())
-            }))
-            .is_err();
+    // Accessing the value inside this thread should not panic
+    let caught_panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
+        assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
+        Ok(())
+    }))
+    .is_err();
 
-        assert!(!caught_panic);
+    assert!(!caught_panic);
 
-        Ok((obj.clone_ref(py), obj))
-    })?;
-
-    let caught_panic = std::thread::spawn(move || {
-        // This access must panic
-        Python::attach(move |py| {
-            obj.borrow(py);
+    // Nesting with `py.detach()` is necessary, rather than separate
+    // `Python::attach()` calls for the creation above and drop below,
+    // because if the `Python::attach` calls
+    // are at top level they own (and so delete) the Python thread state.
+    //
+    // ... and then on free-threaded Python, once the thread state is
+    // torn down it's possible for the object's allocation to be
+    // marked as owned by a different thread. This will then cause
+    // the decref to be treated as non-local, which may defer it until a
+    // later refcount merge on that other thread.
+    py.detach(|| {
+        let caught_panic = std::thread::scope(|s| {
+            s.spawn(|| {
+                // This access must panic
+                Python::attach(|py| {
+                    let _ = obj.borrow(py);
+                });
+            })
+            .join()
         });
-    })
-    .join();
 
-    Python::attach(|_py| drop(keep_obj_here));
-
-    if let Err(err) = caught_panic {
-        if let Some(msg) = err.downcast_ref::<String>() {
-            panic!("{}", msg);
-        }
-    }
+        panic!(
+            "{}",
+            caught_panic.unwrap_err().downcast_ref::<String>().unwrap()
+        );
+    });
 
     Ok(())
 }
@@ -333,7 +339,7 @@ fn test_unsendable<T: PyClass + 'static>() -> PyResult<()> {
     expected = "test_class_basics::UnsendableBase is unsendable, but sent to another thread"
 )]
 fn panic_unsendable_base() {
-    test_unsendable::<UnsendableBase>().unwrap();
+    Python::attach(test_unsendable::<UnsendableBase>).unwrap();
 }
 
 #[test]
@@ -342,7 +348,7 @@ fn panic_unsendable_base() {
     expected = "test_class_basics::UnsendableBase is unsendable, but sent to another thread"
 )]
 fn panic_unsendable_child() {
-    test_unsendable::<UnsendableChild>().unwrap();
+    Python::attach(test_unsendable::<UnsendableChild>).unwrap();
 }
 
 fn get_length(obj: &Bound<'_, PyAny>) -> PyResult<usize> {
@@ -679,8 +685,8 @@ fn access_frozen_class_without_gil() {
 #[cfg_attr(target_arch = "wasm32", ignore)]
 fn drop_unsendable_elsewhere() {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
     use std::thread::spawn;
     use test_utils::UnraisableCapture;
@@ -728,7 +734,10 @@ fn drop_unsendable_elsewhere() {
             capture.take_capture().unwrap()
         });
 
-        assert_eq!(err.to_string(), "RuntimeError: test_class_basics::drop_unsendable_elsewhere::Unsendable is unsendable, but is being dropped on another thread");
+        assert_eq!(
+            err.to_string(),
+            "RuntimeError: test_class_basics::drop_unsendable_elsewhere::Unsendable is unsendable, but is being dropped on another thread"
+        );
         assert!(object.is_none());
     });
 }

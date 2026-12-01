@@ -131,7 +131,7 @@ use crate::types::{
     PyType,
 };
 use crate::version::PythonVersionInfo;
-use crate::{ffi, Bound, Py, PyTypeInfo};
+use crate::{Bound, Py, PyTypeInfo, ffi};
 use core::ffi::CStr;
 use core::marker::PhantomData;
 
@@ -697,12 +697,6 @@ impl<'py> Python<'py> {
         PyNotImplemented::get(self).to_owned().into_any().unbind()
     }
 
-    /// Deprecated version of [Python::version_str].
-    #[deprecated(since = "0.29.0", note = "use Python::version_str instead")]
-    pub fn version(self) -> &'static str {
-        Python::version_str()
-    }
-
     /// Gets the running Python interpreter version as a string.
     ///
     /// # Examples
@@ -781,7 +775,7 @@ impl<'py> Python<'py> {
     /// [1]: https://docs.python.org/3/c-api/exceptions.html?highlight=pyerr_checksignals#c.PyErr_CheckSignals
     /// [2]: https://docs.python.org/3/library/signal.html
     pub fn check_signals(self) -> PyResult<()> {
-        err::error_on_minusone(self, unsafe { ffi::PyErr_CheckSignals() })
+        err::error_on_negative(self, unsafe { ffi::PyErr_CheckSignals() })
     }
 }
 
@@ -810,6 +804,8 @@ impl<'unbound> Python<'unbound> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use crate::platform::prelude::*;
     use crate::{
@@ -861,15 +857,14 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))] // We are building wasm Python with pthreads disabled
     fn test_detach_releases_and_acquires_gil() {
         Python::attach(|py| {
-            let b = alloc::sync::Arc::new(std::sync::Barrier::new(2));
+            let b = std::sync::Barrier::new(2);
 
-            let b2 = b.clone();
-            std::thread::spawn(move || Python::attach(|_| b2.wait()));
+            std::thread::scope(|s| {
+                s.spawn(|| Python::attach(|_| b.wait()));
 
-            py.detach(|| {
                 // If `detach` does not release the GIL, this will deadlock because
                 // the thread spawned above will never be able to acquire the GIL.
-                b.wait();
+                py.detach(|| b.wait());
             });
 
             unsafe {

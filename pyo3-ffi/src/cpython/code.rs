@@ -130,6 +130,7 @@ extern_libpython! {
         firstlineno: c_int,
     ) -> *mut PyCodeObject;
     #[cfg(not(GraalPy))]
+    #[cfg_attr(PyPy, link_name = "PyPyCode_Addr2Line")]
     pub fn PyCode_Addr2Line(arg1: *mut PyCodeObject, arg2: c_int) -> c_int;
     // skipped PyCodeAddressRange "for internal use only"
     // skipped _PyCode_CheckLineNumber
@@ -154,24 +155,4 @@ extern_libpython! {
         index: Py_ssize_t,
         extra: *mut c_void,
     ) -> c_int;
-}
-
-#[deprecated(since = "0.29.0", note = "renamed to PyUnstable_Code_GetExtra")]
-#[inline]
-pub unsafe extern "C" fn _PyCode_GetExtra(
-    code: *mut PyObject,
-    index: Py_ssize_t,
-    extra: *mut *mut c_void,
-) -> c_int {
-    PyUnstable_Code_GetExtra(code, index, extra)
-}
-
-#[deprecated(since = "0.29.0", note = "renamed to PyUnstable_Code_SetExtra")]
-#[inline]
-pub unsafe extern "C" fn _PyCode_SetExtra(
-    code: *mut PyObject,
-    index: Py_ssize_t,
-    extra: *mut c_void,
-) -> c_int {
-    PyUnstable_Code_SetExtra(code, index, extra)
 }

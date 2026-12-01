@@ -27,14 +27,11 @@ requires-python = ">=3.9"
 "stubs/*.pyi" = [
     "I001",   # unsorted imports
     "PYI020", # quoted annotations
-    "PYI029", # redundant `__str__` definition
-    "PYI034", # `__new__` returning the class instead of `Self`
     "UP037",  # quoted annotations
 ]
 
 [project.optional-dependencies]
 dev = [
-    "hypothesis>=3.55",
     # mypy doesn't build on GraalPy when installed via uv
     "mypy~=1.0; platform_python_implementation != 'GraalVM'",
     "pyrefly~=0.57.0",

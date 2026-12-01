@@ -11,15 +11,15 @@ runs:
     - name: Select Python
       shell: bash
       run: echo "UV_PYTHON=3.15" >> "$GITHUB_ENV"
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         save-cache: ${{ inputs.save-cache }}
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: wasm32-unknown-emscripten
-        components: rust-src
-    - uses: actions/setup-node@v7
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target wasm32-unknown-emscripten
+        rustup default stable
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: 24
     - name: Resolve CPython version
@@ -31,21 +31,21 @@ runs:
     - name: Restore build cache
       if: inputs.save-cache != 'true'
       id: cache-restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .nox/emscripten
         key: emscripten-${{ hashFiles('wasm/emscripten/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
     - name: Restore and save build cache
       if: inputs.save-cache == 'true'
       id: cache
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .nox/emscripten
         key: emscripten-${{ hashFiles('wasm/emscripten/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
-    - uses: Swatinem/rust-cache@v2
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         save-if: ${{ inputs.save-cache }}
     - name: Build
       if: steps.cache.outputs.cache-hit != 'true' && steps.cache-restore.outputs.cache-hit != 'true'
       shell: bash
-      run: uvx nox -s build-emscripten
+      run: uv run --isolated --only-group nox nox -s build-emscripten

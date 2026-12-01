@@ -13,9 +13,10 @@ mod impl_;
 use std::{env, process::Command, str::FromStr, sync::LazyLock};
 
 pub use impl_::{
-    cross_compiling_from_to, find_all_sysconfigdata, parse_sysconfigdata, BuildFlag, BuildFlags,
-    CrossCompileConfig, GilUsed, InterpreterConfig, InterpreterConfigBuilder, PythonAbi,
-    PythonAbiBuilder, PythonAbiKind, PythonImplementation, PythonVersion, StableAbi, Triple,
+    BuildFlag, BuildFlags, CrossCompileConfig, GilUsed, InterpreterConfig,
+    InterpreterConfigBuilder, PythonAbi, PythonAbiBuilder, PythonAbiKind, PythonImplementation,
+    PythonVersion, StableAbi, Triple, cross_compiling_from_to, find_all_sysconfigdata,
+    parse_sysconfigdata,
 };
 
 use target_lexicon::{Architecture, OperatingSystem};
@@ -32,6 +33,7 @@ use target_lexicon::{Architecture, OperatingSystem};
 /// | `#[cfg(Py_LIMITED_API)]` | This marks code which is run when compiling with PyO3's `abi3` or abi3t feature enabled. |
 /// | `#[cfg(Py_GIL_DISABLED)]` | This marks code which is run on the free-threaded interpreter. |
 /// | `#[cfg(PyPy)]` | This marks code which is run when compiling for PyPy. |
+/// | `#[cfg(PyPy_8_1)]` | This marks code which is run when compiling for PyPy 8.1 **and newer**. |
 /// | `#[cfg(GraalPy)]` | This marks code which is run when compiling for GraalPy. |
 /// | `#[cfg(RustPython)]` | This marks code which is run when compiling for RustPython. |
 ///
@@ -156,6 +158,9 @@ pub fn print_expected_cfgs() {
     println!("cargo:rustc-check-cfg=cfg(Py_LIMITED_API)");
     println!("cargo:rustc-check-cfg=cfg(Py_GIL_DISABLED)");
     println!("cargo:rustc-check-cfg=cfg(PyPy)");
+    for (major, minor) in impl_::PYPY_VERSION_CFGS {
+        println!("cargo:rustc-check-cfg=cfg(PyPy_{major}_{minor})");
+    }
     println!("cargo:rustc-check-cfg=cfg(GraalPy)");
     println!("cargo:rustc-check-cfg=cfg(RustPython)");
     println!(
@@ -185,8 +190,8 @@ pub mod pyo3_build_script_impl {
         pub use crate::errors::*;
     }
     pub use crate::impl_::{
-        cargo_env_var, env_var, is_linking_libpython_for_target, target_triple_from_env,
-        InterpreterConfig, PythonAbi, PythonAbiKind, PythonVersion, StableAbi,
+        InterpreterConfig, PythonAbi, PythonAbiKind, PythonVersion, StableAbi, cargo_env_var,
+        env_var, is_linking_libpython_for_target, target_triple_from_env,
     };
 
     pub enum BuildConfigSource {
@@ -272,8 +277,6 @@ pub mod pyo3_build_script_impl {
     /// Detects features which `pyo3` and `pyo3-ffi` depend upon internally, and prints the appropriate
     /// `cargo:rustc-cfg` and `cargo:rustc-check-cfg` directives to enable them.
     pub fn print_feature_cfgs() {
-        print_feature_cfg(84, "const_is_null");
-        print_feature_cfg(85, "fn_ptr_eq");
         print_feature_cfg(86, "from_bytes_with_nul_error");
         print_feature_cfg(95, "cfg_select");
     }
@@ -328,7 +331,6 @@ fn rustc_minor_version() -> Option<u32> {
 }
 
 #[cfg(test)]
-#[expect(deprecated, reason = "accessing config directly")]
 mod tests {
     use crate::impl_::escape;
 
@@ -423,9 +425,12 @@ mod tests {
         );
         error.add_help("this is a help message");
         let error = error.finish();
-        let expected = concat!("\
+        let expected = concat!(
+            "\
             the configured Python version (3.13) is newer than PyO3's maximum supported version (3.12)\n\
-            = help: this package is being built with PyO3 version ", env!("CARGO_PKG_VERSION"), "\n\
+            = help: this package is being built with PyO3 version ",
+            env!("CARGO_PKG_VERSION"),
+            "\n\
             = help: check https://crates.io/crates/pyo3 for the latest PyO3 version available\n\
             = help: updating this package to the latest version of PyO3 may provide compatibility with this Python version\n\
             = help: this is a help message"
