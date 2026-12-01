@@ -235,6 +235,10 @@ macro_rules! append_to_inittab {
 #[macro_export]
 macro_rules! pymodule_init_info {
     ($module:ident) => {
-        $crate::init_config::PyModuleInitInfo::new($module::__PYO3_NAME, $module::__pyo3_init)
+        unsafe {
+            $crate::init_config::PyModuleInitInfo::new(
+                $module::__PYO3_NAME, $module::__pyo3_init
+            )
+        }
     };
 }

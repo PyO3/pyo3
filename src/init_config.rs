@@ -167,7 +167,7 @@ pub struct PyModuleInitInfo {
 
 impl PyModuleInitInfo {
     #[doc(hidden)]
-    pub fn new(name: &'static CStr, init: unsafe extern "C" fn() -> *mut PyObject) -> Self {
+    pub unsafe fn new(name: &'static CStr, init: unsafe extern "C" fn() -> *mut PyObject) -> Self {
         Self { name, init }
     }
 }
