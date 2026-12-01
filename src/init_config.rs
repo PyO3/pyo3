@@ -46,7 +46,7 @@ impl PyInitConfig {
     }
 
     /// Get an integer configuration option.
-    pub fn get_int(&self, name: &CStr) -> Result<u64, PyInitConfigError> {
+    pub fn get_int(&self, name: &CStr) -> Result<i64, PyInitConfigError> {
         let mut value = 1;
         self.check_error(
             // SAFETY: pointers are valid
@@ -87,7 +87,7 @@ impl PyInitConfig {
     }
 
     /// Set an integer configuration option.
-    pub fn set_int(&mut self, name: &CStr, value: u64) -> Result<(), PyInitConfigError> {
+    pub fn set_int(&mut self, name: &CStr, value: i64) -> Result<(), PyInitConfigError> {
         self.check_error(
             // SAFETY: pointers are valid
             unsafe { PyInitConfig_SetInt(self.0.as_ptr(), name.as_ptr(), value) },
