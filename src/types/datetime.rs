@@ -32,12 +32,10 @@ use crate::types::typeobject::PyTypeMethods;
 use crate::types::{PyString, PyType, any::PyAnyMethods};
 use crate::{Borrowed, Bound, IntoPyObject, PyAny, Python};
 #[cfg(not(Py_LIMITED_API))]
-use crate::{BoundObject, py_result_ext::PyResultExt, types::PyTuple};
+use crate::{BoundObject, py_result_ext::PyResultExt, types::PyNone, types::PyTuple};
 use crate::{Py, sync::PyOnceLock};
 #[cfg(not(Py_LIMITED_API))]
 use core::ffi::c_int;
-#[cfg(not(Py_LIMITED_API))]
-use core::ptr::null_mut;
 
 #[cfg(not(Py_LIMITED_API))]
 fn ensure_datetime_api(py: Python<'_>) -> PyResult<&'static PyDateTime_CAPI> {
@@ -402,7 +400,7 @@ impl PyDateTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
-            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
+            let tzinfo = tzinfo.map_or_else(|| PyNone::get(py).as_ptr(), Bound::as_ptr);
             unsafe {
                 (api.DateTime_FromDateAndTime)(
                     year,
@@ -452,7 +450,7 @@ impl PyDateTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
-            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
+            let tzinfo = tzinfo.map_or_else(|| PyNone::get(py).as_ptr(), Bound::as_ptr);
             unsafe {
                 (api.DateTime_FromDateAndTimeAndFold)(
                     year,
@@ -689,7 +687,7 @@ impl PyTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
-            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
+            let tzinfo = tzinfo.map_or_else(|| PyNone::get(py).as_ptr(), Bound::as_ptr);
             unsafe {
                 (api.Time_FromTime)(
                     c_int::from(hour),
@@ -723,7 +721,7 @@ impl PyTime {
         #[cfg(not(Py_LIMITED_API))]
         {
             let api = ensure_datetime_api(py)?;
-            let tzinfo = tzinfo.map_or(null_mut(), Bound::as_ptr);
+            let tzinfo = tzinfo.map_or_else(|| PyNone::get(py).as_ptr(), Bound::as_ptr);
             unsafe {
                 (api.Time_FromTimeAndFold)(
                     c_int::from(hour),

@@ -20,7 +20,7 @@ use alloc::ffi::CString;
 use core::ffi::CStr;
 use core::ffi::{c_char, c_int, c_void};
 use core::mem::offset_of;
-use core::ptr::{self, NonNull, null};
+use core::ptr::{NonNull, null};
 
 /// Represents a Python Capsule
 /// as described in [Capsules](https://docs.python.org/3/c-api/capsule.html#capsules):
