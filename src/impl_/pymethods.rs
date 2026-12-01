@@ -460,13 +460,16 @@ unsafe fn call_super_traverse(
     let this_type = ty;
     let mut traverse: Option<ffi::traverseproc>;
 
+    // SAFETY: this `py` is only used to call `get_slot` which has no side effects
+    let py = unsafe { Python::assume_attached() };
+
     // First find the current type by the current_traverse function
     loop {
-        traverse = unsafe { get_slot(ty, TP_TRAVERSE) };
+        traverse = unsafe { get_slot(py, ty, TP_TRAVERSE) };
         if traverse_eq(traverse, current_traverse) {
             break;
         }
-        ty = unsafe { get_slot(ty, TP_BASE) };
+        ty = unsafe { get_slot(py, ty, TP_BASE) };
         if ty.is_null() {
             // FIXME: return an error if current type not in the MRO? Should be impossible.
             return Ok(());
@@ -475,11 +478,11 @@ unsafe fn call_super_traverse(
 
     // Get first base which has a different traverse function
     while traverse_eq(traverse, current_traverse) {
-        ty = unsafe { get_slot(ty, TP_BASE) };
+        ty = unsafe { get_slot(py, ty, TP_BASE) };
         if ty.is_null() {
             break;
         }
-        traverse = unsafe { get_slot(ty, TP_TRAVERSE) };
+        traverse = unsafe { get_slot(py, ty, TP_TRAVERSE) };
     }
 
     // If the base with a different traverse is not a heap type, this type is responsible
