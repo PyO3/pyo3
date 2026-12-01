@@ -1,6 +1,6 @@
 //! This module holds the [`PyInitConfig`] struct, see struct level docs for more detail.
 
-use core::ffi::{c_char, c_int, CStr};
+use core::ffi::{CStr, c_char, c_int};
 use core::fmt::Display;
 use core::iter::FusedIterator;
 use core::ops::{Deref, Index};
