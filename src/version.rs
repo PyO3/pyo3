@@ -6,11 +6,9 @@
 ///
 /// ```rust
 /// # use pyo3::Python;
-/// Python::attach(|py| {
-///     // PyO3 supports Python 3.9 and up.
-///     assert!(py.version_info() >= (3, 9));
-///     assert!(py.version_info() >= (3, 9, 0));
-/// });
+/// // PyO3 supports Python 3.9 and up.
+/// assert!(Python::version() >= (3, 9));
+/// assert!(Python::version() >= (3, 9, 0));
 /// ```
 ///
 /// [`Python::version_info`]: crate::marker::Python::version_info
@@ -22,7 +20,9 @@ pub struct PythonVersionInfo {
     pub minor: u8,
     /// Python patch version (e.g. `0`).
     pub patch: u8,
-    /// Python version suffix, if applicable (e.g. `a0`).
+    /// Python version kind (e.g. `Final`).
+    pub kind: PythonVersionKind,
+    /// Python version suffix, if applicable (e.g. `+chromium.29`).
     pub suffix: Option<&'static str>,
 }
 
@@ -50,23 +50,49 @@ impl PythonVersionInfo {
         let major = major_str
             .parse()
             .map_err(|_| "Python major version not an integer")?;
-        let (minor, suffix) = split_and_parse_number(minor_str);
-        if suffix.is_some() {
+        let (minor, release) = split_and_parse_number(minor_str);
+        let (patch, release) = if release.is_some() {
             assert!(patch_str.is_none());
-            return Ok(PythonVersionInfo {
-                major,
-                minor,
-                patch: 0,
-                suffix,
-            });
-        }
+            (0, release)
+        } else {
+            patch_str.map(split_and_parse_number).unwrap_or_default()
+        };
 
-        let (patch, suffix) = patch_str.map(split_and_parse_number).unwrap_or_default();
+        let (release, suffix) = match release {
+            Some(release) => match release.find('+') {
+                Some(suffix_start) => {
+                    let (release, suffix) = release.split_at(suffix_start);
+                    (release, Some(suffix))
+                }
+                None => (release, None),
+            },
+            None => ("", None),
+        };
+        let kind = PythonVersionKind::from_release_str(release)?;
+
         Ok(PythonVersionInfo {
             major,
             minor,
             patch,
+            kind,
             suffix,
+        })
+    }
+
+    #[inline]
+    #[cfg(Py_3_11)]
+    pub(crate) fn from_hex(version_hex: u32) -> Result<PythonVersionInfo, &'static str> {
+        let major = (version_hex >> 24) as u8;
+        let minor = (version_hex >> 16) as u8;
+        let patch = (version_hex >> 8) as u8;
+        let kind = PythonVersionKind::from_release_hex(version_hex as u8)?;
+
+        Ok(PythonVersionInfo {
+            major,
+            minor,
+            patch,
+            kind,
+            suffix: None,
         })
     }
 }
@@ -95,37 +121,87 @@ impl PartialOrd<(u8, u8, u8)> for PythonVersionInfo {
     }
 }
 
+/// Represents the release level of Python (alpha, beta, candidate, final).
+#[derive(Debug, Eq, PartialEq, Default)]
+pub enum PythonVersionKind {
+    /// Alpha release of Python.
+    Alpha(u8),
+    /// Beta release of Python.
+    Beta(u8),
+    /// Release candidate of Python. This is the last stage before final release.
+    Candidate(u8),
+    /// Final release of Python. This is the most common case.
+    #[default]
+    Final,
+}
+
+impl PythonVersionKind {
+    fn from_release_str(release: &str) -> Result<Self, &'static str> {
+        let (level, serial) = match release.find(|c: char| !c.is_ascii_alphabetic()) {
+            None => (release, 0),
+            Some(serial_start) => {
+                let (level, serial) = release.split_at(serial_start);
+                (
+                    level,
+                    serial
+                        .parse()
+                        .map_err(|_| "Invalid Python version release")?,
+                )
+            }
+        };
+        match level {
+            "a" => Ok(PythonVersionKind::Alpha(serial)),
+            "b" => Ok(PythonVersionKind::Beta(serial)),
+            "rc" => Ok(PythonVersionKind::Candidate(serial)),
+            "" => Ok(PythonVersionKind::Final),
+            _ => Err("Invalid Python version release"),
+        }
+    }
+
+    #[inline]
+    #[cfg(Py_3_11)]
+    fn from_release_hex(release: u8) -> Result<Self, &'static str> {
+        let level = (release >> 4) & 0b1111;
+        let serial = release & 0b1111;
+        match level {
+            0xA => Ok(PythonVersionKind::Alpha(serial)),
+            0xB => Ok(PythonVersionKind::Beta(serial)),
+            0xC => Ok(PythonVersionKind::Candidate(serial)),
+            0xF if serial == 0 => Ok(PythonVersionKind::Final),
+            _ => Err("Invalid Python version release"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::Python;
     #[test]
     fn test_python_version_info() {
-        Python::attach(|py| {
-            let version = py.version_info();
-            assert!(version >= (3, 9));
-            assert!(version >= (3, 9, 0));
-            #[cfg(Py_3_10)]
-            assert!(version >= (3, 10));
-            #[cfg(Py_3_10)]
-            assert!(version >= (3, 10, 0));
-            #[cfg(Py_3_11)]
-            assert!(version >= (3, 11));
-            #[cfg(Py_3_11)]
-            assert!(version >= (3, 11, 0));
-            #[cfg(Py_3_12)]
-            assert!(version >= (3, 12));
-            #[cfg(Py_3_12)]
-            assert!(version >= (3, 12, 0));
-            #[cfg(Py_3_13)]
-            assert!(version >= (3, 13));
-            #[cfg(Py_3_13)]
-            assert!(version >= (3, 13, 0));
-            #[cfg(Py_3_14)]
-            assert!(version >= (3, 14));
-            #[cfg(Py_3_14)]
-            assert!(version >= (3, 14, 0));
-        });
+        let version = Python::version();
+        assert!(version >= (3, 9));
+        assert!(version >= (3, 9, 0));
+        #[cfg(Py_3_10)]
+        assert!(version >= (3, 10));
+        #[cfg(Py_3_10)]
+        assert!(version >= (3, 10, 0));
+        #[cfg(Py_3_11)]
+        assert!(version >= (3, 11));
+        #[cfg(Py_3_11)]
+        assert!(version >= (3, 11, 0));
+        #[cfg(Py_3_12)]
+        assert!(version >= (3, 12));
+        #[cfg(Py_3_12)]
+        assert!(version >= (3, 12, 0));
+        #[cfg(Py_3_13)]
+        assert!(version >= (3, 13));
+        #[cfg(Py_3_13)]
+        assert!(version >= (3, 13, 0));
+        #[cfg(Py_3_14)]
+        assert!(version >= (3, 14));
+        #[cfg(Py_3_14)]
+        assert!(version >= (3, 14, 0));
     }
 
     #[test]
@@ -147,5 +223,29 @@ mod test {
                 .suffix,
             Some("+chromium.29")
         );
+
+        for (version, kind, suffix) in [
+            ("3.5.0a1", PythonVersionKind::Alpha(1), None),
+            ("3.5a1", PythonVersionKind::Alpha(1), None),
+            ("3.5.2a1+", PythonVersionKind::Alpha(1), Some("+")),
+            ("3.5.2b2", PythonVersionKind::Beta(2), None),
+            (
+                "3.5.2rc3+vendor",
+                PythonVersionKind::Candidate(3),
+                Some("+vendor"),
+            ),
+            ("3.5.2", PythonVersionKind::Final, None),
+            ("3.5+", PythonVersionKind::Final, Some("+")),
+            (
+                "3.11.3+chromium.29",
+                PythonVersionKind::Final,
+                Some("+chromium.29"),
+            ),
+        ] {
+            let parsed = PythonVersionInfo::from_str(version).unwrap();
+            assert_eq!(parsed.kind, kind);
+            assert_eq!(parsed.suffix, suffix);
+        }
+        assert!(PythonVersionInfo::from_str("3.5.2invalid").is_err());
     }
 }

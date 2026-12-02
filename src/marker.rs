@@ -696,19 +696,42 @@ impl<'py> Python<'py> {
             .expect("Python version string not UTF-8")
     }
 
+    /// Deprecated version of [`Python::full_version_info`]. Use that instead.
+    #[deprecated(since = "0.31.0", note = "Use `Python::version` instead")]
+    pub fn version_info(self) -> PythonVersionInfo {
+        Python::full_version_info()
+    }
+
     /// Gets the running Python interpreter version as a struct similar to
     /// `sys.version_info`.
     ///
     /// # Examples
     /// ```rust
     /// # use pyo3::Python;
-    /// Python::attach(|py| {
-    ///     // PyO3 supports Python 3.9 and up.
-    ///     assert!(py.version_info() >= (3, 9));
-    ///     assert!(py.version_info() >= (3, 9, 0));
-    /// });
+    ///
+    /// // PyO3 supports Python 3.9 and up.
+    /// assert!(Python::version() >= (3, 9));
+    /// assert!(Python::version() >= (3, 9, 0));
     /// ```
-    pub fn version_info(self) -> PythonVersionInfo {
+    #[inline]
+    pub fn version() -> PythonVersionInfo {
+        cfg_select! {
+            Py_3_11 => {
+                #[allow(clippy::unnecessary_cast)]
+                PythonVersionInfo::from_hex(unsafe {ffi::Py_Version as u32}).unwrap()
+            },
+            _ => {
+                Python::full_version_info()
+            }
+        }
+    }
+
+    /// Gets the running Python interpreter version as a struct similar to
+    /// `sys.version_info`.
+    ///
+    /// You may want to use the cheaper [`Python::version`] instead if you only need the version
+    /// number and not the version suffix.
+    pub fn full_version_info() -> PythonVersionInfo {
         let version_str = Python::version_str();
 
         // Portion of the version string returned by Py_GetVersion up to the first space is the
@@ -1025,5 +1048,15 @@ cls.func()
                 assert!(Python::try_attach(|_| {}).is_some());
             });
         });
+    }
+
+    #[test]
+    fn test_full_version_info() {
+        let version_info = Python::full_version_info();
+        let version = Python::version();
+        assert_eq!(version_info.major, version.major);
+        assert_eq!(version_info.minor, version.minor);
+        assert_eq!(version_info.patch, version.patch);
+        assert_eq!(version_info.kind, version.kind);
     }
 }
