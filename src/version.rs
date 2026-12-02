@@ -22,12 +22,11 @@ pub struct PythonVersionInfo {
     pub patch: u8,
     /// Python version kind (e.g. `Final`).
     pub kind: PythonVersionKind,
-    /// Python version suffix, if applicable (e.g. `+chromium.29`).
-    pub suffix: Option<&'static str>,
 }
 
 impl PythonVersionInfo {
     /// Parses a hard-coded Python interpreter version string (e.g. 3.9.0a4+).
+    #[cfg(not(Py_3_11))]
     pub(crate) fn from_str(
         version_number_str: &'static str,
     ) -> Result<PythonVersionInfo, &'static str> {
@@ -58,15 +57,15 @@ impl PythonVersionInfo {
             patch_str.map(split_and_parse_number).unwrap_or_default()
         };
 
-        let (release, suffix) = match release {
+        let release = match release {
             Some(release) => match release.find('+') {
                 Some(suffix_start) => {
-                    let (release, suffix) = release.split_at(suffix_start);
-                    (release, Some(suffix))
+                    let (release, _suffix) = release.split_at(suffix_start);
+                    release
                 }
-                None => (release, None),
+                None => release,
             },
-            None => ("", None),
+            None => "",
         };
         let kind = PythonVersionKind::from_release_str(release)?;
 
@@ -75,7 +74,6 @@ impl PythonVersionInfo {
             minor,
             patch,
             kind,
-            suffix,
         })
     }
 
@@ -92,7 +90,6 @@ impl PythonVersionInfo {
             minor,
             patch,
             kind,
-            suffix: None,
         })
     }
 }
@@ -136,6 +133,7 @@ pub enum PythonVersionKind {
 }
 
 impl PythonVersionKind {
+    #[cfg(not(Py_3_11))]
     fn from_release_str(release: &str) -> Result<Self, &'static str> {
         let (level, serial) = match release.find(|c: char| !c.is_ascii_alphabetic()) {
             None => (release, 0),
@@ -175,8 +173,8 @@ impl PythonVersionKind {
 
 #[cfg(test)]
 mod test {
-    use super::*;
     use crate::Python;
+
     #[test]
     fn test_python_version_info() {
         let version = Python::version();
@@ -205,7 +203,9 @@ mod test {
     }
 
     #[test]
+    #[cfg(not(Py_3_11))]
     fn test_python_version_info_parse() {
+        use super::*;
         assert!(PythonVersionInfo::from_str("3.5.0a1").unwrap() >= (3, 5, 0));
         assert!(PythonVersionInfo::from_str("3.5+").unwrap() >= (3, 5, 0));
         assert_eq!(PythonVersionInfo::from_str("3.5+").unwrap(), (3, 5, 0));
@@ -217,34 +217,19 @@ mod test {
         assert!(PythonVersionInfo::from_str("3.5.2a1+").unwrap() < (3, 6));
         assert!(PythonVersionInfo::from_str("3.5.2a1+").unwrap() > (3, 4));
         assert!(PythonVersionInfo::from_str("3.11.3+chromium.29").unwrap() >= (3, 11, 3));
-        assert_eq!(
-            PythonVersionInfo::from_str("3.11.3+chromium.29")
-                .unwrap()
-                .suffix,
-            Some("+chromium.29")
-        );
 
-        for (version, kind, suffix) in [
-            ("3.5.0a1", PythonVersionKind::Alpha(1), None),
-            ("3.5a1", PythonVersionKind::Alpha(1), None),
-            ("3.5.2a1+", PythonVersionKind::Alpha(1), Some("+")),
-            ("3.5.2b2", PythonVersionKind::Beta(2), None),
-            (
-                "3.5.2rc3+vendor",
-                PythonVersionKind::Candidate(3),
-                Some("+vendor"),
-            ),
-            ("3.5.2", PythonVersionKind::Final, None),
-            ("3.5+", PythonVersionKind::Final, Some("+")),
-            (
-                "3.11.3+chromium.29",
-                PythonVersionKind::Final,
-                Some("+chromium.29"),
-            ),
+        for (version, kind) in [
+            ("3.5.0a1", PythonVersionKind::Alpha(1)),
+            ("3.5a1", PythonVersionKind::Alpha(1)),
+            ("3.5.2a1+", PythonVersionKind::Alpha(1)),
+            ("3.5.2b2", PythonVersionKind::Beta(2)),
+            ("3.5.2rc3+vendor", PythonVersionKind::Candidate(3)),
+            ("3.5.2", PythonVersionKind::Final),
+            ("3.5+", PythonVersionKind::Final),
+            ("3.11.3+chromium.29", PythonVersionKind::Final),
         ] {
             let parsed = PythonVersionInfo::from_str(version).unwrap();
             assert_eq!(parsed.kind, kind);
-            assert_eq!(parsed.suffix, suffix);
         }
         assert!(PythonVersionInfo::from_str("3.5.2invalid").is_err());
     }
