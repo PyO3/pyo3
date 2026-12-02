@@ -73,6 +73,14 @@ def pyrefly(session: nox.Session):
     )
 
 
+@nox.session(python="3.14")
+def ty(session: nox.Session):
+    type_checker(
+        session,
+        ("python", "-m", "ty", "check", "tests"),
+    )
+
+
 def type_checker(session: nox.Session, command: Iterable[str]):
     session.env["MATURIN_PEP517_ARGS"] = "--profile=dev"
     try:
