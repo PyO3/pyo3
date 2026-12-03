@@ -46,7 +46,7 @@ macro_rules! type_hint_union {
     ($l:expr , $($r:expr),+) => { $crate::inspect::PyStaticExpr::BinOp {
         left: &$l,
         op: $crate::inspect::PyStaticOperator::BitOr,
-        right: &type_hint_union!($($r),+),
+        right: &$crate::type_hint_union!($($r),+),
     } };
 }
 pub(crate) use type_hint_union;
