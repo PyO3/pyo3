@@ -12,7 +12,7 @@
 /// ```
 ///
 /// [`Python::version_info`]: crate::marker::Python::version_info
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub struct PythonVersionInfo {
     /// Python major version (e.g. `3`).
     pub major: u8,
@@ -106,6 +106,15 @@ impl PartialEq<(u8, u8, u8)> for PythonVersionInfo {
     }
 }
 
+impl PartialEq<(u8, u8, u8, PythonVersionKind)> for PythonVersionInfo {
+    fn eq(&self, other: &(u8, u8, u8, PythonVersionKind)) -> bool {
+        self.major == other.0
+            && self.minor == other.1
+            && self.patch == other.2
+            && self.kind == other.3
+    }
+}
+
 impl PartialOrd<(u8, u8)> for PythonVersionInfo {
     fn partial_cmp(&self, other: &(u8, u8)) -> Option<core::cmp::Ordering> {
         (self.major, self.minor).partial_cmp(other)
@@ -118,8 +127,14 @@ impl PartialOrd<(u8, u8, u8)> for PythonVersionInfo {
     }
 }
 
+impl PartialOrd<(u8, u8, u8, PythonVersionKind)> for PythonVersionInfo {
+    fn partial_cmp(&self, other: &(u8, u8, u8, PythonVersionKind)) -> Option<core::cmp::Ordering> {
+        (self.major, self.minor, self.patch, self.kind).partial_cmp(other)
+    }
+}
+
 /// Represents the release level of Python (alpha, beta, candidate, final).
-#[derive(Debug, Eq, PartialEq, Default)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Default, Copy, Clone)]
 pub enum PythonVersionKind {
     /// Alpha release of Python.
     Alpha(u8),
@@ -173,6 +188,7 @@ impl PythonVersionKind {
 
 #[cfg(test)]
 mod test {
+    use super::*;
     use crate::Python;
 
     #[test]
@@ -205,7 +221,6 @@ mod test {
     #[test]
     #[cfg(not(Py_3_11))]
     fn test_python_version_info_parse() {
-        use super::*;
         assert!(PythonVersionInfo::from_str("3.5.0a1").unwrap() >= (3, 5, 0));
         assert!(PythonVersionInfo::from_str("3.5+").unwrap() >= (3, 5, 0));
         assert_eq!(PythonVersionInfo::from_str("3.5+").unwrap(), (3, 5, 0));
@@ -232,5 +247,15 @@ mod test {
             assert_eq!(parsed.kind, kind);
         }
         assert!(PythonVersionInfo::from_str("3.5.2invalid").is_err());
+    }
+
+    #[test]
+    fn test_version_kind_order() {
+        use PythonVersionKind::*;
+
+        assert!((3, 14, 0, Final) > (3, 14, 0, Candidate(1)));
+        assert!((3, 14, 0, Candidate(1)) > (3, 14, 0, Beta(1)));
+        assert!((3, 14, 0, Beta(1)) > (3, 14, 0, Alpha(1)));
+        assert!((3, 14, 0, Candidate(2)) > (3, 14, 0, Candidate(1)));
     }
 }
