@@ -357,7 +357,7 @@ pub use crate::pyclass::{PyClass, PyClassGuard, PyClassGuardMut};
 pub use crate::pyclass_init::PyClassInitializer;
 pub use crate::type_object::{PyTypeCheck, PyTypeInfo};
 pub use crate::types::PyAny;
-pub use crate::version::PythonVersionInfo;
+pub use crate::version::{PythonVersionInfo, PythonVersionKind};
 
 pub(crate) mod ffi_ptr_ext;
 pub(crate) mod py_result_ext;

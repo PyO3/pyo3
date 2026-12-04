@@ -116,18 +116,16 @@ Your user could freely install and run your abi3 extension module on Python 3.10
 
 There's no way to detect your user doing that at compile time, so instead you need to fall back to runtime checks.
 
-PyO3 provides the APIs [`Python::version_str()`] and [`Python::version_info()`] to query the running Python version.
+PyO3 provides the APIs [`Python::version_str()`] and [`Python::version()`] to query the running Python version.
 This allows you to do the following, for example:
 
 ```rust
 use pyo3::Python;
 
-Python::attach(|py| {
-    // PyO3 supports Python 3.9 and up.
-    assert!(py.version_info() >= (3, 9));
-    assert!(py.version_info() >= (3, 9, 0));
-});
+// PyO3 supports Python 3.9 and up.
+assert!(Python::version() >= (3, 9));
+assert!(Python::version() >= (3, 9, 0));
 ```
 
 [`Python::version_str()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_str
-[`Python::version_info()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_info
+[`Python::version()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version
