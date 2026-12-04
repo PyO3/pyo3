@@ -1851,7 +1851,7 @@ def update_ui_tests(session: nox.Session):
 
 
 # We set the Python version here because PyO3 stub generation is version-sensitive
-# This version number should be kept in sync with the one of the pytests mypy and pyrefly jobs
+# This version number should be kept in sync with the one of the pytests mypy, pyrefly and ty jobs
 @nox.session(name="test-introspection", python="3.14")
 def test_introspection(session: nox.Session):
     with tempfile.TemporaryDirectory() as stub_dir:

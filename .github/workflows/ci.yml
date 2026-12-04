@@ -962,7 +962,7 @@ jobs:
       # If one platform fails, allow the rest to keep testing if `CI-no-fail-fast` label is present
       fail-fast: ${{ !contains(github.event.pull_request.labels.*.name, 'CI-no-fail-fast') }}
       matrix:
-        checker: [mypy, pyrefly]
+        checker: [mypy, pyrefly, ty]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
