@@ -97,7 +97,7 @@ fn assert_cached<T: pyo3::impl_::pyclass::PyClassWithFreeList>(
     let mut cache = T::get_free_list(py);
     let cached = cache.pop().expect("allocation was not cached");
     assert_eq!(cached.as_ptr(), ptr);
-    assert!(cache.insert(cached).is_none());
+    assert!(cache.insert(cached));
 }
 
 #[test]
