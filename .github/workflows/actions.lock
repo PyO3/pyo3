@@ -6,31 +6,31 @@ workflows:
     '.github/workflows/benches.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@v10.4.0'
-        - 'codspeedhq/action@v5.8.0'
+        - 'astral-sh/setup-uv@v10.4.2'
+        - 'codspeedhq/action@v5.8.1'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@v2.90.11'
+        - 'taiki-e/install-action@v2.90.12'
     '.github/workflows/build.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
         - 'dorny/paths-filter@v4.0.3'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
+        - 'taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a'
     '.github/workflows/cache-cleanup.yml': []
     '.github/workflows/changelog.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/ci-cache-warmup.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
+        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'bytecodealliance/actions@9152e710e9f7182e4c29ad218e4f335a7b203613'
         - 'bytecodealliance/setup-wasi-sdk-action@77d09f3df1e8da344d8403cf8631af8977938b4c'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
@@ -38,33 +38,31 @@ workflows:
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'actions/setup-python@v7.0.0'
+        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'
-        - 'astral-sh/setup-uv@v10.3.0'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'bytecodealliance/actions@9152e710e9f7182e4c29ad218e4f335a7b203613'
         - 'bytecodealliance/setup-wasi-sdk-action@77d09f3df1e8da344d8403cf8631af8977938b4c'
         - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
         - 'emscripten-core/setup-emsdk@v16'
-        - 'obi1kenobi/cargo-semver-checks-action@v2.9'
+        - 'obi1kenobi/cargo-semver-checks-action@v2.10'
         - 'pyo3/maturin-action@v1.51.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
-        - 'taiki-e/install-action@v2.90.11'
+        - 'taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a'
+        - 'taiki-e/install-action@v2.90.12'
     '.github/workflows/coverage-pr-base.yml':
         - 'actions/checkout@v7.0.1'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/netlify-build.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'peaceiris/actions-gh-pages@v4.1.0'
-        - 'taiki-e/install-action@v2.90.11'
+        - 'taiki-e/install-action@v2.90.12'
     '.github/workflows/netlify-deploy.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
@@ -74,11 +72,11 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/attest-action@v0.0.7'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'pyo3/maturin-action@v1.51.0'
     '.github/workflows/release.yml':
         - 'actions/checkout@v7.0.1'
-        - 'astral-sh/setup-uv@v10.4.0'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'rust-lang/crates-io-auth-action@v1.0.6'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
@@ -116,16 +114,11 @@ dependencies:
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
-    'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1':
-        ref: 'v7.1.0'
-        commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'
+    'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce':
+        ref: 'v7.2.0'
+        commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
-    'actions/setup-python@v7.0.0':
-        ref: 'v7.0.0'
-        commit: 'sha1-5fda3b95a4ea91299a34e894583c3862153e4b97'
-        owner_id: 44036562
-        repo_id: 192625525
     'actions/setup-python@v7.1.0':
         ref: 'v7.1.0'
         commit: 'sha1-6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
@@ -143,9 +136,9 @@ dependencies:
         repo_id: 1101470881
         uses:
             - 'astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7'
-    'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d':
-        ref: 'v10.4.0'
-        commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
+    'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
     'astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7':
@@ -153,14 +146,9 @@ dependencies:
         commit: 'sha1-c18668ad3cf93ea998bef934396af7bb5c839dc7'
         owner_id: 115962839
         repo_id: 846733598
-    'astral-sh/setup-uv@v10.3.0':
-        ref: 'v10.3.0'
-        commit: 'sha1-1c37ad07a6a961277cf70c0d37d6f313000f5884'
-        owner_id: 115962839
-        repo_id: 846733598
-    'astral-sh/setup-uv@v10.4.0':
-        ref: 'v10.4.0'
-        commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
+    'astral-sh/setup-uv@v10.4.2':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
     'bytecodealliance/actions@9152e710e9f7182e4c29ad218e4f335a7b203613':
@@ -180,9 +168,9 @@ dependencies:
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
-    'codspeedhq/action@v5.8.0':
-        ref: 'v5.8.0'
-        commit: 'sha1-b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c'
+    'codspeedhq/action@v5.8.1':
+        ref: 'v5.8.1'
+        commit: 'sha1-ca909ca8b60401c041f627a1d9117aa90dce9524'
         owner_id: 116658140
         repo_id: 561699778
         uses:
@@ -198,9 +186,9 @@ dependencies:
         commit: 'sha1-4528d102f7230f0e7b276855c01ea1159be0e984'
         owner_id: 46011144
         repo_id: 203863565
-    'obi1kenobi/cargo-semver-checks-action@v2.9':
-        ref: 'v2.9'
-        commit: 'sha1-6b69fcf40e9b5fb17adeb57e4b6ecd020649a239'
+    'obi1kenobi/cargo-semver-checks-action@v2.10':
+        ref: 'v2.10'
+        commit: 'sha1-ca1782ea2c032f531b2c3fc696c447fa4962536d'
         owner_id: 2348618
         repo_id: 516155199
     'peaceiris/actions-gh-pages@v4.1.0':
@@ -228,13 +216,13 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83':
-        ref: 'v2.90.11'
-        commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
+    'taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a':
+        ref: 'v2.90.12'
+        commit: 'sha1-43dc658ea8a4fa76c68a84c0acd17c34169b6e2a'
         owner_id: 43724913
         repo_id: 442947557
-    'taiki-e/install-action@v2.90.11':
-        ref: 'v2.90.11'
-        commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
+    'taiki-e/install-action@v2.90.12':
+        ref: 'v2.90.12'
+        commit: 'sha1-43dc658ea8a4fa76c68a84c0acd17c34169b6e2a'
         owner_id: 43724913
         repo_id: 442947557
