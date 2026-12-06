@@ -708,6 +708,11 @@ iter_next_output!(
 
 /// Re-exported so that `#[new]` generated code can resolve the type tag for `tp_new_impl`
 pub use crate::internal::pyclass_init::tp_new_resolver;
+/// Re-exported so that `#[new]` introspection can resolve the type hint of `__new__`
+#[cfg(feature = "experimental-inspect")]
+pub use crate::internal::pyclass_init::{
+    NewObject, NewObjectInResult, NewOutputFallback, NewReturned, new_output_type,
+};
 
 #[expect(
     private_bounds,
@@ -758,6 +763,46 @@ mod tests {
             IterNextOutput::<Vec<Option<usize>>>::OUTPUT_TYPE.to_string(),
             "builtins.list[builtins.int | None]"
         );
+    }
+
+    #[test]
+    #[cfg(feature = "experimental-inspect")]
+    fn new_output_type() {
+        use super::{NewObject, NewObjectInResult, NewOutputFallback as _, NewReturned};
+        use crate::type_object::PyTypeInfo;
+        use crate::{Bound, Py, PyClassInitializer, PyResult};
+
+        #[crate::pyclass(crate = "crate", subclass)]
+        struct Class;
+
+        // the same expression as the one `#[pymethods]` generates for `__new__`
+        macro_rules! hint {
+            ($t:ty) => {
+                super::new_output_type(
+                    NewObject::<Class, $t>::VALUE || NewObjectInResult::<Class, $t>::VALUE,
+                    NewReturned::<$t>::OUTPUT_TYPE,
+                )
+                .to_string()
+            };
+        }
+
+        // a value that initializes a new object becomes an instance of `cls`, maybe a subclass
+        let typing_self = if cfg!(Py_3_11) {
+            "typing.Self"
+        } else {
+            "typing_extensions.Self"
+        };
+        assert_eq!(hint!(Class), typing_self);
+        assert_eq!(hint!(PyResult<Class>), typing_self);
+        assert_eq!(hint!(PyClassInitializer<Class>), typing_self);
+        assert_eq!(hint!(PyResult<PyClassInitializer<Class>>), typing_self);
+
+        // any other value, such as an existing object, is returned as it is
+        let class = <Class as PyTypeInfo>::TYPE_HINT.to_string();
+        assert_eq!(hint!(Py<Class>), class);
+        assert_eq!(hint!(PyResult<Py<Class>>), class);
+        assert_eq!(hint!(Bound<'static, Class>), class);
+        assert_eq!(hint!(PyResult<i32>), "builtins.int");
     }
 
     #[test]
