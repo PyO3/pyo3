@@ -84,6 +84,53 @@ pub enum TupleEnumEqOrd {
     Variant2(u32),
 }
 
+// The `#[pyclass]` options come from the caller of the `macro_rules!` macro,
+// the `#[...]` around them from the macro body.
+macro_rules! forward_attributes {
+    ($(#[$meta:meta])* struct $name:ident $fields:tt) => {
+        $(#[$meta])*
+        pub struct $name $fields
+    };
+    ($(#[$meta:meta])* enum $name:ident $variants:tt) => {
+        $(#[$meta])*
+        pub enum $name $variants
+    };
+}
+
+forward_attributes! {
+    #[crate::pyclass(crate = "crate", eq)]
+    #[derive(PartialEq)]
+    struct ForwardedEq {
+        x: u32,
+    }
+}
+
+forward_attributes! {
+    #[crate::pyclass(crate = "crate", eq, ord)]
+    #[derive(PartialEq, PartialOrd)]
+    struct ForwardedEqOrd {
+        x: u32,
+    }
+}
+
+forward_attributes! {
+    #[crate::pyclass(crate = "crate", eq, eq_int, ord)]
+    #[derive(PartialEq, PartialOrd)]
+    enum ForwardedSimpleEnumEqOrd {
+        A,
+        B,
+    }
+}
+
+forward_attributes! {
+    #[crate::pyclass(crate = "crate", eq, ord)]
+    #[derive(PartialEq, PartialOrd)]
+    enum ForwardedComplexEnumEqOrd {
+        A { a: u32 },
+        B { b: u32 },
+    }
+}
+
 #[crate::pyclass(crate = "crate")]
 pub enum ComplexEnumManyVariantFields {
     ManyStructFields {
