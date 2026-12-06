@@ -2313,7 +2313,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Option<TokenStream>> {
     let Ctx { pyo3_path, .. } = ctx;
 
-    let Some(eq) = options.eq else {
+    if options.eq.is_none() {
         if let Some(eq_int) = options.eq_int {
             bail_spanned!(eq_int.span() => "The `eq_int` option requires the `eq` option.");
         }
@@ -2321,16 +2321,15 @@ fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Optio
             bail_spanned!(ord.span() => "The `ord` option requires the `eq` option.");
         }
         return Ok(None);
-    };
+    }
 
-    Ok(Some(if let Some(ord) = options.ord {
-        quote_spanned! { ord.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op)
-        }
+    // Plain `quote!`: the comparison refers to local variables of the generated
+    // `__richcmp__`. A span taken from the option would carry the hygiene of a
+    // `macro_rules!` caller that passed the option in, and they would not resolve.
+    Ok(Some(if options.ord.is_some() {
+        quote! { #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op) }
     } else {
-        quote_spanned! { eq.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op)
-        }
+        quote! { #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op) }
     }))
 }
 
@@ -2346,8 +2345,9 @@ fn pyclass_richcmp_simple_enum(
         return Ok((None, None));
     };
 
-    let eq = options.eq.map(|eq| {
-        quote_spanned! { eq.span() =>
+    // Plain `quote!`, as in `pyclass_richcmp_expr`.
+    let eq = options.eq.map(|_| {
+        quote! {
             let self_val = self;
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
                 let other = &*other;
@@ -2356,8 +2356,8 @@ fn pyclass_richcmp_simple_enum(
         }
     });
 
-    let eq_int = options.eq_int.map(|eq_int| {
-        quote_spanned! { eq_int.span() =>
+    let eq_int = options.eq_int.map(|_| {
+        quote! {
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#repr_type>(other) {
                 let self_val = &self.__pyo3__int__();
                 let other = &other;
