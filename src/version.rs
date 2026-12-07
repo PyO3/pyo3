@@ -7,8 +7,8 @@
 /// ```rust
 /// # use pyo3::Python;
 /// // PyO3 supports Python 3.9 and up.
-/// assert!(Python::version() >= (3, 9));
-/// assert!(Python::version() >= (3, 9, 0));
+/// assert!(Python::version_info() >= (3, 9));
+/// assert!(Python::version_info() >= (3, 9, 0));
 /// ```
 ///
 /// [`Python::version_info`]: crate::marker::Python::version_info
@@ -193,7 +193,7 @@ mod test {
 
     #[test]
     fn test_python_version_info() {
-        let version = Python::version();
+        let version = Python::version_info();
         assert!(version >= (3, 9));
         assert!(version >= (3, 9, 0));
         #[cfg(Py_3_10)]

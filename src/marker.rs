@@ -696,12 +696,6 @@ impl<'py> Python<'py> {
             .expect("Python version string not UTF-8")
     }
 
-    /// Deprecated version of [`Python::version`]. Use that instead.
-    #[deprecated(since = "0.31.0", note = "Use `Python::version` instead")]
-    pub fn version_info(self) -> PythonVersionInfo {
-        Python::version()
-    }
-
     /// Gets the running Python interpreter version as a struct similar to
     /// `sys.version_info`.
     ///
@@ -710,11 +704,11 @@ impl<'py> Python<'py> {
     /// # use pyo3::Python;
     ///
     /// // PyO3 supports Python 3.9 and up.
-    /// assert!(Python::version() >= (3, 9));
-    /// assert!(Python::version() >= (3, 9, 0));
+    /// assert!(Python::version_info() >= (3, 9));
+    /// assert!(Python::version_info() >= (3, 9, 0));
     /// ```
     #[inline]
-    pub fn version() -> PythonVersionInfo {
+    pub fn version_info() -> PythonVersionInfo {
         cfg_select! {
             Py_3_11 => {
                 #[allow(clippy::unnecessary_cast)]

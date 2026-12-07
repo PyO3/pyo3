@@ -569,7 +569,7 @@ fn bpo_45315_workaround(class_name: CString) {
         use once_cell::sync::OnceCell;
         static IS_PYTHON_3_11: OnceCell<bool> = OnceCell::new();
 
-        if *IS_PYTHON_3_11.get_or_init(|| Python::version() >= (3, 11)) {
+        if *IS_PYTHON_3_11.get_or_init(|| Python::version_info() >= (3, 11)) {
             // No fix needed - the wheel is running on a sufficiently new interpreter.
             return;
         }

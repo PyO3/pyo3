@@ -139,7 +139,7 @@ fn is_runtime_3_10() -> bool {
     use once_cell::sync::OnceCell;
 
     static IS_RUNTIME_3_10: OnceCell<bool> = OnceCell::new();
-    *IS_RUNTIME_3_10.get_or_init(|| crate::Python::version() >= (3, 10))
+    *IS_RUNTIME_3_10.get_or_init(|| crate::Python::version_info() >= (3, 10))
 }
 
 #[repr(C)]

@@ -230,7 +230,7 @@ fn eagerly_created_dict_possible<T: PyClassImpl>() -> bool {
             use once_cell::sync::OnceCell;
             static IS_PYTHON_3_11_OR_3_12: OnceCell<bool> = OnceCell::new();
             *IS_PYTHON_3_11_OR_3_12.get_or_init(|| {
-                let version_info = Python::version();
+                let version_info = Python::version_info();
                 matches!((version_info.major, version_info.minor), (3, 11) | (3, 12))
             })
         }
