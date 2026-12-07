@@ -80,10 +80,8 @@ impl PythonVersionInfo {
     #[inline]
     #[cfg(Py_3_11)]
     pub(crate) fn from_hex(version_hex: u32) -> Result<PythonVersionInfo, &'static str> {
-        let major = (version_hex >> 24) as u8;
-        let minor = (version_hex >> 16) as u8;
-        let patch = (version_hex >> 8) as u8;
-        let kind = PythonVersionKind::from_release_hex(version_hex as u8)?;
+        let [major, minor, patch, release] = version_hex.to_be_bytes();
+        let kind = PythonVersionKind::from_release_hex(release)?;
 
         Ok(PythonVersionInfo {
             major,
@@ -174,8 +172,8 @@ impl PythonVersionKind {
     #[inline]
     #[cfg(Py_3_11)]
     fn from_release_hex(release: u8) -> Result<Self, &'static str> {
-        let level = (release >> 4) & 0b1111;
-        let serial = release & 0b1111;
+        let level = release >> 4;
+        let serial = release & 0xF;
         match level {
             0xA => Ok(PythonVersionKind::Alpha(serial)),
             0xB => Ok(PythonVersionKind::Beta(serial)),
@@ -190,6 +188,7 @@ impl PythonVersionKind {
 mod test {
     use super::*;
     use crate::Python;
+    use PythonVersionKind::*;
 
     #[test]
     fn test_python_version_info() {
@@ -250,9 +249,21 @@ mod test {
     }
 
     #[test]
-    fn test_version_kind_order() {
-        use PythonVersionKind::*;
+    #[cfg(Py_3_11)]
+    fn test_version_info_from_hex() {
+        for (version_hex, expected) in [
+            (0x030C02A3, (3, 12, 2, Alpha(3))),
+            (0x030B01B1, (3, 11, 1, Beta(1))),
+            (0x030A00C2, (3, 10, 0, Candidate(2))),
+            (0x030D00F0, (3, 13, 0, Final)),
+        ] {
+            let version = PythonVersionInfo::from_hex(version_hex).unwrap();
+            assert_eq!(version, expected);
+        }
+    }
 
+    #[test]
+    fn test_version_kind_order() {
         assert!((3, 14, 0, Final) > (3, 14, 0, Candidate(1)));
         assert!((3, 14, 0, Candidate(1)) > (3, 14, 0, Beta(1)));
         assert!((3, 14, 0, Beta(1)) > (3, 14, 0, Alpha(1)));
