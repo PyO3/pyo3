@@ -1678,7 +1678,10 @@ fn generate_method_body(
                     .wrap(r)
                     .map_err(::core::convert::Into::<#pyo3_path::PyErr>::into)?
             }};
-            let output = quote_spanned! { *output_span => result.convert(py) };
+            // Resolve the generated locals at the call site while pointing
+            // conversion errors at the user's return type.
+            let span = Span::call_site().located_at(*output_span);
+            let output = quote_spanned! { span => result.convert(py) };
 
             let body = quote! {
                 use #pyo3_path::impl_::callback::IntoPyCallbackOutput;
