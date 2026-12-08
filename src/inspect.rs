@@ -86,8 +86,7 @@ pub(crate) use type_hint_subscript;
 /// - string literals, e.g. `"USD"`
 /// - booleans: `True`, `False`
 /// - `None`
-/// - `...`
-/// - numbers with wrappers: `int(...)`
+/// - integer literals, e.g. `1`, `-2`, `0xff`
 /// - enum-style members: `enum_member(type_expr, "MEMBER")`
 /// - raw [`PyStaticExpr`] expressions
 ///
@@ -98,7 +97,7 @@ pub(crate) use type_hint_subscript;
 /// const COLOR: PyStaticExpr = type_hint_identifier!("mypkg", "Color");
 /// const T: PyStaticExpr = type_hint_literal!(
 ///     "USD",
-///     int(1),
+///     1,
 ///     True,
 ///     None,
 ///     enum_member(COLOR, "RED"),
@@ -116,15 +115,6 @@ macro_rules! type_hint_literal {
             $first
             $(, $rest)*
         )
-    };
-
-    (@parse [$($out:expr),*] int($($value:tt)+) $(, $($rest:tt)*)?) => {
-        $crate::type_hint_literal!(@parse [
-            $($out,)*
-            $crate::inspect::PyStaticExpr::Constant {
-                value: $crate::inspect::PyStaticConstant::Int(stringify!($($value)+)),
-            }
-        ] $($($rest)*)?)
     };
 
     (@parse [$($out:expr),*] True $(, $($rest:tt)*)?) => {
@@ -154,15 +144,6 @@ macro_rules! type_hint_literal {
         ] $($($rest)*)?)
     };
 
-    (@parse [$($out:expr),*] ... $(, $($rest:tt)*)?) => {
-        $crate::type_hint_literal!(@parse [
-            $($out,)*
-            $crate::inspect::PyStaticExpr::Constant {
-                value: $crate::inspect::PyStaticConstant::Ellipsis,
-            }
-        ] $($($rest)*)?)
-    };
-
     (@parse [$($out:expr),*] enum_member($enum_type:expr, $member:literal) $(, $($rest:tt)*)?) => {
         $crate::type_hint_literal!(@parse [
             $($out,)*
@@ -173,12 +154,17 @@ macro_rules! type_hint_literal {
         ] $($($rest)*)?)
     };
 
+    (@parse [$($out:expr),*] - $value:literal $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::type_hint_literal_value!($crate, - $value)
+        ] $($($rest)*)?)
+    };
+
     (@parse [$($out:expr),*] $value:literal $(, $($rest:tt)*)?) => {
         $crate::type_hint_literal!(@parse [
             $($out,)*
-            $crate::inspect::PyStaticExpr::Constant {
-                value: $crate::inspect::PyStaticConstant::Str($value),
-            }
+            $crate::type_hint_literal_value!($crate, $value)
         ] $($($rest)*)?)
     };
 
@@ -609,19 +595,23 @@ mod tests {
     #[test]
     fn test_type_hint_literal_macro() {
         const COLOR: PyStaticExpr = type_hint_identifier!("mypkg", "Color");
-        const T: PyStaticExpr = type_hint_literal!(
-            "USD",
-            int(1),
-            True,
-            False,
-            None,
-            ...,
-            enum_member(COLOR, "RED")
-        );
 
         assert_eq!(
-            T.to_string(),
-            "typing.Literal[\"USD\", 1, True, False, None, ..., mypkg.Color.RED]"
+            type_hint_literal!(
+                "USD",
+                0,
+                -2,
+                0xff,
+                0b101,
+                0o77,
+                1_000,
+                True,
+                False,
+                None,
+                enum_member(COLOR, "RED")
+            )
+            .to_string(),
+            "typing.Literal[\"USD\", 0, -2, 0xff, 0b101, 0o77, 1_000, True, False, None, mypkg.Color.RED]"
         );
     }
 
