@@ -149,3 +149,9 @@ impl ::core::fmt::Display for Point {
 pub struct Foo5 {
     a: i32,
 }
+
+#[cfg(wip_feature_std)]
+#[crate::pyclass(frozen, eq, hash)]
+#[pyo3(crate = "crate")]
+#[derive(PartialEq, ::core::hash::Hash)]
+pub struct Hashable;
