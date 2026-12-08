@@ -27,6 +27,8 @@ python-version = "3.14"  # Same as the version the nox session runs on
 
 # Some ruff lints our auto-generated stub fails
 [tool.ruff.lint.per-file-ignores]
+# A constructor returning an existing base instance must not promise Self.
+"stubs/subclassing.pyi" = ["PYI034"]
 "stubs/*.pyi" = [
     "I001",   # unsorted imports
     "PYI020", # quoted annotations
