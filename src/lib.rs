@@ -458,7 +458,10 @@ pub use pyo3_macros::{
 };
 
 #[cfg(all(feature = "macros", feature = "experimental-inspect"))]
-pub use pyo3_macros::{pyprotocol, type_hint_literal_value};
+pub use pyo3_macros::pyprotocol;
+#[cfg(all(feature = "macros", feature = "experimental-inspect"))]
+#[doc(hidden)]
+pub use pyo3_macros::type_hint_literal_value;
 
 /// A proc macro used to expose Rust structs and fieldless enums as Python objects.
 ///
