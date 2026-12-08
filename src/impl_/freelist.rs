@@ -69,14 +69,14 @@ impl PyObjectFreeList {
         }
     }
 
-    /// Inserts a value into the list. Returns `Some(val)` if the `PyObjectFreeList` is full.
-    pub fn insert(&mut self, val: NonNull<ffi::PyObject>) -> Option<NonNull<ffi::PyObject>> {
+    /// Inserts a value into the list. Returns `true` if the value was inserted.
+    pub fn insert(&mut self, val: NonNull<ffi::PyObject>) -> bool {
         if self.split < self.entries.len() {
             self.entries[self.split] = Some(val);
             self.split += 1;
-            None
+            true
         } else {
-            Some(val)
+            false
         }
     }
 }
@@ -97,9 +97,9 @@ mod tests {
             for _ in 0..2 {
                 assert_eq!(list.pop(), None);
                 for &ptr in &pointers[..capacity] {
-                    assert_eq!(list.insert(ptr), None, "capacity {capacity}");
+                    assert!(list.insert(ptr), "capacity {capacity}");
                 }
-                assert_eq!(list.insert(pointers[capacity]), Some(pointers[capacity]));
+                assert!(!list.insert(pointers[capacity]));
                 for &ptr in pointers[..capacity].iter().rev() {
                     assert_eq!(list.pop(), Some(ptr));
                 }
