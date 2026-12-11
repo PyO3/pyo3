@@ -99,7 +99,7 @@ jobs:
         run: echo "UI_TEST=ignore" >> "$GITHUB_ENV"
 
       - uses: dorny/paths-filter@v4.0.3
-        if: ${{ inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy') }}
+        if: ${{ inputs.rust == 'stable' }}
         id: ffi-changes
         with:
           base: ${{ github.event.merge_group.base_ref }}
@@ -112,8 +112,7 @@ jobs:
               - '.github/workflows/build.yml'
 
       - name: Run pyo3-ffi-check
-        # TODO: investigate graalpy failures
-        if: ${{ endsWith(inputs.python-version, '-dev') || (steps.ffi-changes.outputs.changed == 'true' && inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy')) }}
+        if: ${{ endsWith(inputs.python-version, '-dev') || (steps.ffi-changes.outputs.changed == 'true' && inputs.rust == 'stable') }}
         run: uv run --isolated --only-group nox nox -s ffi-check
 
       - uses: $/.github/actions/prepare-coverage

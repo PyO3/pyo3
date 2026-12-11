@@ -438,7 +438,7 @@ pub mod compat;
 mod impl_;
 
 pub use self::abstract_::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::bltinmodule::*;
 pub use self::boolobject::*;
 pub use self::bytearrayobject::*;
@@ -453,7 +453,7 @@ pub use self::critical_section::*;
 pub use self::datetime::*;
 pub use self::descrobject::*;
 pub use self::dictobject::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::enumobject::*;
 pub use self::fileobject::*;
 pub use self::fileutils::*;
@@ -505,7 +505,7 @@ pub use self::weakrefobject::*;
 mod abstract_;
 // skipped asdl.h
 // skipped ast.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod bltinmodule;
 mod boolobject;
 mod bytearrayobject;
@@ -522,7 +522,7 @@ pub(crate) mod datetime;
 mod descrobject;
 mod dictobject;
 // skipped dynamic_annotations.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod enumobject;
 // skipped errcode.h
 // skipped exports.h

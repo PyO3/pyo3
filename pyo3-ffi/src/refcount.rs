@@ -172,10 +172,8 @@ extern_libpython! {
     fn _Py_Dealloc(arg1: *mut PyObject);
 
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPy_IncRef")]
-    #[cfg_attr(GraalPy, link_name = "_Py_IncRef")]
     pub fn Py_IncRef(o: *mut PyObject);
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPy_DecRef")]
-    #[cfg_attr(GraalPy, link_name = "_Py_DecRef")]
     pub fn Py_DecRef(o: *mut PyObject);
 
     #[cfg(all(Py_3_10, not(PyPy)))]

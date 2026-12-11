@@ -23,10 +23,10 @@ extern_libpython! {
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyFrame_Type")]
     pub static mut PyFrame_Type: PyTypeObject;
 
-    #[cfg(Py_3_13)]
+    #[cfg(all(Py_3_13, not(GraalPy)))]
     pub static mut PyFrameLocalsProxy_Type: PyTypeObject;
 
-    #[cfg(Py_3_13)]
+    #[cfg(all(Py_3_13, not(GraalPy)))]
     pub static PyUnstable_ExecutableKinds: [*const PyTypeObject; 6];
 }
 
@@ -35,7 +35,7 @@ pub unsafe fn PyFrame_Check(op: *mut PyObject) -> c_int {
     Py_IS_TYPE(op, &raw mut PyFrame_Type)
 }
 
-#[cfg(Py_3_13)]
+#[cfg(all(Py_3_13, not(GraalPy)))]
 #[inline]
 pub unsafe fn PyFrameLocalsProxy_Check(op: *mut PyObject) -> c_int {
     Py_IS_TYPE(op, &raw mut PyFrameLocalsProxy_Type)
