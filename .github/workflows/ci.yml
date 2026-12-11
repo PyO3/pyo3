@@ -291,6 +291,22 @@ jobs:
                 python-architecture: "x64",
                 rust-target: "x86_64-unknown-linux-gnu",
               }
+          - rust: stable
+            python-version: "3.16-dev"
+            platform:
+              {
+                os: "ubuntu-latest",
+                python-architecture: "x64",
+                rust-target: "x86_64-unknown-linux-gnu",
+              }
+          - rust: stable
+            python-version: "3.16t-dev"
+            platform:
+              {
+                os: "ubuntu-latest",
+                python-architecture: "x64",
+                rust-target: "x86_64-unknown-linux-gnu",
+              }
 
   build-full:
     permissions:
@@ -327,6 +343,8 @@ jobs:
             "3.14t",
             "3.15",
             "3.15t",
+            "3.16-dev",
+            "3.16t-dev",
             "pypy3.11",
             "pypy3.12",
             "graalpy25.4", # 3.13

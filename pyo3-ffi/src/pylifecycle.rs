@@ -27,6 +27,7 @@ extern_libpython! {
         Py_3_11,
         deprecated(note = "Deprecated since Python 3.11. Use `PyConfig.program_name` instead.")
     )]
+    #[cfg(not(Py_3_16))]
     pub fn Py_SetProgramName(arg1: *const wchar_t);
     #[cfg(not(Py_3_15))]
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPy_GetProgramName")]
@@ -40,6 +41,7 @@ extern_libpython! {
         Py_3_11,
         deprecated(note = "Deprecated since Python 3.11. Use `PyConfig.home` instead.")
     )]
+    #[cfg(not(Py_3_16))]
     pub fn Py_SetPythonHome(arg1: *const wchar_t);
     #[cfg(not(Py_3_15))]
     #[cfg_attr(
