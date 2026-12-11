@@ -14,6 +14,7 @@ extern_libpython! {
             note = "Deprecated in Python 3.11, use `PyConfig.argv` and `PyConfig.parse_argv` instead"
         )
     )]
+    #[cfg(not(Py_3_16))]
     pub fn PySys_SetArgv(arg1: c_int, arg2: *mut *mut wchar_t);
     #[cfg_attr(
         Py_3_11,
@@ -21,6 +22,7 @@ extern_libpython! {
             note = "Deprecated in Python 3.11, use `PyConfig.argv` and `PyConfig.parse_argv` instead"
         )
     )]
+    #[cfg(not(Py_3_16))]
     pub fn PySys_SetArgvEx(arg1: c_int, arg2: *mut *mut wchar_t, arg3: c_int);
     pub fn PySys_SetPath(arg1: *const wchar_t);
 
