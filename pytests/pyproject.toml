@@ -40,7 +40,9 @@ dev = [
     "mypy>=1.0,<3.0; platform_python_implementation != 'GraalVM' and platform_python_implementation != 'PyPy'",
     "pyrefly~=1.5",
     "pytest>=7",
-    "pytest-asyncio>=0.21,<2",
+    "pytest-asyncio>=1.2,<2; python_version < '3.16'",
+    # FIXME remove when pytest-asyncio 2.0 is released
+    "pytest-asyncio==2.0.0a1; python_version == '3.16'",
     "pytest-benchmark>=3.4",
     "ty~=1.0",
     # 4.2 for `assert_type`
