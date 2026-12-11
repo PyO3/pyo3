@@ -1,0 +1,15 @@
+[package]
+name = "setuptools-rust-starter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[lib]
+name = "setuptools_rust_starter"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { path = "../../../" }
+
+[lints]
+workspace = true

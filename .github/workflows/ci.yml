@@ -776,7 +776,6 @@ jobs:
           python-version: ${{ env.UV_PYTHON }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          workspaces: examples/maturin-starter
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
           key: ${{ matrix.target }}
       - name: Install Rust toolchain
@@ -793,7 +792,7 @@ jobs:
         uses: PyO3/maturin-action@v1.51.0
         with:
           target: ${{ matrix.target }}
-          args: --profile=dev -m examples/maturin-starter/Cargo.toml ${{ matrix.flags }}
+          args: --profile=dev -m examples/templates/maturin-starter/Cargo.toml ${{ matrix.flags }}
           manylinux: ${{ matrix.manylinux }}
           docker-options: >-
             -e LLVM_PROFILE_FILE
@@ -805,7 +804,7 @@ jobs:
         uses: PyO3/maturin-action@v1.51.0
         with:
           target: ${{ matrix.target }}
-          args: --profile=dev -m examples/maturin-starter/Cargo.toml --features abi3 ${{ matrix.flags }}
+          args: --profile=dev -m examples/templates/maturin-starter/Cargo.toml --features abi3 ${{ matrix.flags }}
           manylinux: ${{ matrix.manylinux }}
           docker-options: >-
             -e LLVM_PROFILE_FILE

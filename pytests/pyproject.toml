@@ -4,6 +4,7 @@ build-backend = "maturin"
 
 [tool.pytest.ini_options]
 addopts = "--benchmark-disable"
+testpaths = ["tests", "../examples/recipes/*/tests"]
 
 [project]
 name = "pyo3_pytests"
@@ -39,7 +40,7 @@ dev = [
     # keep mypy 1.0 for Python 3.9
     "mypy>=1.0,<3.0; platform_python_implementation != 'GraalVM' and platform_python_implementation != 'PyPy'",
     "pyrefly~=1.5",
-    "pytest>=7",
+    "pytest>=7.2",
     "pytest-asyncio>=0.21,<2",
     "pytest-benchmark>=3.4",
     "ty~=1.0",

@@ -200,7 +200,11 @@ members = [
     "pyo3-introspection",
     "tests/ui/base",
     "pytests",
-    "examples",
+    "examples/templates/*",
+]
+exclude = [
+    # FIXME: Meson doesn't support workspace path dependencies cleanly yet
+    "examples/templates/meson-starter",
 ]
 
 [workspace.package]
@@ -266,6 +270,27 @@ bare_urls = "warn"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "decorator"
+path = "examples/recipes/decorator/src/lib.rs"
+crate-type = ["cdylib"]
+required-features = ["macros"]
+doc-scrape-examples = true
+
+[[example]]
+name = "getitem"
+path = "examples/recipes/getitem/src/lib.rs"
+crate-type = ["cdylib"]
+required-features = ["macros"]
+doc-scrape-examples = true
+
+[[example]]
+name = "word_count"
+path = "examples/recipes/word-count/src/lib.rs"
+crate-type = ["cdylib"]
+required-features = ["macros"]
+doc-scrape-examples = true
 
 # Many tests are only relevant on certain feature combinations;
 # CI is marginally more efficient if `required-feature` is specified to avoid
