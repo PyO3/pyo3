@@ -174,10 +174,7 @@ impl<'py, T> Bound<'py, T> {
                 // Safety: type_check is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_unchecked() })
             } else {
-                Err(CastError::new(
-                    any.as_borrowed(),
-                    U::classinfo_object(any.py()),
-                ))
+                Err(CastError::for_target::<U>(any.as_borrowed()))
             }
         }
 
@@ -221,8 +218,7 @@ impl<'py, T> Bound<'py, T> {
                 // Safety: type_check is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_into_unchecked() })
             } else {
-                let to = U::classinfo_object(any.py());
-                Err(CastIntoError::new(any, to))
+                Err(CastIntoError::for_target::<U>(any))
             }
         }
 
@@ -275,10 +271,7 @@ impl<'py, T> Bound<'py, T> {
                 // Safety: is_exact_instance_of is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_unchecked() })
             } else {
-                Err(CastError::new(
-                    any.as_borrowed(),
-                    U::type_object(any.py()).into_any(),
-                ))
+                Err(CastError::for_target::<U>(any.as_borrowed()))
             }
         }
 
@@ -300,8 +293,7 @@ impl<'py, T> Bound<'py, T> {
                 // Safety: is_exact_instance_of is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_into_unchecked() })
             } else {
-                let to = U::type_object(any.py()).into_any();
-                Err(CastIntoError::new(any, to))
+                Err(CastIntoError::for_target::<U>(any))
             }
         }
 
@@ -1032,7 +1024,7 @@ impl<'a, 'py, T> Borrowed<'a, 'py, T> {
                 // Safety: type_check is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_unchecked() })
             } else {
-                Err(CastError::new(any, U::classinfo_object(any.py())))
+                Err(CastError::for_target::<U>(any))
             }
         }
         inner(self.to_any())
@@ -1061,7 +1053,7 @@ impl<'a, 'py, T> Borrowed<'a, 'py, T> {
                 // Safety: is_exact_instance_of is responsible for ensuring that the type is correct
                 Ok(unsafe { any.cast_unchecked() })
             } else {
-                Err(CastError::new(any, U::classinfo_object(any.py())))
+                Err(CastError::for_target::<U>(any))
             }
         }
         inner(self.to_any())
