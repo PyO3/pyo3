@@ -296,6 +296,14 @@ You can install an IDE plugin to view the coverage. For example, if you use VSCo
 ```
 - You should now be able to see green highlights for code that is tested, and red highlights for code that is not tested.
 
+## Examples
+
+There are two subdirectories of `examples`:
+- `recipes` which contain small examples of using PyO3's Rust API.
+  These are all tested as part of `pytests` and do not have their own `Cargo.toml` manifests.
+- `templates` which contain template projects for various build systems.
+  These are built and tested individually.
+
 ## Sponsor this project
 
 At the moment there is no official organisation that accepts sponsorship on PyO3's behalf. If you're seeking to provide significant funding to the PyO3 ecosystem, please reach out to us on [GitHub](https://github.com/PyO3/pyo3/issues/new) or [Discord](https://discord.gg/33kcChzH7f) and we can discuss.

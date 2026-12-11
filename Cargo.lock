@@ -808,6 +808,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "maturin-starter"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+]
+
+[[package]]
+name = "maturin-starter-nostd"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -993,6 +1007,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
+name = "plugin_api"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+]
+
+[[package]]
+name = "plugin_example"
+version = "0.1.0"
+dependencies = [
+ "plugin_api",
+ "pyo3",
+]
+
+[[package]]
 name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1111,13 +1140,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pyo3-examples"
-version = "0.0.0"
-dependencies = [
- "pyo3",
-]
-
-[[package]]
 name = "pyo3-ffi"
 version = "0.30.0"
 dependencies = [
@@ -1163,6 +1185,7 @@ version = "0.1.0"
 dependencies = [
  "pyo3",
  "pyo3-build-config",
+ "rayon",
 ]
 
 [[package]]
@@ -1428,6 +1451,13 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "setuptools-rust-starter"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
 ]
 
 [[package]]

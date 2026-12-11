@@ -206,8 +206,10 @@ def test_py(session: nox.Session) -> None:
     for example in glob("pyo3-ffi/examples/*/noxfile.py"):
         _run(session, "nox", "-f", example, external=True)
 
-    for example in glob("examples/*/noxfile.py"):
-        if _is_no_std() and example.startswith("examples/setuptools-rust-starter"):
+    for example in glob("examples/templates/*/noxfile.py"):
+        if _is_no_std() and example.startswith(
+            "examples/templates/setuptools-rust-starter"
+        ):
             continue
         _run(session, "nox", "-f", example, *extra_args, external=True)
 
@@ -302,7 +304,7 @@ def clippy(session: nox.Session) -> bool:
 
 @nox.session(name="verify-nostd", venv_backend="none")
 def verify_nostd(session: nox.Sesstion):
-    manifest_path = "examples/maturin-starter-nostd/Cargo.toml"
+    manifest_path = "examples/templates/maturin-starter-nostd/Cargo.toml"
     args = [
         "cargo",
         "build",
@@ -735,7 +737,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -749,7 +751,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -763,7 +765,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-gnu",
         env=env,
@@ -775,7 +777,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-msvc",
         env=env,
@@ -1393,7 +1395,8 @@ def check_changelog(session: nox.Session):
 def set_msrv_package_versions(session: nox.Session):
     projects = (
         PYO3_DIR,
-        *(Path(p).parent for p in glob("examples/*/Cargo.toml")),
+        Path("examples/templates/maturin-starter-nostd"),
+        Path("examples/templates/meson-starter"),
         *(Path(p).parent for p in glob("pyo3-ffi/examples/*/Cargo.toml")),
     )
 
