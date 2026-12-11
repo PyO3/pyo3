@@ -501,7 +501,13 @@ pub fn method_introspection_code(
         }
     }
     let return_type = if spec.python_name == "__new__" {
-        PyExpr::attribute(PyExpr::typing_or_extensions_if_less(11), "Self")
+        match &spec.output {
+            ReturnType::Type(_, t) => PyExpr::from_new_return_type((**t).clone(), parent),
+            // e.g. the constructors PyO3 generates for the variants of complex enums
+            ReturnType::Default => {
+                PyExpr::attribute(PyExpr::typing_or_extensions_if_less(11), "Self")
+            }
+        }
     } else {
         match spec.output.clone() {
             // `__next__` and `__anext__` may say "iteration is over" with `None`, in which case

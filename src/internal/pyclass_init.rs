@@ -11,6 +11,11 @@ use crate::{
     IntoPyObject, IntoPyObjectExt, PyClass, PyClassInitializer, PyErr, PyResult, Python, ffi,
 };
 use crate::{ffi::PyTypeObject, type_object::PyTypeInfo};
+#[cfg(feature = "experimental-inspect")]
+use crate::{
+    impl_::introspection::{PyReturnType, typing_or_extensions_if_not_3_11},
+    inspect::PyStaticExpr,
+};
 use core::marker::PhantomData;
 
 /// Initializer for Python types.
@@ -119,6 +124,85 @@ impl ResolveToArbitraryObject {
     pub fn resolve<ValueT>(&self, value: ValueT) -> ValueT {
         value
     }
+}
+
+/// Type hint of what `__new__` returns, following the same resolution as [`tp_new_resolver`]:
+/// a value that initializes a new object (`ClassT`, `PyClassInitializer<ClassT>`, possibly in a
+/// `Result`) becomes an instance of `cls`, which may be a Python subclass, hence `typing.Self`.
+/// Any other value, for example an existing `Py<ClassT>`, is returned as it is, hence its own
+/// type hint.
+///
+/// Generated code calls it as
+/// `new_output_type(NewObject::<C, V>::VALUE || NewObjectInResult::<C, V>::VALUE, NewReturned::<V>::OUTPUT_TYPE)`
+/// with [`NewOutputFallback`] in scope, so that each probe falls back to the trait's constant
+/// where its inherent one does not apply.
+#[cfg(feature = "experimental-inspect")]
+pub const fn new_output_type(new_object: bool, returned: PyStaticExpr) -> PyStaticExpr {
+    const TYPING_SELF: PyStaticExpr = PyStaticExpr::Attribute {
+        value: &typing_or_extensions_if_not_3_11(),
+        attr: "Self",
+    };
+    if new_object { TYPING_SELF } else { returned }
+}
+
+/// Whether `ValueT` initializes a new object of `ClassT`
+#[cfg(feature = "experimental-inspect")]
+pub struct NewObject<ClassT, ValueT>(PhantomData<(ClassT, ValueT)>);
+
+/// Whether `ValueT` is a `Result` whose `Ok` value initializes a new object of `ClassT`
+#[cfg(feature = "experimental-inspect")]
+pub struct NewObjectInResult<ClassT, ValueT>(PhantomData<(ClassT, ValueT)>);
+
+/// The type hint of `ValueT` returned as it is
+#[cfg(feature = "experimental-inspect")]
+pub struct NewReturned<ValueT>(PhantomData<ValueT>);
+
+/// The constants of the probes above where their inherent ones do not apply
+#[cfg(feature = "experimental-inspect")]
+pub trait NewOutputFallback {
+    /// The value does not initialize a new object
+    const VALUE: bool = false;
+    /// Evaluated always, but only used when `VALUE` is true for one of the other probes
+    const OUTPUT_TYPE: PyStaticExpr = PyStaticExpr::Constant {
+        value: crate::inspect::PyStaticConstant::Ellipsis,
+    };
+}
+
+#[cfg(feature = "experimental-inspect")]
+impl<ClassT, ValueT> NewOutputFallback for NewObject<ClassT, ValueT> {}
+
+#[cfg(feature = "experimental-inspect")]
+impl<ClassT, ValueT> NewOutputFallback for NewObjectInResult<ClassT, ValueT> {}
+
+#[cfg(feature = "experimental-inspect")]
+impl<ValueT> NewOutputFallback for NewReturned<ValueT> {}
+
+#[cfg(feature = "experimental-inspect")]
+#[expect(private_bounds, reason = "internal trait implementation")]
+impl<ClassT, ValueT> NewObject<ClassT, ValueT>
+where
+    ClassT: PyClass,
+    ValueT: IntoPyClassInitializer<ClassT>,
+{
+    /// The value initializes a new object
+    pub const VALUE: bool = true;
+}
+
+#[cfg(feature = "experimental-inspect")]
+#[expect(private_bounds, reason = "internal trait implementation")]
+impl<ClassT, ValueT, ErrorT> NewObjectInResult<ClassT, Result<ValueT, ErrorT>>
+where
+    ClassT: PyClass,
+    ValueT: IntoPyClassInitializer<ClassT>,
+{
+    /// The value initializes a new object
+    pub const VALUE: bool = true;
+}
+
+#[cfg(feature = "experimental-inspect")]
+impl<ValueT: PyReturnType> NewReturned<ValueT> {
+    /// The type hint of the returned value
+    pub const OUTPUT_TYPE: PyStaticExpr = ValueT::OUTPUT_TYPE;
 }
 
 #[diagnostic::on_unimplemented(
