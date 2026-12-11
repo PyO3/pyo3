@@ -17,29 +17,74 @@ use crate::{
     types::{PyAnyMethods, PyTraceback, PyType},
 };
 
-pub(crate) struct PyErrState {
+pub(crate) enum PyErrState {
+    /// The exception state was a real object at construction time (e.g. for fetched errors).
+    Eager(PyErrStateNormalized),
+    /// The exception state was constructed lazily and may need normalization.
+    ///
+    /// The intention is that this will probably be deprecated and removed to encourage users to
+    /// construct normalized exceptions at the point of creation. This is better for control
+    /// of performance. Allocating here helps keep Result types as small as possible on 3.12+
+    /// where `PyErrStateNormalized` is just `Py<PyBaseException>`.
+    Lazy(Box<PyErrLazyState>),
+}
+
+pub(crate) struct PyErrLazyState {
     // Safety: can only hand out references when in the "normalized" state. Will never change
     // after normalization.
     normalized: Once,
     // Guard against re-entrancy when normalizing the exception state.
     normalizing_thread: Mutex<Option<ThreadId>>,
-    inner: UnsafeCell<Option<PyErrStateInner>>,
+    inner: UnsafeCell<Option<PyErrLazyStateInner>>,
 }
 
 // Safety: The inner value is protected by locking to ensure that only the normalized state is
 // handed out as a reference.
-unsafe impl Send for PyErrState {}
-unsafe impl Sync for PyErrState {}
+unsafe impl Send for PyErrLazyState {}
+unsafe impl Sync for PyErrLazyState {}
 #[cfg(feature = "nightly")]
 unsafe impl crate::marker::Ungil for PyErrState {}
 
 impl PyErrState {
-    pub(crate) fn lazy(f: Box<PyErrStateLazyFn>) -> Self {
-        Self::from_inner(PyErrStateInner::Lazy(f))
+    #[inline]
+    pub(crate) fn eager(normalized: PyErrStateNormalized) -> Self {
+        Self::Eager(normalized)
     }
 
+    #[inline]
+    pub(crate) fn lazy(f: Box<PyErrStateLazyFn>) -> Self {
+        Self::Lazy(Box::new(PyErrLazyState::lazy(f)))
+    }
+
+    #[inline]
     pub(crate) fn lazy_arguments(ptype: Py<PyAny>, args: impl PyErrArguments + 'static) -> Self {
-        Self::from_inner(PyErrStateInner::Lazy(Box::new(move |py| {
+        Self::Lazy(Box::new(PyErrLazyState::lazy_arguments(ptype, args)))
+    }
+
+    #[inline]
+    pub(crate) fn restore(self, py: Python<'_>) {
+        match self {
+            Self::Eager(normalized) => normalized.restore(py),
+            Self::Lazy(lazy) => lazy.restore(py),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn as_normalized(&self, py: Python<'_>) -> &PyErrStateNormalized {
+        match self {
+            Self::Eager(normalized) => normalized,
+            Self::Lazy(lazy) => lazy.as_normalized(py),
+        }
+    }
+}
+
+impl PyErrLazyState {
+    fn lazy(f: Box<PyErrStateLazyFn>) -> Self {
+        Self::from_inner(PyErrLazyStateInner::Lazy(f))
+    }
+
+    fn lazy_arguments(ptype: Py<PyAny>, args: impl PyErrArguments + 'static) -> Self {
+        Self::from_inner(PyErrLazyStateInner::Lazy(Box::new(move |py| {
             PyErrStateLazyFnOutput {
                 ptype,
                 pvalue: args.arguments(py),
@@ -47,24 +92,14 @@ impl PyErrState {
         })))
     }
 
-    pub(crate) fn normalized(normalized: PyErrStateNormalized) -> Self {
-        let state = Self::from_inner(PyErrStateInner::Normalized(normalized));
-        // This state is already normalized, by completing the Once immediately we avoid
-        // reaching the `py.detach` in `make_normalized` which is less efficient
-        // and introduces a GIL switch which could deadlock.
-        // See https://github.com/PyO3/pyo3/issues/4764
-        state.normalized.call_once(|| {});
-        state
-    }
-
-    pub(crate) fn restore(self, py: Python<'_>) {
+    fn restore(self, py: Python<'_>) {
         self.inner
             .into_inner()
             .expect("PyErr state should never be invalid outside of normalization")
             .restore(py)
     }
 
-    fn from_inner(inner: PyErrStateInner) -> Self {
+    fn from_inner(inner: PyErrLazyStateInner) -> Self {
         Self {
             normalized: Once::new(),
             normalizing_thread: Mutex::new(None),
@@ -72,14 +107,13 @@ impl PyErrState {
         }
     }
 
-    #[inline]
-    pub(crate) fn as_normalized(&self, py: Python<'_>) -> &PyErrStateNormalized {
+    fn as_normalized(&self, py: Python<'_>) -> &PyErrStateNormalized {
         if self.normalized.is_completed() {
             match unsafe {
                 // Safety: self.inner will never be written again once normalized.
                 &*self.inner.get()
             } {
-                Some(PyErrStateInner::Normalized(n)) => return n,
+                Some(PyErrLazyStateInner::Normalized(n)) => return n,
                 _ => unreachable!(),
             }
         }
@@ -116,7 +150,7 @@ impl PyErrState {
                 };
 
                 let normalized_state =
-                    Python::attach(|py| PyErrStateInner::Normalized(state.normalize(py)));
+                    Python::attach(|py| PyErrLazyStateInner::Normalized(state.normalize(py)));
 
                 // Safety: no other thread can access the inner value while we are normalizing it.
                 unsafe {
@@ -129,7 +163,7 @@ impl PyErrState {
             // Safety: self.inner will never be written again once normalized.
             &*self.inner.get()
         } {
-            Some(PyErrStateInner::Normalized(n)) => n,
+            Some(PyErrLazyStateInner::Normalized(n)) => n,
             _ => unreachable!(),
         }
     }
@@ -305,48 +339,38 @@ pub(crate) struct PyErrStateLazyFnOutput {
 pub(crate) type PyErrStateLazyFn =
     dyn for<'py> FnOnce(Python<'py>) -> PyErrStateLazyFnOutput + Send + Sync;
 
-enum PyErrStateInner {
+enum PyErrLazyStateInner {
     Lazy(Box<PyErrStateLazyFn>),
     Normalized(PyErrStateNormalized),
 }
 
-impl PyErrStateInner {
+impl PyErrLazyStateInner {
     fn normalize(self, py: Python<'_>) -> PyErrStateNormalized {
         match self {
             #[cfg(not(Py_3_12))]
-            PyErrStateInner::Lazy(lazy) => {
+            PyErrLazyStateInner::Lazy(lazy) => {
                 let (ptype, pvalue, ptraceback) = lazy_into_normalized_ffi_tuple(py, lazy);
                 unsafe {
                     PyErrStateNormalized::from_normalized_ffi_tuple(py, ptype, pvalue, ptraceback)
                 }
             }
             #[cfg(Py_3_12)]
-            PyErrStateInner::Lazy(lazy) => {
+            PyErrLazyStateInner::Lazy(lazy) => {
                 // To keep the implementation simple, just write the exception into the interpreter,
                 // which will cause it to be normalized
                 raise_lazy(py, lazy);
                 PyErrStateNormalized::take(py)
                     .expect("exception missing after writing to the interpreter")
             }
-            PyErrStateInner::Normalized(normalized) => normalized,
+            PyErrLazyStateInner::Normalized(normalized) => normalized,
         }
     }
 
     #[cfg(not(Py_3_12))]
     fn restore(self, py: Python<'_>) {
         let (ptype, pvalue, ptraceback) = match self {
-            PyErrStateInner::Lazy(lazy) => lazy_into_normalized_ffi_tuple(py, lazy),
-            PyErrStateInner::Normalized(PyErrStateNormalized {
-                ptype,
-                pvalue,
-                ptraceback,
-            }) => (
-                ptype.into_ptr(),
-                pvalue.into_ptr(),
-                ptraceback
-                    .into_inner()
-                    .map_or(core::ptr::null_mut(), Py::into_ptr),
-            ),
+            PyErrLazyStateInner::Lazy(lazy) => lazy_into_normalized_ffi_tuple(py, lazy),
+            PyErrLazyStateInner::Normalized(normalized) => return normalized.restore(py),
         };
         unsafe { ffi::PyErr_Restore(ptype, pvalue, ptraceback) }
     }
@@ -354,9 +378,24 @@ impl PyErrStateInner {
     #[cfg(Py_3_12)]
     fn restore(self, py: Python<'_>) {
         match self {
-            PyErrStateInner::Lazy(lazy) => raise_lazy(py, lazy),
-            PyErrStateInner::Normalized(PyErrStateNormalized { pvalue }) => unsafe {
-                ffi::PyErr_SetRaisedException(pvalue.into_ptr())
+            PyErrLazyStateInner::Lazy(lazy) => raise_lazy(py, lazy),
+            PyErrLazyStateInner::Normalized(normalized) => normalized.restore(py),
+        }
+    }
+}
+
+impl PyErrStateNormalized {
+    fn restore(self, _py: Python<'_>) {
+        cfg_select! {
+            Py_3_12 => unsafe { ffi::PyErr_SetRaisedException(self.pvalue.into_ptr()) },
+            not(Py_3_12) => unsafe {
+                ffi::PyErr_Restore(
+                    self.ptype.into_ptr(),
+                    self.pvalue.into_ptr(),
+                    self.ptraceback
+                        .into_inner()
+                        .map_or(core::ptr::null_mut(), Py::into_ptr),
+                )
             },
         }
     }

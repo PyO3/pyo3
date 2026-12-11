@@ -190,7 +190,7 @@ impl PyErr {
     /// ```
     pub fn from_value(obj: Bound<'_, PyAny>) -> PyErr {
         let state = match obj.cast_into::<PyBaseException>() {
-            Ok(obj) => PyErrState::normalized(PyErrStateNormalized::new(obj)),
+            Ok(obj) => PyErrState::eager(PyErrStateNormalized::new(obj)),
             Err(err) => {
                 // Assume obj is Type[Exception]; let later normalization handle if this
                 // is not the case
@@ -293,7 +293,7 @@ impl PyErr {
             Self::print_panic_and_unwind(py, state)
         }
 
-        Some(PyErr::from_state(PyErrState::normalized(state)))
+        Some(PyErr::from_state(PyErrState::eager(state)))
     }
 
     #[cfg(wip_feature_std)]
@@ -311,7 +311,7 @@ impl PyErr {
         );
         std::eprintln!("Python stack trace below:");
 
-        PyErrState::normalized(state).restore(py);
+        PyErrState::eager(state).restore(py);
 
         // SAFETY: thread is attached and error was just set in the interpreter
         unsafe {
@@ -560,7 +560,7 @@ impl PyErr {
     /// ```
     #[inline]
     pub fn clone_ref(&self, py: Python<'_>) -> PyErr {
-        PyErr::from_state(PyErrState::normalized(self.normalized(py).clone_ref(py)))
+        PyErr::from_state(PyErrState::eager(self.normalized(py).clone_ref(py)))
     }
 
     /// Return the cause (either an exception instance, or None, set by `raise ... from ...`)
