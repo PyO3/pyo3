@@ -18,7 +18,7 @@ impl Bound<'_, PyType> {
             slot.get_slot(
                 self.as_type_ptr(),
                 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-                is_runtime_3_10(self.py()),
+                is_runtime_3_10(),
             )
         }
     }
@@ -35,7 +35,7 @@ impl Borrowed<'_, '_, PyType> {
             slot.get_slot(
                 self.as_type_ptr(),
                 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-                is_runtime_3_10(self.py()),
+                is_runtime_3_10(),
             )
         }
     }
@@ -56,9 +56,8 @@ where
     unsafe {
         slot.get_slot(
             ty,
-            // SAFETY: the Python runtime is initialized
             #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-            is_runtime_3_10(crate::Python::assume_attached()),
+            is_runtime_3_10(),
         )
     }
 }
@@ -136,11 +135,11 @@ impl_slots! {
 }
 
 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-fn is_runtime_3_10(py: crate::Python<'_>) -> bool {
-    use crate::sync::PyOnceLock;
+fn is_runtime_3_10() -> bool {
+    use once_cell::sync::OnceCell;
 
-    static IS_RUNTIME_3_10: PyOnceLock<bool> = PyOnceLock::new();
-    *IS_RUNTIME_3_10.get_or_init(py, || py.version_info() >= (3, 10))
+    static IS_RUNTIME_3_10: OnceCell<bool> = OnceCell::new();
+    *IS_RUNTIME_3_10.get_or_init(|| crate::Python::version_info() >= (3, 10))
 }
 
 #[repr(C)]

@@ -702,20 +702,28 @@ impl<'py> Python<'py> {
     /// # Examples
     /// ```rust
     /// # use pyo3::Python;
-    /// Python::attach(|py| {
-    ///     // PyO3 supports Python 3.9 and up.
-    ///     assert!(py.version_info() >= (3, 9));
-    ///     assert!(py.version_info() >= (3, 9, 0));
-    /// });
+    ///
+    /// // PyO3 supports Python 3.9 and up.
+    /// assert!(Python::version_info() >= (3, 9));
+    /// assert!(Python::version_info() >= (3, 9, 0));
     /// ```
-    pub fn version_info(self) -> PythonVersionInfo {
-        let version_str = Python::version_str();
+    #[inline]
+    pub fn version_info() -> PythonVersionInfo {
+        cfg_select! {
+            Py_3_11 => {
+                #[allow(clippy::unnecessary_cast)]
+                PythonVersionInfo::from_hex(unsafe {ffi::Py_Version as u32}).unwrap()
+            },
+            _ => {
+                let version_str = Python::version_str();
 
-        // Portion of the version string returned by Py_GetVersion up to the first space is the
-        // version number.
-        let version_number_str = version_str.split(' ').next().unwrap_or(version_str);
+                // Portion of the version string returned by Py_GetVersion up to the first space is the
+                // version number.
+                let version_number_str = version_str.split(' ').next().unwrap_or(version_str);
 
-        PythonVersionInfo::from_str(version_number_str).unwrap()
+                PythonVersionInfo::from_str(version_number_str).unwrap()
+            }
+        }
     }
 
     /// Lets the Python interpreter check and handle any pending signals. This will invoke the

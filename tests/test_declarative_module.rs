@@ -341,8 +341,8 @@ mod module_with_py_init {
     }
 
     #[pymodule_init]
-    fn init(py: Python<'_>) {
-        PY_INIT_VERSION_MAJOR.store(py.version_info().major, Ordering::SeqCst);
+    fn init() {
+        PY_INIT_VERSION_MAJOR.store(Python::version_info().major, Ordering::SeqCst);
     }
 }
 
@@ -354,7 +354,7 @@ fn test_pymodule_init_with_only_python() {
         py_assert!(py, m, "m.quintuple(3) == 15");
         assert_eq!(
             PY_INIT_VERSION_MAJOR.load(Ordering::SeqCst),
-            py.version_info().major
+            Python::version_info().major
         );
     })
 }
