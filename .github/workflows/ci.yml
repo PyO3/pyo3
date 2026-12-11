@@ -16,7 +16,7 @@ env:
   UV_LOCKED: 1
   CARGO_TERM_COLOR: always
   NOX_DEFAULT_VENV_BACKEND: uv
-  UV_PYTHON: 3.14
+  UV_PYTHON: &latest_stable_python "3.15"
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - name: resolve MSRV
         id: resolve-msrv
         run: echo MSRV=`python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])'` >> $GITHUB_OUTPUT
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - name: Fetch merge base
         id: fetch_merge_base
         uses: $/.github/actions/fetch-merge-base
@@ -119,7 +119,7 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -174,7 +174,7 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -204,7 +204,7 @@ jobs:
           rustup default nightly
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -236,7 +236,7 @@ jobs:
       fail-fast: ${{ !contains(github.event.pull_request.labels.*.name, 'CI-no-fail-fast') }}
       matrix:
         rust: [stable]
-        python-version: ["3.14"]
+        python-version: [*latest_stable_python]
         platform:
           [
             {
@@ -274,7 +274,7 @@ jobs:
           # Test nightly Rust on PRs so that PR authors have a chance to fix nightly
           # failures, as nightly does not block merge.
           - rust: nightly
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -283,24 +283,6 @@ jobs:
               }
           # Also test free-threaded Python just for latest Python version, on ubuntu
           # (run for all OSes on build-full)
-          - rust: stable
-            python-version: "3.14t"
-            platform:
-              {
-                os: "ubuntu-latest",
-                python-architecture: "x64",
-                rust-target: "x86_64-unknown-linux-gnu",
-              }
-          # Also test Python 3.15 and 3.15t, on ubuntu
-          # (run for all OSes on build-full)
-          - rust: stable
-            python-version: "3.15"
-            platform:
-              {
-                os: "ubuntu-latest",
-                python-architecture: "x64",
-                rust-target: "x86_64-unknown-linux-gnu",
-              }
           - rust: stable
             python-version: "3.15t"
             platform:
@@ -370,7 +352,7 @@ jobs:
         include:
           # Test minimal supported Rust version
           - rust: ${{ needs.resolve.outputs.MSRV }}
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -380,7 +362,7 @@ jobs:
 
           # Test the `nightly` feature
           - rust: nightly
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -390,7 +372,7 @@ jobs:
 
           # Run rust beta to help catch toolchain regressions
           - rust: beta
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -400,7 +382,7 @@ jobs:
 
           # Test 32-bit Windows and x64 macOS only with the latest Python version
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "windows-latest",
@@ -408,7 +390,7 @@ jobs:
                 rust-target: "i686-pc-windows-msvc",
               }
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "macos-latest",
@@ -436,7 +418,7 @@ jobs:
               }
           # test latest Python on arm64 linux & windows runners
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-24.04-arm",
@@ -444,7 +426,7 @@ jobs:
                 rust-target: "aarch64-unknown-linux-gnu",
               }
           - rust: stable
-            python-version: "3.14t"
+            python-version: "3.15t"
             platform:
               {
                 os: "ubuntu-24.04-arm",
@@ -452,7 +434,7 @@ jobs:
                 rust-target: "aarch64-unknown-linux-gnu",
               }
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "windows-11-arm",
@@ -460,7 +442,7 @@ jobs:
                 rust-target: "aarch64-pc-windows-msvc",
               }
           - rust: stable
-            python-version: "3.14t"
+            python-version: "3.15t"
             platform:
               {
                 os: "windows-11-arm",
@@ -497,7 +479,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -527,7 +509,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -558,7 +540,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -613,7 +595,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
@@ -682,7 +664,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.coverage-sha }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
@@ -718,7 +700,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.15"
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -773,7 +755,7 @@ jobs:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: examples/maturin-starter
@@ -829,7 +811,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.coverage-sha }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
@@ -896,7 +878,7 @@ jobs:
           rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
           architecture: ${{ matrix.platform.python-architecture }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
@@ -922,7 +904,7 @@ jobs:
           rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -942,7 +924,7 @@ jobs:
           rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: "6.0.13"
@@ -973,7 +955,7 @@ jobs:
           rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -994,7 +976,7 @@ jobs:
           rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}

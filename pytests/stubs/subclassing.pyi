@@ -1,5 +1,4 @@
-from typing import Self, final
-from typing_extensions import disjoint_base
+from typing import Self, disjoint_base, final
 
 __all__ = ["SubDict", "Subclass", "Subclassable"]
 
