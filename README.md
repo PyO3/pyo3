@@ -182,6 +182,7 @@ about this topic.
 - [pyo3-arrow](https://crates.io/crates/pyo3-arrow) _Lightweight [Apache Arrow](https://arrow.apache.org/) integration for pyo3._
 - [pyo3-bytes](https://crates.io/crates/pyo3-bytes) _Integration between [`bytes`](https://crates.io/crates/bytes) and pyo3._
 - [pyo3-object_store](https://github.com/developmentseed/obstore/tree/main/pyo3-object_store) _Integration between [`object_store`](https://docs.rs/object_store) and [`pyo3`](https://github.com/PyO3/pyo3)._
+- [rustparity](https://github.com/CoshkaX/rustparity) _Check that a PyO3 extension returns the same results as its Python reference across generated inputs, and benchmark the speedup._
 
 ## Examples
 
