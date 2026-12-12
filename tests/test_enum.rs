@@ -317,6 +317,38 @@ fn test_simple_enum_with_hash() {
     });
 }
 
+#[test]
+fn test_simple_enum_user_repr_and_int() {
+    #[pyclass]
+    enum Color {
+        Red,
+    }
+
+    #[pymethods]
+    impl Color {
+        fn __repr__(&self) -> &'static str {
+            "<red>"
+        }
+
+        fn __int__(&self) -> i32 {
+            42
+        }
+    }
+
+    Python::attach(|py| {
+        test_utils::CatchWarnings::enter(py, |w| {
+            py.import("warnings")?
+                .call_method1("simplefilter", ("always",))?;
+            let color = py.get_type::<Color>();
+            assert_eq!(w.len(), 0);
+            py_assert!(py, color, "repr(color.Red) == '<red>'");
+            py_assert!(py, color, "int(color.Red) == 42");
+            Ok(())
+        })
+        .unwrap();
+    });
+}
+
 #[cfg(wip_feature_std)]
 #[pyclass(eq, hash)]
 #[derive(PartialEq, Hash)]

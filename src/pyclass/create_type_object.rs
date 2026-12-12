@@ -190,7 +190,12 @@ impl PyTypeBuilder {
             _ => {}
         }
 
-        self.slots.push(ffi::PyType_Slot { slot, pfunc });
+        // A user-defined slot (e.g. `__repr__` on a simple enum) replaces the generated default
+        if let Some(existing) = self.slots.iter_mut().find(|s| s.slot == slot) {
+            existing.pfunc = pfunc;
+        } else {
+            self.slots.push(ffi::PyType_Slot { slot, pfunc });
+        }
     }
 
     /// # Safety
