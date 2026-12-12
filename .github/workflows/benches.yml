@@ -49,7 +49,7 @@ jobs:
           cache-all-crates: "true"
           cache-workspace-crates: "true"
 
-      - uses: taiki-e/install-action@v2.90.12
+      - uses: taiki-e/install-action@v2.90.17
         with:
           tool: cargo-codspeed
 
