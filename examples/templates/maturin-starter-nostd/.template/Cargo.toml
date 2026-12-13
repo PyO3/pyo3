@@ -14,3 +14,6 @@ pyo3 = { version = "{{PYO3_VERSION}}", default-features = false, features = [
   "hashbrown",
   "parking_lot",
 ] }
+
+[features]
+abi3 = ["pyo3/abi3-py39"]

@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .getattr("path")?
             .extract()
             .map_err(PyErr::from)?;
-        syspath.insert(0, &path)?;
+        syspath.insert(0, path)?;
         println!("Import path is: {:?}", syspath);
 
         // Now we can load our python_plugin/gadget_init_plugin.py file.

@@ -17,3 +17,6 @@ pyo3 = { path = "../../../", default-features = false, features = [
 
 [features]
 abi3 = ["pyo3/abi3-py39"]
+
+[lints]
+workspace = true
