@@ -488,12 +488,21 @@ def check_all(session: nox.Session) -> None:
     success = True
 
     def _check(
-        *, env: dict[str, str], version: tuple[int, int] | None, free_threaded: bool
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int] | None,
+        free_threaded: bool,
     ) -> None:
         nonlocal success
+        impl = implementation or platform.python_implementation()
         for feature_set in _get_feature_sets(
             version=version, free_threaded=free_threaded
         ):
+            supports_embedding = impl == "CPython" and (
+                feature_set is None or "abi3t" not in feature_set
+            )
+            exclude = () if supports_embedding else ("--exclude=plugin_example",)
             try:
                 _run_cargo(
                     session,
@@ -502,6 +511,7 @@ def check_all(session: nox.Session) -> None:
                     *((f"--features={feature_set}",) if feature_set else ()),
                     "--all-targets",
                     "--workspace",
+                    *exclude,
                     env=env,
                 )
             except Exception:
