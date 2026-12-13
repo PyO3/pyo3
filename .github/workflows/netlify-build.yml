@@ -42,7 +42,7 @@ jobs:
           rustup default nightly
 
       - name: Setup mdBook
-        uses: taiki-e/install-action@v2.90.12
+        uses: taiki-e/install-action@v2.90.17
         with:
           tool: mdbook@0.5, mdbook-tabs@0.3, lychee
 
