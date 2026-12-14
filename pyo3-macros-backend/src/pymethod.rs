@@ -1678,8 +1678,6 @@ fn generate_method_body(
                     .wrap(r)
                     .map_err(::core::convert::Into::<#pyo3_path::PyErr>::into)?
             }};
-            // Resolve the generated locals at the call site while pointing
-            // conversion errors at the user's return type.
             let span = Span::call_site().located_at(*output_span);
             let output = quote_spanned! { span => result.convert(py) };
 
