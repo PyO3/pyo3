@@ -34,6 +34,9 @@ unsafe impl<T: 'static> Sync for LocalKey<T> {}
 const LOCAL_KEY_UNINIT: u8 = 0;
 const LOCAL_KEY_INITIALIZING: u8 = 1;
 const LOCAL_KEY_CREATED: u8 = 2;
+const LOCAL_KEY_POISONED: u8 = 3;
+
+const FAILED_TO_CREATE: &str = "failed to create thread specific storage";
 
 impl<T: 'static> Debug for LocalKey<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -88,11 +91,12 @@ impl<T: 'static> LocalKey<T> {
                     }
                 }
                 LOCAL_KEY_INITIALIZING => {
-                    while self.state.load(Ordering::SeqCst) != LOCAL_KEY_CREATED {
+                    while self.state.load(Ordering::SeqCst) == LOCAL_KEY_INITIALIZING {
                         core::hint::spin_loop();
                     }
                 }
                 LOCAL_KEY_CREATED => break,
+                LOCAL_KEY_POISONED => panic!("{FAILED_TO_CREATE}"),
                 _ => unreachable!(),
             }
         }
@@ -138,29 +142,29 @@ impl<T: 'static> LocalKey<T> {
 
     /// # Safety
     /// This function must not be called while it is running on another thread
-    #[cfg(Py_LIMITED_API)]
     #[track_caller]
     unsafe fn initialize(&'static self) {
-        // SAFETY: no requirements
-        let inner = unsafe { PyThread_tss_alloc() };
-        let inner = NonNull::new(inner).unwrap();
-        // SAFETY: ptr obtained by calling PyThread_tss_alloc
-        let result = unsafe { PyThread_tss_create(inner.as_ptr()) };
-        assert_eq!(result, 0, "failed to created thread specific storage");
+        let ptr = cfg_select! {
+            Py_LIMITED_API => {{
+                // SAFETY: no requirements
+                let inner = unsafe { PyThread_tss_alloc() };
+                let inner = NonNull::new(inner).unwrap();
+                inner.as_ptr()
+            }},
+            _ => self.inner.get(),
+        };
+        // SAFETY: ptr is either a newly allocated tss heap value or a stack value set
+        //         to Py_tss_NEEDS_INIT in the constructor
+        let succeeded = unsafe { PyThread_tss_create(ptr) } == 0;
 
-        self.inner.store(inner.as_ptr(), Ordering::SeqCst);
-        self.state.store(LOCAL_KEY_CREATED, Ordering::SeqCst);
-    }
-
-    /// # Safety
-    /// This function must not be called while it is running on another thread
-    #[cfg(not(Py_LIMITED_API))]
-    #[track_caller]
-    unsafe fn initialize(&'static self) {
-        // SAFETY: inner is initialized with Py_tss_NEEDS_INIT
-        let result = unsafe { PyThread_tss_create(self.inner.get()) };
-        assert_eq!(result, 0, "failed to created thread specific storage");
-        self.state.store(LOCAL_KEY_CREATED, Ordering::SeqCst);
+        let new_state = if succeeded {
+            #[cfg(Py_LIMITED_API)]
+            self.inner.store(ptr, Ordering::SeqCst);
+            LOCAL_KEY_CREATED
+        } else {
+            LOCAL_KEY_POISONED
+        };
+        self.state.store(new_state, Ordering::SeqCst);
     }
 }
 
