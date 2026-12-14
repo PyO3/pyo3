@@ -658,17 +658,18 @@ mod tests {
                 "\u{1f600} smile",
                 "nul\0inside",
             ] {
+                // `to_cow` is `to_str` wherever that exists, and it exists in every build
                 let string = PyString::new(py, text);
-                assert_eq!(string.to_str().unwrap(), text);
-                // a second call may be answered from the UTF-8 the first one cached
-                assert_eq!(string.to_str().unwrap(), text);
                 assert_eq!(string.to_cow().unwrap(), text);
+                // a second call may be answered from the UTF-8 the first one cached
+                assert_eq!(string.to_cow().unwrap(), text);
+                assert_eq!(string.extract::<String>().unwrap(), text);
 
                 let string = sub.call1((text,)).unwrap();
-                assert_eq!(string.cast::<PyString>().unwrap().to_str().unwrap(), text);
+                assert_eq!(string.cast::<PyString>().unwrap().to_cow().unwrap(), text);
 
                 let interned = PyString::intern(py, text);
-                assert_eq!(interned.to_str().unwrap(), text);
+                assert_eq!(interned.to_cow().unwrap(), text);
             }
         });
     }
