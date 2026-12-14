@@ -502,6 +502,24 @@ pub unsafe fn PyUnicode_IS_COMPACT_ASCII(op: *mut PyObject) -> c_uint {
     ((*(op as *mut PyASCIIObject)).ascii() != 0 && PyUnicode_IS_COMPACT(op) != 0).into()
 }
 
+/// Whether `op` is a compact ASCII string, whose characters follow the `PyASCIIObject`.
+///
+/// From 3.14 the state is read without the bitfield accessors: `compact` and `ascii` are in the
+/// second byte of the state on the free-threaded build, where the first byte is `interned` and
+/// is written atomically, and in the first byte otherwise.
+#[cfg(all(Py_3_14, target_endian = "little", not(any(GraalPy, PyPy))))]
+#[inline]
+pub unsafe fn PyUnicode_IS_COMPACT_ASCII(op: *mut PyObject) -> c_uint {
+    // `kind` takes three bits before `compact` and `ascii`
+    #[cfg(Py_GIL_DISABLED)]
+    const STATE: (usize, u8) = (1, 0b11 << 3);
+    #[cfg(not(Py_GIL_DISABLED))]
+    const STATE: (usize, u8) = (0, 0b11 << 5);
+
+    let state = (&raw const (*(op as *mut PyASCIIObject)).state).cast::<u8>();
+    (*state.add(STATE.0) & STATE.1 == STATE.1).into()
+}
+
 #[cfg(not(Py_3_12))]
 #[deprecated(note = "Removed in Python 3.12")]
 pub const PyUnicode_WCHAR_KIND: c_uint = 0;

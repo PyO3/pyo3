@@ -16,8 +16,6 @@ extern_libpython! {
     #[cfg(Py_3_13)]
     pub fn PyLong_FromUnicodeObject(u: *mut PyObject, base: c_int) -> *mut PyObject;
 
-    // skipped PyUnstable_Long_IsCompact
-    // skipped PyUnstable_Long_CompactValue
 
     #[cfg(Py_3_14)]
     pub fn PyLong_IsPositive(obj: *mut PyObject) -> c_int;
@@ -52,4 +50,60 @@ extern_libpython! {
     ) -> c_int;
 
     // skipped _PyLong_GCD
+}
+
+/// The layout of `PyLongObject` since Python 3.12, with the 30 bit digits which are the default
+/// on 64 bit platforms.
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+#[repr(C)]
+struct PyLongObjectLayout {
+    ob_base: PyObject,
+    lv_tag: usize,
+    ob_digit: [u32; 1],
+}
+
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+const _PyLong_SIGN_MASK: usize = 3;
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+const _PyLong_NON_SIZE_BITS: usize = 3;
+
+/// Whether `op` is an int which is held in a single digit, and so can be read with
+/// [`PyUnstable_Long_CompactValue`].
+///
+/// `op` has to be a `PyLongObject`, no type check is performed.
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+#[inline]
+pub unsafe fn PyUnstable_Long_IsCompact(op: *const crate::PyLongObject) -> c_int {
+    let lv_tag = (*op.cast::<PyLongObjectLayout>()).lv_tag;
+    (lv_tag < (2 << _PyLong_NON_SIZE_BITS)).into()
+}
+
+/// The value of an int for which [`PyUnstable_Long_IsCompact`] is true.
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+#[inline]
+pub unsafe fn PyUnstable_Long_CompactValue(op: *const crate::PyLongObject) -> crate::Py_ssize_t {
+    debug_assert!(PyUnstable_Long_IsCompact(op) != 0);
+    let layout = op.cast::<PyLongObjectLayout>();
+    let sign = 1 - ((*layout).lv_tag & _PyLong_SIGN_MASK) as crate::Py_ssize_t;
+    sign * (*layout).ob_digit[0] as crate::Py_ssize_t
 }

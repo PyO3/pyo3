@@ -380,6 +380,23 @@ impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
 impl<'a> Borrowed<'a, '_, PyString> {
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
     pub(crate) fn to_str(self) -> PyResult<&'a str> {
+        // the characters of a compact ASCII string are its UTF-8, and are in the object itself
+        #[cfg(all(
+            not(Py_LIMITED_API),
+            not(any(PyPy, GraalPy)),
+            any(not(Py_3_14), target_endian = "little")
+        ))]
+        unsafe {
+            let ptr = self.as_ptr();
+            if ffi::PyUnicode_IS_COMPACT_ASCII(ptr) != 0 {
+                let data: *const u8 = ptr.cast::<ffi::PyASCIIObject>().add(1).cast();
+                let len = ffi::PyUnicode_GET_LENGTH(ptr) as usize;
+                return Ok(core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+                    data, len,
+                )));
+            }
+        }
+
         // PyUnicode_AsUTF8AndSize only available on limited API starting with 3.10.
         let mut size: ffi::Py_ssize_t = 0;
         let data: *const u8 =
@@ -620,6 +637,41 @@ impl PartialEq<Borrowed<'_, '_, PyString>> for &'_ str {
 mod tests {
     use super::*;
     use crate::{IntoPyObject, exceptions::PyLookupError, types::PyAnyMethods as _};
+
+    #[test]
+    fn test_to_str_by_representation() {
+        Python::attach(|py| {
+            let globals = crate::types::PyDict::new(py);
+            py.run(c"class Sub(str): pass", Some(&globals), None)
+                .unwrap();
+            let sub = globals.get_item("Sub").unwrap();
+
+            let long = "x".repeat(10_000);
+            // empty, one character, ASCII, Latin-1, two byte and four byte strings
+            for text in [
+                "",
+                "a",
+                "ascii only",
+                &long,
+                "caf\u{e9}",
+                "\u{3b1}\u{3b2}",
+                "\u{1f600} smile",
+                "nul\0inside",
+            ] {
+                let string = PyString::new(py, text);
+                assert_eq!(string.to_str().unwrap(), text);
+                // a second call may be answered from the UTF-8 the first one cached
+                assert_eq!(string.to_str().unwrap(), text);
+                assert_eq!(string.to_cow().unwrap(), text);
+
+                let string = sub.call1((text,)).unwrap();
+                assert_eq!(string.cast::<PyString>().unwrap().to_str().unwrap(), text);
+
+                let interned = PyString::intern(py, text);
+                assert_eq!(interned.to_str().unwrap(), text);
+            }
+        });
+    }
 
     #[test]
     fn test_code_point_len() {

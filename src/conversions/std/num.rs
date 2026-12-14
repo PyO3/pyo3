@@ -68,6 +68,25 @@ macro_rules! int_fits_larger_int {
     };
 }
 
+/// The value of an `int` which is held in one digit, read from the object without a call.
+#[inline]
+#[allow(unused_variables)]
+fn compact_int_value(obj: &Borrowed<'_, '_, PyAny>) -> Option<isize> {
+    #[cfg(all(
+        Py_3_12,
+        not(Py_LIMITED_API),
+        target_pointer_width = "64",
+        not(any(PyPy, GraalPy))
+    ))]
+    unsafe {
+        let ptr = obj.as_ptr();
+        if ffi::PyLong_Check(ptr) != 0 && ffi::PyUnstable_Long_IsCompact(ptr.cast()) != 0 {
+            return Some(ffi::PyUnstable_Long_CompactValue(ptr.cast()));
+        }
+    }
+    None
+}
+
 macro_rules! extract_int {
     ($obj:ident, $error_val:expr, $pylong_as:expr) => {
         extract_int!($obj, $error_val, $pylong_as, false)
@@ -79,7 +98,11 @@ macro_rules! extract_int {
         // simplest logic for 3.10+ where that was fixed - python/cpython#82180.
         // `PyLong_AsUnsignedLongLong` does not call `PyNumber_Index`, hence the `force_index_call` argument
         // See https://github.com/PyO3/pyo3/pull/3742 for details
-        if cfg!(Py_3_10) && !$force_index_call {
+        // a compact value which is out of range, as a negative one is for an unsigned type, is
+        // left to the call below to raise for
+        if let Some(value) = compact_int_value(&$obj).and_then(|value| value.try_into().ok()) {
+            Ok(value)
+        } else if cfg!(Py_3_10) && !$force_index_call {
             err_if_invalid_value($obj.py(), $error_val, unsafe { $pylong_as($obj.as_ptr()) })
         } else if let Ok(long) = $obj.cast::<crate::types::PyInt>() {
             // fast path - checking for subclass of `int` just checks a bit in the type $object
@@ -1102,6 +1125,60 @@ mod test_128bit_integers {
 mod tests {
     use crate::types::PyAnyMethods;
     use crate::{IntoPyObject, Python};
+
+    #[test]
+    fn test_extract_around_compact_limit() {
+        use crate::types::PyDict;
+
+        Python::attach(|py| {
+            let globals = PyDict::new(py);
+            py.run(c"class Sub(int): pass", Some(&globals), None)
+                .unwrap();
+            let sub = globals.get_item("Sub").unwrap();
+
+            // one digit holds up to 2**30 - 1
+            let limit = 1i64 << 30;
+            for value in [
+                0,
+                1,
+                -1,
+                255,
+                -256,
+                limit - 1,
+                limit,
+                limit + 1,
+                1 - limit,
+                -limit,
+                i64::MAX,
+                i64::MIN,
+            ] {
+                let obj = value.into_pyobject(py).unwrap();
+                assert_eq!(obj.extract::<i64>().unwrap(), value);
+                assert_eq!(obj.extract::<isize>().unwrap(), value as isize);
+                assert_eq!(obj.extract::<i32>().ok(), i32::try_from(value).ok());
+                assert_eq!(obj.extract::<i8>().ok(), i8::try_from(value).ok());
+                assert_eq!(obj.extract::<u8>().ok(), u8::try_from(value).ok());
+                assert_eq!(obj.extract::<u32>().ok(), u32::try_from(value).ok());
+                assert_eq!(obj.extract::<u64>().ok(), u64::try_from(value).ok());
+                assert_eq!(obj.extract::<usize>().ok(), usize::try_from(value).ok());
+                assert_eq!(obj.extract::<i128>().unwrap(), i128::from(value));
+
+                let obj = sub.call1((value,)).unwrap();
+                assert_eq!(obj.extract::<i64>().unwrap(), value);
+                assert_eq!(obj.extract::<u64>().ok(), u64::try_from(value).ok());
+            }
+
+            let err = (-1i64)
+                .into_pyobject(py)
+                .unwrap()
+                .extract::<u64>()
+                .unwrap_err();
+            assert!(err.is_instance_of::<crate::exceptions::PyOverflowError>(py));
+            assert_eq!(true.into_pyobject(py).unwrap().extract::<i64>().unwrap(), 1);
+            assert_eq!(false.into_pyobject(py).unwrap().extract::<u8>().unwrap(), 0);
+            assert!(1.5f64.into_pyobject(py).unwrap().extract::<i64>().is_err());
+        });
+    }
     use core::num::*;
 
     #[test]
