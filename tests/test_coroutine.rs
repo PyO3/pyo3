@@ -17,12 +17,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod test_utils;
 
 fn handle_windows(test: &str) -> String {
-    let set_event_loop_policy = r#"
+    let setup_event_loop = r#"
     import asyncio, sys
-    if sys.platform == "win32":
+    if sys.platform == "win32" and sys.version_info < (3, 12):
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+    def run(coro):
+        import asyncio, sys
+        if sys.platform == "win32" and sys.version_info >= (3, 12):
+            return asyncio.run(coro, loop_factory=asyncio.SelectorEventLoop)
+        return asyncio.run(coro)
     "#;
-    pyo3::impl_::unindent::unindent(set_event_loop_policy) + &pyo3::impl_::unindent::unindent(test)
+    pyo3::impl_::unindent::unindent(setup_event_loop) + &pyo3::impl_::unindent::unindent(test)
 }
 
 #[test]
@@ -33,7 +39,7 @@ fn noop_coroutine() {
     }
     Python::attach(|py| {
         let noop = wrap_pyfunction!(noop, py).unwrap();
-        let test = "import asyncio; assert asyncio.run(noop()) == 42";
+        let test = "import asyncio; assert run(noop()) == 42";
         py_run!(py, noop, &handle_windows(test));
     })
 }
@@ -45,7 +51,7 @@ fn test_async_function_returns_unit_none() {
 
     Python::attach(|py| {
         let returns_unit = wrap_pyfunction!(returns_unit, py).unwrap();
-        let test = "import asyncio; assert asyncio.run(returns_unit()) is None";
+        let test = "import asyncio; assert run(returns_unit()) is None";
         pyo3::py_run!(py, returns_unit, &handle_windows(test));
     });
 }
@@ -106,7 +112,7 @@ fn sleep_0_like_coroutine() {
     }
     Python::attach(|py| {
         let sleep_0 = wrap_pyfunction!(sleep_0, py).unwrap();
-        let test = "import asyncio; assert asyncio.run(sleep_0()) == 42";
+        let test = "import asyncio; assert run(sleep_0()) == 42";
         py_run!(py, sleep_0, &handle_windows(test));
     })
 }
@@ -125,7 +131,7 @@ async fn sleep(seconds: f64) -> usize {
 fn sleep_coroutine() {
     Python::attach(|py| {
         let sleep = wrap_pyfunction!(sleep, py).unwrap();
-        let test = r#"import asyncio; assert asyncio.run(sleep(0.1)) == 42"#;
+        let test = "import asyncio; assert run(sleep(0.1)) == 42";
         py_run!(py, sleep, &handle_windows(test));
     })
 }
@@ -139,7 +145,7 @@ async fn return_tuple() -> (usize, usize) {
 fn tuple_coroutine() {
     Python::attach(|py| {
         let func = wrap_pyfunction!(return_tuple, py).unwrap();
-        let test = r#"import asyncio; assert asyncio.run(func()) == (42, 43)"#;
+        let test = "import asyncio; assert run(func()) == (42, 43)";
         py_run!(py, func, &handle_windows(test));
     })
 }
@@ -155,7 +161,7 @@ fn cancelled_coroutine() {
             await asyncio.sleep(0)
             task.cancel()
             await task
-        asyncio.run(main())
+        run(main())
         "#;
         let globals = PyDict::new(py);
         globals.set_item("sleep", sleep).unwrap();
@@ -194,7 +200,7 @@ fn coroutine_cancel_handle() {
             await asyncio.sleep(0)
             task.cancel()
             return await task
-        assert asyncio.run(main()) == 0
+        assert run(main()) == 0
         "#;
         let globals = PyDict::new(py);
         globals
@@ -226,7 +232,7 @@ fn coroutine_is_cancelled() {
             await asyncio.sleep(0)
             task.cancel()
             await task
-        asyncio.run(main())
+        run(main())
         "#;
         let globals = PyDict::new(py);
         globals.set_item("sleep_loop", sleep_loop).unwrap();
@@ -252,7 +258,7 @@ fn coroutine_panic() {
         import asyncio
         coro = panic()
         try:
-            asyncio.run(coro)
+            run(coro)
         except BaseException as err:
             assert type(err).__name__ == "PanicException"
             assert str(err) == "test panic"

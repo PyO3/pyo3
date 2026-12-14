@@ -249,6 +249,7 @@ about this topic.
 - [tzfpy](http://github.com/ringsaturn/tzfpy) _A fast package to convert longitude/latitude to timezone name._
 - [toml-rs](https://github.com/lava-sh/toml-rs) _A High-Performance TOML v1.0.0 and v1.1.0 parser for Python written in Rust._
 - [utiles](https://github.com/jessekrubin/utiles) _Fast Python web-map tile utilities_
+- [workclock](https://github.com/Karthik-beta/workclock) _Business-time arithmetic (working hours, SLAs, shifts, holidays, time zones), with a compatibility layer for businesstimedelta._
 
 ## Articles and other media
 

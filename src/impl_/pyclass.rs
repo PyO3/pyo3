@@ -1038,12 +1038,12 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
     // to safely restore GC tracking after reuse.
     #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
     {
+        // SAFETY: lifetime of `py` here does not escape this function, and the
+        // thread is attached to the interpreter.
         let py = unsafe { Python::assume_attached() };
-
-        let self_type = T::type_object_raw(py);
-        // If this type is a variable type or the subtype is not equal to this type, we cannot use
-        // the freelist
-        if nitems == 0 && ptr::eq(subtype, self_type) {
+        // If this type is a variable type or the subtype is not equal to this type, we cannot use the
+        // freelist. IS_BASETYPE false implies no subclassing allowed so can skip the check.
+        if nitems == 0 && (!T::IS_BASETYPE || ptr::eq(subtype, T::type_object_raw(py))) {
             let mut free_list = T::get_free_list(py);
             if let Some(obj) = free_list.pop() {
                 drop(free_list);
@@ -1059,32 +1059,29 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
 /// Implementation of tp_free for `freelist` classes.
 ///
 /// # Safety
-/// - `obj` must be a valid pointer to an instance of T (not a subclass).
+/// - `obj` must be a valid (non-null) pointer to an instance of T
 /// - The calling thread must be attached to the interpreter
 pub unsafe extern "C" fn free_with_freelist<T: PyClassWithFreeList>(obj: *mut c_void) {
-    let Some(obj) = NonNull::new(obj.cast()) else {
-        return;
-    };
-    unsafe {
-        debug_assert_eq!(
-            T::type_object_raw(Python::assume_attached()),
-            ffi::Py_TYPE(obj.as_ptr())
-        );
-        // See `alloc_with_freelist` for why these builds do not retain allocations.
-        #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
-        let Some(obj) = T::get_free_list(Python::assume_attached()).insert(obj) else {
-            return;
-        };
-        let ty = ffi::Py_TYPE(obj.as_ptr());
+    // SAFETY: lifetime of `py` here does not escape this function, and the
+    // thread is attached to the interpreter.
+    let py = unsafe { Python::assume_attached() };
+    // SAFETY: `obj` is guaranteed to be a valid pointer to an instance of T
+    let obj = unsafe { Borrowed::from_ptr_unchecked(py, obj.cast()) };
 
-        // Deduce appropriate inverse of PyType_GenericAlloc
-        let free = if ffi::PyType_IS_GC(ty) != 0 {
-            ffi::PyObject_GC_Del
-        } else {
-            ffi::PyObject_Free
-        };
-        free(obj.as_ptr().cast());
+    // Can only use the freelist for exact instances, not subclasses.
+    // IS_BASETYPE false implies no subclassing allowed so can skip the check.
+    // See alloc_with_freelist for the `cfg` rationale.
+    #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
+    if (!T::IS_BASETYPE || obj.is_exact_instance_of::<T>())
+        && T::get_free_list(py).insert(obj.as_unbound().as_non_null())
+    {
+        // Successfully inserted into the freelist
+        return;
     }
+
+    // SAFETY: `PyObject_GC_Del` is inverse of `PyType_GenericAlloc` for
+    // GC types (which all PyO3 types are)
+    unsafe { ffi::PyObject_GC_Del(obj.as_ptr().cast()) }
 }
 
 /// Method storage for `#[pyclass]`.

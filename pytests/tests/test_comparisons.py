@@ -37,7 +37,7 @@ EqType = TypeVar("EqType", Eq, EqDerived, PyEq)
 
 @pytest.mark.skipif(
     sys.implementation.name == "graalpy"
-    and __graalpython__.get_graalvm_version().startswith("24.1"),  # type: ignore[name-defined] # noqa: F821
+    and __graalpython__.get_graalvm_version().startswith("24.1"),  # type: ignore[name-defined, ty:unresolved-reference] # noqa: F821
     reason="Bug in GraalPy 24.1",
 )
 @pytest.mark.parametrize(
@@ -68,21 +68,21 @@ def test_eq(ty: type[EqType]):
     # Ensure that passing a wrong self type from Python does not cause UB
     if ty is not PyEq:
         with pytest.raises(TypeError):
-            ty.__eq__(object(), 1)  # type: ignore
+            ty.__eq__(object(), 1)  # type: ignore[operator, bad-argument-type, ty:invalid-argument-type]
         with pytest.raises(TypeError):
-            ty.__ne__(object(), 1)  # type: ignore
+            ty.__ne__(object(), 1)  # type: ignore[operator, bad-argument-type, ty:invalid-argument-type]
 
     with pytest.raises(TypeError):
-        assert a <= b  # type: ignore
+        assert a <= b  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert a >= b  # type: ignore
+        assert a >= b  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert a < c  # type: ignore
+        assert a < c  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert c > a  # type: ignore
+        assert c > a  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
 
 class PyEqDefaultNe:
@@ -115,21 +115,21 @@ def test_eq_default_ne(ty: type[EqDefaultType]):
     # Ensure that passing a wrong self type from Python does not cause UB
     if ty is not PyEqDefaultNe:
         with pytest.raises(TypeError):
-            ty.__eq__(object(), 1)  # type: ignore
+            ty.__eq__(object(), 1)  # type: ignore[operator, bad-argument-type, ty:invalid-argument-type]
         with pytest.raises(TypeError):
-            ty.__ne__(object(), 1)  # type: ignore
+            ty.__ne__(object(), 1)  # type: ignore[bad-argument-type]
 
     with pytest.raises(TypeError):
-        assert a <= b  # type: ignore
+        assert a <= b  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert a >= b  # type: ignore
+        assert a >= b  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert a < c  # type: ignore
+        assert a < c  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
     with pytest.raises(TypeError):
-        assert c > a  # type: ignore
+        assert c > a  # type: ignore[operator, unsupported-operation, ty:unsupported-operator]
 
 
 class PyOrdered:
@@ -194,13 +194,13 @@ def test_ordered(ty: type[OrderedType]):
     # Ensure that passing a wrong self type from Python does not cause UB
     if ty is not PyOrdered:
         with pytest.raises(TypeError):
-            ty.__lt__(object(), 1)  # type: ignore
+            ty.__lt__(object(), 1)  # type: ignore[operator, type-var, bad-argument-type, ty:invalid-argument-type]
         with pytest.raises(TypeError):
-            ty.__le__(object(), 1)  # type: ignore
+            ty.__le__(object(), 1)  # type: ignore[operator, type-var, bad-argument-type, ty:invalid-argument-type]
         with pytest.raises(TypeError):
-            ty.__gt__(object(), 1)  # type: ignore
+            ty.__gt__(object(), 1)  # type: ignore[operator, type-var, bad-argument-type, ty:invalid-argument-type]
         with pytest.raises(TypeError):
-            ty.__ge__(object(), 1)  # type: ignore
+            ty.__ge__(object(), 1)  # type: ignore[operator, type-var, bad-argument-type, ty:invalid-argument-type]
 
 
 class PyOrderedDefaultNe:

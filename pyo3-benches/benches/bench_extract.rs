@@ -85,7 +85,7 @@ fn extract_int_cast_fail(bench: &mut Bencher<'_>) {
 
         bench.iter(|| match black_box(&d).cast::<PyInt>() {
             Ok(v) => panic!("should err {}", v),
-            Err(e) => black_box(e),
+            Err(e) => e,
         });
     });
 }

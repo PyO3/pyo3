@@ -130,7 +130,7 @@ def test_invalid_datetime_fails():
 
 def test_datetime_typeerror():
     with pytest.raises(TypeError):
-        rdt.make_datetime("2011", 1, 1, 0, 0, 0, 0)  # type: ignore[bad-argument-type]
+        rdt.make_datetime("2011", 1, 1, 0, 0, 0, 0)  # type: ignore[bad-argument-type, ty:invalid-argument-type]
 
 
 def test_datetime_from_timestamp_tzinfo():

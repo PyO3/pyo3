@@ -10,7 +10,7 @@ from pyo3_pytests.awaitable import FutureAwaitable, IterAwaitable
 )
 @pytest.mark.asyncio
 async def test_iter_awaitable():
-    assert await IterAwaitable(5) == 5
+    assert await IterAwaitable(5) == 5  # type: ignore[ty:invalid-await]
 
 
 @pytest.mark.skipif(
@@ -19,4 +19,4 @@ async def test_iter_awaitable():
 )
 @pytest.mark.asyncio
 async def test_future_awaitable():
-    assert await FutureAwaitable(5) == 5
+    assert await FutureAwaitable(5) == 5  # type: ignore[ty:invalid-await]

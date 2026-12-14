@@ -56,7 +56,7 @@ def bench(session: nox.Session):
     session.run("pytest", "--benchmark-enable", "--benchmark-only", *session.posargs)
 
 
-@nox.session(python="3.14")
+@nox.session(python="3.15")
 def mypy(session: nox.Session):
     type_checker(
         session,
@@ -65,11 +65,19 @@ def mypy(session: nox.Session):
     # TODO: enable stubtest session.run_always("python", "-m", "mypy.stubtest", "pyo3_pytests")
 
 
-@nox.session(python="3.14")
+@nox.session(python="3.15")
 def pyrefly(session: nox.Session):
     type_checker(
         session,
         ("python", "-m", "pyrefly", "check", "tests"),
+    )
+
+
+@nox.session(python="3.15")
+def ty(session: nox.Session):
+    type_checker(
+        session,
+        ("python", "-m", "ty", "check", "tests"),
     )
 
 

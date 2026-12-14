@@ -434,6 +434,7 @@ pub trait FromPyObject<'a, 'py>: Sized {
     /// `chrono::Local`, which will accept "naive" datetime objects as being in the local timezone.
     #[cfg(feature = "chrono-local")]
     #[inline]
+    #[doc(hidden)]
     fn as_local_tz(_: private::Token) -> Option<Self> {
         None
     }

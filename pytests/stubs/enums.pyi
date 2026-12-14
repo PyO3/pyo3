@@ -1,5 +1,4 @@
-from typing import Any, Final, Self, SupportsFloat, SupportsIndex, final
-from typing_extensions import disjoint_base
+from typing import Any, Final, Self, SupportsFloat, SupportsIndex, disjoint_base, final
 
 __all__ = [
     "ComplexEnum",
