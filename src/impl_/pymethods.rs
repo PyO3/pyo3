@@ -452,37 +452,35 @@ unsafe fn call_super_traverse(
     arg: *mut c_void,
     current_traverse: ffi::traverseproc,
 ) -> Result<(), PyTraverseError> {
-    // SAFETY: in this function here it's ok to work with raw type objects `ffi::Py_TYPE`
-    // because the GC is running and so
-    // - (a) we cannot do refcounting and
-    // - (b) the type of the object cannot change.
-    let mut ty = unsafe { ffi::Py_TYPE(obj) };
+    // SAFETY: it's OK to make a PyBorrowedUnbound because gc is running and the type object
+    //         will not be modified.
+    let mut ty =
+        unsafe { PyBorrowedUnbound::from_type_ptr(NonNull::new_unchecked(ffi::Py_TYPE(obj))) };
     let this_type = ty;
     let mut traverse: Option<ffi::traverseproc>;
 
-    // SAFETY: this `py` is only used to call `get_slot` which has no side effects
-    let py = unsafe { Python::assume_attached() };
-
     // First find the current type by the current_traverse function
     loop {
-        traverse = unsafe { get_slot(py, ty, TP_TRAVERSE) };
+        traverse = unsafe { get_slot(&ty, TP_TRAVERSE) };
         if traverse_eq(traverse, current_traverse) {
             break;
         }
-        ty = unsafe { get_slot(py, ty, TP_BASE) };
-        if ty.is_null() {
+        let base_ty = unsafe { get_slot(&ty, TP_BASE) };
+        match NonNull::new(base_ty) {
+            Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
             // FIXME: return an error if current type not in the MRO? Should be impossible.
-            return Ok(());
+            None => return Ok(()),
         }
     }
 
     // Get first base which has a different traverse function
     while traverse_eq(traverse, current_traverse) {
-        ty = unsafe { get_slot(py, ty, TP_BASE) };
-        if ty.is_null() {
-            break;
+        let base_ty = unsafe { get_slot(&ty, TP_BASE) };
+        match NonNull::new(base_ty) {
+            Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
+            None => break,
         }
-        traverse = unsafe { get_slot(py, ty, TP_TRAVERSE) };
+        traverse = unsafe { get_slot(&ty, TP_TRAVERSE) };
     }
 
     // If the base with a different traverse is not a heap type, this type is responsible
@@ -491,14 +489,14 @@ unsafe fn call_super_traverse(
     // See also <https://github.com/python/cpython/blob/10a84540c2c2533e31f5f0649cc4e4afdd991ba2/Objects/typeobject.c#L2574-L2583>
     // which demonstrates CPython's expectation that the base heap type is responsible
     // for the traversal of the instance's type object.
-    if ty.is_null() || unsafe { ffi::PyType_HasFeature(ty, Py_TPFLAGS_HEAPTYPE) } == 0 {
+    if unsafe { ffi::PyType_HasFeature(ty.as_type_ptr(), Py_TPFLAGS_HEAPTYPE) } == 0 {
         // If the base does not exist or is not a heap type, we are responsible for
         // traversing the type object now (all PyO3 types are heap types).
         debug_assert_eq!(
-            unsafe { ffi::PyType_HasFeature(this_type, Py_TPFLAGS_HEAPTYPE) },
+            unsafe { ffi::PyType_HasFeature(this_type.as_type_ptr(), Py_TPFLAGS_HEAPTYPE) },
             1
         );
-        make_traverse_result(unsafe { visit(this_type.cast(), arg) })?;
+        make_traverse_result(unsafe { visit(this_type.as_ptr(), arg) })?;
     }
 
     // If we found a type with a different traverse function, call it

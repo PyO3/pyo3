@@ -1,7 +1,4 @@
-use crate::{
-    Borrowed, Bound, Python, ffi,
-    types::{PyType, PyTypeMethods},
-};
+use crate::{Borrowed, Bound, Py, ffi, types::PyType};
 use core::ffi::c_int;
 
 impl Bound<'_, PyType> {
@@ -11,7 +8,7 @@ impl Bound<'_, PyType> {
         Slot<S>: GetSlotImpl,
     {
         // SAFETY: `self` is a valid type object.
-        unsafe { slot.get_slot(self.py(), self.as_type_ptr()) }
+        unsafe { slot.get_slot(self.as_unbound()) }
     }
 }
 
@@ -22,7 +19,7 @@ impl Borrowed<'_, '_, PyType> {
         Slot<S>: GetSlotImpl,
     {
         // SAFETY: `self` is a valid type object.
-        unsafe { slot.get_slot(self.py(), self.as_type_ptr()) }
+        unsafe { slot.get_slot(self.as_unbound()) }
     }
 }
 
@@ -31,15 +28,14 @@ impl Borrowed<'_, '_, PyType> {
 /// # Safety
 ///   `ty` must be a valid non-null pointer to a `PyTypeObject`.
 pub(crate) unsafe fn get_slot<const S: c_int>(
-    py: Python<'_>,
-    ty: *mut ffi::PyTypeObject,
+    ty: &Py<PyType>,
     slot: Slot<S>,
 ) -> <Slot<S> as GetSlotImpl>::Type
 where
     Slot<S>: GetSlotImpl,
 {
     // SAFETY: caller upholds requirements
-    unsafe { slot.get_slot(py, ty) }
+    unsafe { slot.get_slot(ty) }
 }
 
 pub(crate) trait GetSlotImpl {
@@ -49,7 +45,7 @@ pub(crate) trait GetSlotImpl {
     ///
     /// # Safety
     ///   `ty` must be a valid non-null pointer to a `PyTypeObject`.
-    unsafe fn get_slot(self, py: Python<'_>, ty: *mut ffi::PyTypeObject) -> Self::Type;
+    unsafe fn get_slot(self, ty: &Py<PyType>) -> Self::Type;
 }
 
 #[derive(Copy, Clone)]
@@ -64,11 +60,9 @@ macro_rules! impl_slots {
                 type Type = $tp;
 
                 #[inline]
-                unsafe fn get_slot(
-                    self,
-                    _py: Python<'_>,
-                    ty: *mut ffi::PyTypeObject,
-                ) -> Self::Type {
+                unsafe fn get_slot(self, ty: &Py<PyType>) -> Self::Type {
+                    let ty: *mut ffi::PyTypeObject = ty.as_ptr().cast();
+
                     #[cfg(not(Py_LIMITED_API))]
                     {
                         // SAFETY: caller guarantees that `ty` points to a valid type object
@@ -120,6 +114,8 @@ impl_slots! {
 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
 fn is_runtime_3_10() -> bool {
     use core::sync::atomic::{AtomicU8, Ordering};
+
+    use crate::Python;
 
     static IS_RUNTIME_3_10: AtomicU8 = AtomicU8::new(3);
     match IS_RUNTIME_3_10.load(Ordering::Relaxed) {
