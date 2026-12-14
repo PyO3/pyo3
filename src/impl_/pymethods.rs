@@ -786,21 +786,18 @@ mod tests {
             };
         }
 
-        // a value that initializes a new object becomes an instance of `cls`, maybe a subclass
+        // The integration stubs cover direct Self, PyResult<Self>, a bare initializer,
+        // and PyResult<Py<Self>>. Check the remaining return shapes here.
         let typing_self = if cfg!(Py_3_11) {
             "typing.Self"
         } else {
             "typing_extensions.Self"
         };
-        assert_eq!(hint!(Class), typing_self);
-        assert_eq!(hint!(PyResult<Class>), typing_self);
-        assert_eq!(hint!(PyClassInitializer<Class>), typing_self);
         assert_eq!(hint!(PyResult<PyClassInitializer<Class>>), typing_self);
 
         // any other value, such as an existing object, is returned as it is
         let class = <Class as PyTypeInfo>::TYPE_HINT.to_string();
         assert_eq!(hint!(Py<Class>), class);
-        assert_eq!(hint!(PyResult<Py<Class>>), class);
         assert_eq!(hint!(Bound<'static, Class>), class);
         assert_eq!(hint!(PyResult<i32>), "builtins.int");
     }

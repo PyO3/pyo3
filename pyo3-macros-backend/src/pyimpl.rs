@@ -501,8 +501,8 @@ pub fn method_introspection_code(
         }
     }
     let return_type = if spec.python_name == "__new__" {
-        match &spec.output {
-            ReturnType::Type(_, t) => PyExpr::from_new_return_type((**t).clone(), parent),
+        match spec.output.clone() {
+            ReturnType::Type(_, t) => PyExpr::from_new_return_type(*t, parent),
             // e.g. the constructors PyO3 generates for the variants of complex enums
             ReturnType::Default => {
                 PyExpr::attribute(PyExpr::typing_or_extensions_if_less(11), "Self")
