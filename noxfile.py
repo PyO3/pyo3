@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import io
 import json
 import os
 import re
@@ -15,6 +16,7 @@ from contextlib import ExitStack, contextmanager
 from difflib import unified_diff
 from functools import lru_cache
 from glob import glob
+from operator import contains
 from pathlib import Path
 from shlex import quote
 from typing import Any, Literal, Protocol
@@ -200,12 +202,14 @@ def test_py(session: nox.Session) -> None:
     extra_args = ("--", f"--features={features}") if features else ()
 
     _run(session, "nox", "-f", "pytests/noxfile.py", *extra_args, external=True)
+
+    for example in glob("pyo3-ffi/examples/*/noxfile.py"):
+        _run(session, "nox", "-f", example, external=True)
+
     for example in glob("examples/*/noxfile.py"):
         if _is_no_std() and example.startswith("examples/setuptools-rust-starter"):
             continue
         _run(session, "nox", "-f", example, *extra_args, external=True)
-    for example in glob("pyo3-ffi/examples/*/noxfile.py"):
-        _run(session, "nox", "-f", example, external=True)
 
 
 @nox.session(venv_backend="none")
@@ -294,6 +298,83 @@ def zizmor(session: nox.Session):
 def clippy(session: nox.Session) -> bool:
     if not (_clippy(session) and _clippy_additional_workspaces(session)):
         session.error("one or more jobs failed")
+
+
+@nox.session(name="verify-nostd", venv_backend="none")
+def verify_nostd(session: nox.Sesstion):
+    manifest_path = "examples/maturin-starter-nostd/Cargo.toml"
+    args = [
+        "cargo",
+        "build",
+        f"--manifest-path={manifest_path}",
+        "--message-format=json-diagnostic-rendered-ansi",
+    ]
+
+    dylib_path: str | None = None
+    is_github_actions = _is_github_actions()
+    failed = False
+    if is_github_actions:
+        # Insert ::group:: at the start of nox's command line output
+        print("::group::", end="", flush=True, file=sys.stderr)
+    try:
+        env = os.environ.copy()
+        env["PYO3_WIP_NO_STD"] = "1"
+        stdout = subprocess.Popen(
+            args,
+            stdout=subprocess.PIPE,
+            env=env,
+        ).stdout
+        assert stdout is not None
+        for line in io.TextIOWrapper(stdout).readlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                print(line)
+                continue
+
+            try:
+                message = json.loads(line)
+                reason: str = message["reason"]
+
+                if reason == "compiler-message":
+                    print(message["message"]["rendered"])
+
+                elif reason == "compiler-artifact":
+                    this_manifest_path: str = message["manifest_path"]
+                    if not this_manifest_path.endswith(manifest_path):
+                        continue
+                    target_kinds: list[str] = message["target"]["kind"]
+                    if not contains(target_kinds, "cdylib"):
+                        continue
+                    filenames: list[str] = message["filenames"]
+                    if len(filenames) != 1:
+                        session.error(
+                            f"found multiple files for cdylib artifact: {filenames}",
+                        )
+                        return
+                    dylib_path = filenames[0]
+
+            except json.JSONDecodeError:
+                print(line)
+
+    except Exception:
+        failed = True
+        raise
+    finally:
+        if is_github_actions:
+            print("::endgroup::", file=sys.stderr)
+            # Defer the error message until after the group to make them easier
+            # to find in the log
+            if failed:
+                command = " ".join(args)
+                print(f"::error::`{command}` failed", file=sys.stderr)
+
+    if dylib_path is None:
+        session.error("could not find path to compiled dylib artifact")
+        return
+
+    _run_cargo(
+        session, "run", "--manifest-path=pyo3-verify-nostd/Cargo.toml", "--", dylib_path
+    )
 
 
 def _clippy(
@@ -1769,11 +1850,15 @@ def update_ui_tests(session: nox.Session):
     )
 
 
-@nox.session(name="test-introspection")
+# We set the Python version here because PyO3 stub generation is version-sensitive
+# This version number should be kept in sync with the one of the pytests mypy, pyrefly and ty jobs
+@nox.session(name="test-introspection", python="3.15")
 def test_introspection(session: nox.Session):
     with tempfile.TemporaryDirectory() as stub_dir:
         session.install("maturin")
         session.install("ruff")
+        # `pytest-benchmark` backs the `--benchmark-disable` in `pytests/pyproject.toml`
+        session.install("pytest", "pytest-benchmark")
         options = []
         target = os.environ.get("CARGO_BUILD_TARGET")
         if target is not None:
@@ -1797,18 +1882,101 @@ def test_introspection(session: nox.Session):
             "import pyo3_pytests; print(pyo3_pytests.pyo3_pytests.__file__)",
             silent=True,
         ).strip()
-        _run_cargo(
-            session,
-            "run",
-            "-p",
-            "pyo3-introspection",
-            "--",
-            lib_file,
-            "pyo3_pytests",
-            stub_dir,
+        for variant_lib_file in _introspection_library_variants(
+            session, Path(lib_file), Path(stub_dir)
+        ):
+            _check_introspection_stubs(
+                session, variant_lib_file, Path(stub_dir) / variant_lib_file.stem
+            )
+        # The stubs only match a module built with the features used above, so this test
+        # is skipped by the regular `pytests` session and runs here instead.
+        _run(session, "pytest", "pytests/tests/test_stubs.py")
+
+
+@nox.session(name="test-introspection-wasm")
+def test_introspection_wasm(session: nox.Session):
+    """Checks the introspection of the pytests module built for Pyodide (requires emcc)"""
+    if shutil.which("emcc") is None:
+        session.error("emcc not found, please install and activate emsdk")
+    session.install("ruff")
+    target = "wasm32-unknown-emscripten"
+    release = os.environ.get("CARGO_BUILD_PROFILE") == "release"
+    _run(session, "rustup", "target", "add", target, external=True)
+    python_version = session.run(
+        "python",
+        "-c",
+        "import sys; print('{}.{}'.format(*sys.version_info))",
+        silent=True,
+    ).strip()
+    _run_cargo(
+        session,
+        "build",
+        "-p",
+        "pyo3-pytests",
+        "--features",
+        "experimental-async,experimental-inspect",
+        "--target",
+        target,
+        *(("--release",) if release else ()),
+        env={
+            "PYO3_CROSS_PYTHON_VERSION": python_version,
+            "PYO3_BUILD_EXTENSION_MODULE": "1",
+        },
+    )
+    target_dir = json.loads(
+        _get_output("cargo", "metadata", "--format-version=1", "--no-deps")
+    )["target_directory"]
+    lib_file = (
+        Path(target_dir)
+        / target
+        / ("release" if release else "debug")
+        / "pyo3_pytests.wasm"
+    )
+    with tempfile.TemporaryDirectory() as stub_dir:
+        _check_introspection_stubs(session, lib_file, Path(stub_dir))
+
+
+def _check_introspection_stubs(
+    session: nox.Session, lib_file: Path, stub_dir: Path
+) -> None:
+    _run_cargo(
+        session,
+        "run",
+        "-p",
+        "pyo3-introspection",
+        "--",
+        str(lib_file),
+        "pyo3_pytests",
+        str(stub_dir),
+    )
+    _run(session, "ruff", "format", str(stub_dir))
+    _ensure_directory_equals(stub_dir, Path("pytests/stubs"))
+
+
+def _introspection_library_variants(
+    session: nox.Session, lib_file: Path, work_dir: Path
+) -> list[Path]:
+    """Returns the built library and copies of it post-processed like release wheels can be."""
+    variants = [lib_file]
+
+    def variant(name: str, *command: str) -> None:
+        output = work_dir / f"{name}{lib_file.suffix}"
+        shutil.copy(lib_file, output)
+        session.run(*command, str(output), external=True)
+        variants.append(output)
+
+    if sys.platform == "linux":
+        # Removes .symtab: the introspection symbols are only left in .dynsym
+        variant("stripped", "strip", "--strip-all")
+    elif sys.platform == "darwin":
+        variant("stripped", "strip", "-x")
+        # Universal2 wheels contain a fat Mach-O binary
+        fat_file = work_dir / f"fat{lib_file.suffix}"
+        session.run(
+            "lipo", "-create", str(lib_file), "-output", str(fat_file), external=True
         )
-        _run(session, "ruff", "format", stub_dir)
-        _ensure_directory_equals(Path(stub_dir), Path("pytests/stubs"))
+        variants.append(fat_file)
+    return variants
 
 
 def _ensure_directory_equals(expected_dir: Path, actual_dir: Path):
@@ -1993,7 +2161,7 @@ def _run_cargo_test(
         _run_cargo(session, "careful", "setup")
         command.append("careful")
 
-    command.extend(("test", "--no-fail-fast"))
+    command.extend(("test", "--no-fail-fast", "--locked"))
 
     if "release" in session.posargs:
         command.append("--release")

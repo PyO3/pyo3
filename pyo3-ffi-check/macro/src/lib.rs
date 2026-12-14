@@ -37,17 +37,19 @@ pub fn for_all_structs(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
     let mut output = TokenStream::new();
 
     for entry in glob::glob(&structs_glob).expect("Failed to read glob pattern") {
-        let entry = entry
-            .unwrap()
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        let struct_name = entry
+        let entry = entry.unwrap();
+        let file_name = entry.file_name().unwrap().to_string_lossy();
+        let struct_name = file_name
             .strip_prefix("struct.")
             .unwrap()
             .strip_suffix(".html")
             .unwrap();
+
+        if !has_repr_c(&entry) {
+            let message = format!("`pyo3_ffi::{struct_name}` must have `#[repr(C)]`");
+            output.extend(quote!(compile_error!(#message);));
+            continue;
+        }
 
         if pyo3_build_config::get().target_abi().version() < PY_3_15
             && struct_name == "PyBytesWriter"
@@ -77,6 +79,20 @@ pub fn for_all_structs(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
         output
     }
     .into()
+}
+
+fn has_repr_c(path: &Path) -> bool {
+    let html = fs::read_to_string(path).unwrap();
+    let html = scraper::Html::parse_document(&html);
+    let selector = scraper::Selector::parse("pre.item-decl code > .code-attribute").unwrap();
+
+    html.select(&selector).any(|attribute| {
+        let attribute = attribute.text().collect::<String>();
+        attribute
+            .strip_prefix("#[repr(")
+            .and_then(|repr| repr.strip_suffix(")]"))
+            .is_some_and(|repr| repr.split(',').any(|kind| kind.trim() == "C"))
+    })
 }
 
 static DOC_DIR: LazyLock<PathBuf> =
@@ -388,27 +404,36 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyDateTime_Check", "not(PyPy)"),
     ("PyDateTime_CheckExact", "not(PyPy)"),
     ("PyDateTime_DATE_GET_FOLD", ""),
-    ("PyDateTime_DATE_GET_HOUR", "not(PyPy)"),
-    ("PyDateTime_DATE_GET_MICROSECOND", "not(PyPy)"),
-    ("PyDateTime_DATE_GET_MINUTE", "not(PyPy)"),
-    ("PyDateTime_DATE_GET_SECOND", "not(PyPy)"),
-    ("PyDateTime_DATE_GET_TZINFO", "not(PyPy)"),
-    ("PyDateTime_DELTA_GET_DAYS", "not(PyPy)"),
-    ("PyDateTime_DELTA_GET_MICROSECONDS", "not(PyPy)"),
-    ("PyDateTime_DELTA_GET_SECONDS", "not(PyPy)"),
+    ("PyDateTime_DATE_GET_HOUR", "any(not(PyPy), PyPy_8_1)"),
+    (
+        "PyDateTime_DATE_GET_MICROSECOND",
+        "any(not(PyPy), PyPy_8_1)",
+    ),
+    ("PyDateTime_DATE_GET_MINUTE", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_DATE_GET_SECOND", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_DATE_GET_TZINFO", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_DELTA_GET_DAYS", "any(not(PyPy), PyPy_8_1)"),
+    (
+        "PyDateTime_DELTA_GET_MICROSECONDS",
+        "any(not(PyPy), PyPy_8_1)",
+    ),
+    ("PyDateTime_DELTA_GET_SECONDS", "any(not(PyPy), PyPy_8_1)"),
     ("PyDateTime_FromTimestamp", "not(PyPy)"),
     ("PyDateTime_FromDateAndTime", ""),
     ("PyDateTime_FromDateAndTimeAndFold", ""),
-    ("PyDateTime_GET_DAY", "not(PyPy)"),
-    ("PyDateTime_GET_MONTH", "not(PyPy)"),
-    ("PyDateTime_GET_YEAR", "not(PyPy)"),
+    ("PyDateTime_GET_DAY", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_GET_MONTH", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_GET_YEAR", "any(not(PyPy), PyPy_8_1)"),
     ("PyDateTime_IMPORT", ""),
-    ("PyDateTime_TIME_GET_FOLD", "not(PyPy)"),
-    ("PyDateTime_TIME_GET_HOUR", "not(PyPy)"),
-    ("PyDateTime_TIME_GET_MICROSECOND", "not(PyPy)"),
-    ("PyDateTime_TIME_GET_MINUTE", "not(PyPy)"),
-    ("PyDateTime_TIME_GET_SECOND", "not(PyPy)"),
-    ("PyDateTime_TIME_GET_TZINFO", "not(PyPy)"),
+    ("PyDateTime_TIME_GET_FOLD", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_TIME_GET_HOUR", "any(not(PyPy), PyPy_8_1)"),
+    (
+        "PyDateTime_TIME_GET_MICROSECOND",
+        "any(not(PyPy), PyPy_8_1)",
+    ),
+    ("PyDateTime_TIME_GET_MINUTE", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_TIME_GET_SECOND", "any(not(PyPy), PyPy_8_1)"),
+    ("PyDateTime_TIME_GET_TZINFO", "any(not(PyPy), PyPy_8_1)"),
     ("PyDateTime_TimeZone_UTC", ""),
     ("PyDate_FromTimestamp", "not(PyPy)"),
     ("PyDelta_Check", "not(PyPy)"),
@@ -605,10 +630,6 @@ const EXCLUDED_SYMBOLS: &[&str] = &[
     "PySequence_In",
     "PySequence_Length",
     "PyType_ClearCache",
-    // TODO: deprecated backwards compatibility aliases to be removed in PyO3 0.31
-    "_PyCode_GetExtra",
-    "_PyCode_SetExtra",
-    "_PyEval_RequestCodeExtraIndex",
 ];
 
 // Assert at compile time that `MACRO_EXCLUSIONS` and `EXCLUDED_SYMBOLS` are disjoint
