@@ -653,7 +653,7 @@ mod tests {
                 "a",
                 "ascii only",
                 &long,
-                "caf\u{e9}",
+                "\u{e9}clair",
                 "\u{3b1}\u{3b2}",
                 "\u{1f600} smile",
                 "nul\0inside",

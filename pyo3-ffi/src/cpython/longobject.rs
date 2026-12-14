@@ -16,7 +16,6 @@ extern_libpython! {
     #[cfg(Py_3_13)]
     pub fn PyLong_FromUnicodeObject(u: *mut PyObject, base: c_int) -> *mut PyObject;
 
-
     #[cfg(Py_3_14)]
     pub fn PyLong_IsPositive(obj: *mut PyObject) -> c_int;
     #[cfg(Py_3_14)]
