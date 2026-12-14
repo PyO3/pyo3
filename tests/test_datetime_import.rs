@@ -7,7 +7,14 @@ use tempfile::Builder;
 
 #[test]
 #[cfg(wip_feature_std)]
-#[should_panic(expected = "module 'datetime' has no attribute 'datetime_CAPI'")]
+#[cfg_attr(
+    Py_3_16,
+    should_panic(expected = "PyCapsule_Import \"datetime.datetime_CAPI\" is not valid")
+)]
+#[cfg_attr(
+    not(Py_3_16),
+    should_panic(expected = "module 'datetime' has no attribute 'datetime_CAPI'")
+)]
 fn test_bad_datetime_module_panic() {
     // Create an empty temporary directory
     // with an empty "datetime" module which we'll put on the sys.path

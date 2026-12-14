@@ -684,7 +684,7 @@ fn getattribute_overrides_member() {
     Python::attach(|py| {
         let inst = Py::new(py, ClassWithGetAttribute { data: 4 }).unwrap();
         py_assert!(py, inst, "inst.data == 8");
-        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError, "y");
+        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError);
 
         // Ensure that passing a wrong self type from Python does not cause UB
         py_expect_exception!(

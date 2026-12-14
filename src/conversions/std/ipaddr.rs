@@ -9,6 +9,34 @@ use crate::types::string::PyStringMethods;
 use crate::{Borrowed, Bound, FromPyObject, Py, PyAny, PyErr, Python, intern};
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+impl FromPyObject<'_, '_> for Ipv4Addr {
+    type Error = PyErr;
+
+    #[cfg(feature = "experimental-inspect")]
+    const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv4Address");
+
+    fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        match IpAddr::extract(obj)? {
+            IpAddr::V4(ip) => Ok(ip),
+            IpAddr::V6(_) => Err(PyValueError::new_err("expected an IPv4 address")),
+        }
+    }
+}
+
+impl FromPyObject<'_, '_> for Ipv6Addr {
+    type Error = PyErr;
+
+    #[cfg(feature = "experimental-inspect")]
+    const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv6Address");
+
+    fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        match IpAddr::extract(obj)? {
+            IpAddr::V6(ip) => Ok(ip),
+            IpAddr::V4(_) => Err(PyValueError::new_err("expected an IPv6 address")),
+        }
+    }
+}
+
 impl FromPyObject<'_, '_> for IpAddr {
     type Error = PyErr;
 

@@ -77,7 +77,7 @@ def test_option_iter(cls):
 )
 def test_option_async_iter():
     async def collect():
-        return [value async for value in pyclasses.PyClassOptionAsyncIter()]
+        return [value async for value in pyclasses.PyClassOptionAsyncIter()]  # type: ignore[ty:not-iterable]
 
     assert asyncio.run(collect()) == [1, 2, 3, 4, 5]
 
@@ -188,7 +188,7 @@ def test_dict():
     d = ClassWithDict()
     assert d.__dict__ == {}
 
-    d.foo = 42  # type: ignore[missing-attribute]
+    d.foo = 42  # type: ignore[missing-attribute, ty:missing-attribute]
     assert d.__dict__ == {"foo": 42}
 
 
