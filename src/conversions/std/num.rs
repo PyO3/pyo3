@@ -1154,7 +1154,7 @@ mod tests {
             ] {
                 let obj = value.into_pyobject(py).unwrap();
                 assert_eq!(obj.extract::<i64>().unwrap(), value);
-                assert_eq!(obj.extract::<isize>().unwrap(), value as isize);
+                assert_eq!(obj.extract::<isize>().ok(), isize::try_from(value).ok());
                 assert_eq!(obj.extract::<i32>().ok(), i32::try_from(value).ok());
                 assert_eq!(obj.extract::<i8>().ok(), i8::try_from(value).ok());
                 assert_eq!(obj.extract::<u8>().ok(), u8::try_from(value).ok());
