@@ -84,8 +84,12 @@ macro_rules! impl_slots {
                         // of the type objects for these historical versions.
                         #[cfg(not(Py_3_10))]
                         {
-                            let is_heap_type = unsafe {ffi::PyType_HasFeature(ty, ffi::Py_TPFLAGS_HEAPTYPE)} == 0;
-                            if !is_runtime_3_10(_py) && is_heap_type
+                            // SAFETY: we are holding a Python marker and caller guarantees that `ty`
+                            //         is valid
+                            let is_heap_type = unsafe {
+                                ffi::PyType_HasFeature(ty, ffi::Py_TPFLAGS_HEAPTYPE)
+                            } == 0;
+                            if !is_runtime_3_10() && is_heap_type
                             {
                                 // SAFETY: we are holding a Python marker and caller guarantees that `ty`
                                 //         is valid
@@ -114,11 +118,21 @@ impl_slots! {
 }
 
 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-fn is_runtime_3_10(py: crate::Python<'_>) -> bool {
-    use crate::sync::PyOnceLock;
+fn is_runtime_3_10() -> bool {
+    use core::sync::atomic::{AtomicU8, Ordering};
 
-    static IS_RUNTIME_3_10: PyOnceLock<bool> = PyOnceLock::new();
-    *IS_RUNTIME_3_10.get_or_init(py, || py.version_info() >= (3, 10))
+    static IS_RUNTIME_3_10: AtomicU8 = AtomicU8::new(3);
+    match IS_RUNTIME_3_10.load(Ordering::Relaxed) {
+        0 => false,
+        1 => true,
+        _ => {
+            // SAFETY: Python::version_info doesn't do anything that requires attached state
+            let version = unsafe { Python::attach_unchecked(|py| py.version_info()) };
+            let is_3_10 = version >= (3, 10);
+            IS_RUNTIME_3_10.store(is_3_10 as u8, Ordering::Relaxed);
+            is_3_10
+        }
+    }
 }
 
 #[repr(C)]
