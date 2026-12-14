@@ -17,6 +17,9 @@ def python(session):
     # FIXME: this can be dropped if meson supports path dependencies properly
     # (along with _build_backend.py)
     rustc_version = session.run("rustc", "--version", silent=True).split()[1]
+    # split nightly version off
+    rustc_version = rustc_version.split("-")[0]
+    # map to integers for comparison
     rustc_version = tuple(map(int, rustc_version.split(".")[:3]))
     if rustc_version < (1, 87, 0):
         session.skip(
