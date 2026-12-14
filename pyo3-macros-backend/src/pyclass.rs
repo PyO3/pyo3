@@ -2323,9 +2323,6 @@ fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Optio
         return Ok(None);
     }
 
-    // Plain `quote!`: the comparison refers to local variables of the generated
-    // `__richcmp__`. A span taken from the option would carry the hygiene of a
-    // `macro_rules!` caller that passed the option in, and they would not resolve.
     Ok(Some(if options.ord.is_some() {
         quote! { #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op) }
     } else {
@@ -2345,7 +2342,6 @@ fn pyclass_richcmp_simple_enum(
         return Ok((None, None));
     };
 
-    // Plain `quote!`, as in `pyclass_richcmp_expr`.
     let eq = options.eq.map(|_| {
         quote! {
             let self_val = self;
