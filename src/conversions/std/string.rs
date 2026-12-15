@@ -128,6 +128,7 @@ impl<'a> FromPyObject<'a, '_> for &'a str {
     #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
+    #[inline]
     fn extract(ob: Borrowed<'a, '_, PyAny>) -> Result<Self, Self::Error> {
         ob.cast::<PyString>()?.to_str()
     }

@@ -292,10 +292,12 @@ impl<'py> PyTupleMethods<'py> for Bound<'py, PyTuple> {
         }
     }
 
+    #[inline]
     fn get_item(&self, index: usize) -> PyResult<Bound<'py, PyAny>> {
         self.get_borrowed_item(index).map(Borrowed::to_owned)
     }
 
+    #[inline]
     fn get_borrowed_item<'a>(&'a self, index: usize) -> PyResult<Borrowed<'a, 'py, PyAny>> {
         self.as_borrowed().get_borrowed_item(index)
     }
@@ -348,6 +350,7 @@ impl<'py> PyTupleMethods<'py> for Bound<'py, PyTuple> {
 }
 
 impl<'a, 'py> Borrowed<'a, 'py, PyTuple> {
+    #[inline]
     fn get_borrowed_item(self, index: usize) -> PyResult<Borrowed<'a, 'py, PyAny>> {
         unsafe {
             ffi::PyTuple_GetItem(self.as_ptr(), index as Py_ssize_t)
