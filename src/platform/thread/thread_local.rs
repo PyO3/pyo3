@@ -129,6 +129,7 @@ impl<T: 'static> LocalKey<T> {
             // SAFETY: no mut ref is ever created from this pointer
             Some(val) => unsafe { val.as_ref() },
             None => {
+                // FIXME: this box is never freed - the tss api does not accept destructors
                 let val = Box::new((self.init)());
                 let val = Box::into_raw(val);
                 // SAFETY: inner is a valid tss key
