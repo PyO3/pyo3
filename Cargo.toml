@@ -1,6 +1,6 @@
 [package]
 name = "pyo3"
-version = "0.30.0"
+version = "0.31.0-dev"
 description = "Bindings to Python interpreter"
 readme = "README.md"
 documentation = "https://docs.rs/crate/pyo3/"

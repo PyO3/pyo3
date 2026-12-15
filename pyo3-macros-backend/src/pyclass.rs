@@ -19,7 +19,7 @@ use crate::combine_errors::CombineErrors;
 #[cfg(feature = "experimental-inspect")]
 use crate::introspection::{
     attribute_introspection_code, class_introspection_code, function_introspection_code,
-    introspection_id_const,
+    introspection_id_const, new_introspection_id,
 };
 use crate::konst::{ConstAttributes, ConstSpec};
 use crate::method::{FnArg, FnSpec, PyArg, RegularArg};
@@ -428,32 +428,16 @@ fn get_class_python_name<'a>(cls: &'a Ident, args: &'a PyClassArgs) -> Cow<'a, I
 }
 
 #[cfg(feature = "experimental-inspect")]
-fn get_class_type_hint(cls: &Ident, args: &PyClassArgs, ctx: &Ctx) -> TokenStream {
-    let pyo3_path = &ctx.pyo3_path;
+fn get_class_type_hint(cls: &Ident, args: &PyClassArgs) -> PyExpr {
     let name = get_class_python_name(cls, args).to_string();
-    if let Some(module) = &args.options.module {
-        let module = module.value.value();
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Attribute {
-                    value: &#pyo3_path::inspect::PyStaticExpr::Name {
-                        id: #module
-                    },
-                    attr: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    } else {
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Name {
-                    id: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    }
+    PyExpr::for_pyo3_type(
+        if let Some(module) = &args.options.module {
+            PyExpr::module_attr(module.value.value(), name)
+        } else {
+            PyExpr::builtin(name)
+        },
+        parse_quote!(Self::_PYO3_INTROSPECTION_ID),
+    )
 }
 
 fn impl_class(
@@ -2289,7 +2273,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 
     #[cfg(feature = "experimental-inspect")]
     let type_hint = {
-        let type_hint = get_class_type_hint(cls, attr, ctx);
+        let type_hint = get_class_type_hint(cls, attr).to_introspection_token_stream(pyo3_path);
         quote! { const TYPE_HINT: #pyo3_path::inspect::PyStaticExpr = #type_hint; }
     };
     #[cfg(not(feature = "experimental-inspect"))]
@@ -3105,9 +3089,11 @@ impl<'a> PyClassImplsBuilder<'a> {
         let Ctx { pyo3_path, .. } = ctx;
         let name = get_class_python_name(self.cls_name, self.attr).to_string();
         let ident = self.cls_ident;
+        let id = new_introspection_id();
         let static_introspection = class_introspection_code(
             pyo3_path,
             ident,
+            &id,
             &name,
             self.attr.options.extends.as_ref().map(|attr| {
                 PyExpr::from_type(
@@ -3123,7 +3109,7 @@ impl<'a> PyClassImplsBuilder<'a> {
             parent.map(|p| parse_quote!(#p)).as_ref(),
             self.doc.as_ref(),
         );
-        let introspection_id = introspection_id_const();
+        let introspection_id = introspection_id_const(&id);
         quote! {
             #static_introspection
             impl #ident {
