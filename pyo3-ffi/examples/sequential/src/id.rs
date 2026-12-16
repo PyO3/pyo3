@@ -3,6 +3,7 @@ use core::{mem, ptr};
 use std::ffi::CString;
 use std::ffi::{c_char, c_int, c_uint, c_ulonglong, c_void};
 
+use pyo3_ffi::compat::Py_NewRef;
 use pyo3_ffi::*;
 
 #[repr(C)]
@@ -35,8 +36,7 @@ unsafe extern "C" fn id_new(
         return ptr::null_mut();
     }
 
-    let f: allocfunc = unsafe { (*subtype).tp_alloc.unwrap_or(PyType_GenericAlloc) };
-    let slf = unsafe { f(subtype, 0) };
+    let slf = unsafe { PyType_GenericAlloc(subtype, 0) };
 
     if slf.is_null() {
         return ptr::null_mut();
@@ -132,6 +132,9 @@ pub static mut ID_SPEC: PyType_Spec = PyType_Spec {
     name: c"sequential.Id".as_ptr(),
     basicsize: mem::size_of::<PyId>() as c_int,
     itemsize: 0,
+    #[cfg(Py_3_10)]
     flags: (Py_TPFLAGS_DEFAULT | Py_TPFLAGS_IMMUTABLETYPE) as c_uint,
+    #[cfg(not(Py_3_10))]
+    flags: Py_TPFLAGS_DEFAULT as c_uint,
     slots: (&raw mut SLOTS).cast(),
 };

@@ -819,7 +819,7 @@ def test_cross_compilation_windows(session: nox.Session):
 @nox.session(venv_backend="none")
 def docs(session: nox.Session, nightly: bool = False, internal: bool = False) -> None:
     rustdoc_flags = ["-Dwarnings"]
-    toolchain_flags = []
+    toolchain = None
     cargo_flags = []
 
     nightly = nightly or ("nightly" in session.posargs)
@@ -830,7 +830,7 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
 
     if nightly:
         rustdoc_flags.append("--cfg docsrs")
-        toolchain_flags.append("+nightly")
+        toolchain = "nightly"
         cargo_flags.extend(["-Z", "unstable-options", "-Z", "rustdoc-scrape-examples"])
 
     if internal:
@@ -849,7 +849,6 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
     shutil.rmtree(PYO3_DOCS_TARGET, ignore_errors=True)
     _run_cargo(
         session,
-        *toolchain_flags,
         "doc",
         "--lib",
         "--no-default-features",
@@ -857,6 +856,7 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
         "--no-deps",
         "--workspace",
         *cargo_flags,
+        toolchain=toolchain,
     )
 
 
@@ -1355,7 +1355,6 @@ def check_test_features(session: nox.Session) -> None:
 def address_sanitizer(session: nox.Session):
     _run_cargo(
         session,
-        "+nightly",
         "test",
         "--release",
         "-Zbuild-std",
@@ -1367,6 +1366,7 @@ def address_sanitizer(session: nox.Session):
             "RUSTDOCFLAGS": "-Zsanitizer=address",
             "ASAN_OPTIONS": "detect_leaks=0",
         },
+        toolchain="nightly",
     )
 
 
@@ -1423,34 +1423,40 @@ def check_changelog(session: nox.Session):
         print(fragment.name)
 
 
-@nox.session(name="set-msrv-package-versions", venv_backend="none")
-def set_msrv_package_versions(session: nox.Session):
-    projects = (
-        PYO3_DIR,
-        Path("examples/templates/maturin-starter-nostd"),
-        Path("examples/templates/meson-starter"),
-        *(Path(p).parent for p in glob("pyo3-ffi/examples/*/Cargo.toml")),
-    )
+@nox.session(name="use-msrv-lockfile", venv_backend="none")
+def use_msrv_lockfile(session: nox.Session):
+    shutil.copyfile(PYO3_DIR / "Cargo.msrv.lock", PYO3_DIR / "Cargo.lock")
 
-    # run cargo update first to ensure that everything is at highest
-    # possible version, so that this matches what CI will resolve to.
-    for project in projects:
+
+@nox.session(name="update-msrv-lockfiles", venv_backend="none")
+def update_msrv_lockfiles(session: nox.Session):
+    lockfile = PYO3_DIR / "Cargo.lock"
+    snapshot = PYO3_DIR / "Cargo.msrv.lock"
+    original = lockfile.read_bytes() if lockfile.exists() else None
+    env = {"CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS": "fallback"}
+    try:
+        if snapshot.exists():
+            shutil.copyfile(snapshot, lockfile)
+        else:
+            lockfile.unlink(missing_ok=True)
+        _run_cargo(session, "update", env=env, locked=False)
+        # inventory 0.3.26 emits unexpected_cfgs at call sites on Rust < 1.98.
         _run_cargo(
             session,
             "update",
-            f"--manifest-path={project}/Cargo.toml",
-            env=os.environ | {"CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS": "fallback"},
+            "-p",
+            "inventory",
+            "--precise",
+            "0.3.25",
+            env=env,
+            locked=False,
         )
-
-        # As a smoke test, cargo metadata solves all dependencies, so
-        # will break if any crates rely on cargo features not
-        # supported on MSRV
-        _run_cargo(
-            session,
-            "metadata",
-            f"--manifest-path={project}/Cargo.toml",
-            silent=True,
-        )
+        shutil.copyfile(lockfile, snapshot)
+    finally:
+        if original is None:
+            lockfile.unlink(missing_ok=True)
+        else:
+            lockfile.write_bytes(original)
 
 
 @nox.session(name="ffi-check")
@@ -2173,13 +2179,22 @@ def _run(session: nox.Session, *args: str, **kwargs: Any) -> None:
 
 
 def _run_cargo(
-    session: nox.Session, *args: str, expect_error: bool = False, **kwargs: Any
+    session: nox.Session,
+    *args: str,
+    expect_error: bool = False,
+    toolchain: str | None = None,
+    locked: bool = True,
+    **kwargs: Any,
 ) -> None:
     if expect_error:
         if "success_codes" in kwargs:
             raise ValueError("expect_error overrides success_codes")
         kwargs["success_codes"] = [101]
-    _run(session, "cargo", *args, **kwargs, external=True)
+
+    toolchain_arg = (f"+{toolchain}",) if toolchain else ()
+    locked_arg = ("--locked",) if locked else ()
+
+    _run(session, "cargo", *toolchain_arg, *locked_arg, *args, **kwargs, external=True)
 
 
 def _run_cargo_test(
@@ -2190,13 +2205,13 @@ def _run_cargo_test(
     env: dict[str, str] | None = None,
     extra_flags: list[str] | None = None,
 ) -> None:
-    command = ["cargo"]
+    command = []
     if "careful" in session.posargs:
         # do explicit setup so failures in setup can be seen
         _run_cargo(session, "careful", "setup")
         command.append("careful")
 
-    command.extend(("test", "--no-fail-fast", "--locked"))
+    command.extend(("test", "--no-fail-fast"))
 
     if "release" in session.posargs:
         command.append("--release")
@@ -2218,7 +2233,7 @@ def _run_cargo_test(
             path = test_env.get("PATH", os.environ.get("PATH", ""))
             test_env["PATH"] = os.pathsep.join((str(abi3t_compat), path))
 
-    _run(session, *command, external=True, env=test_env)
+    _run_cargo(session, *command, env=test_env)
 
 
 class Job(Protocol):

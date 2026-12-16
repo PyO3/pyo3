@@ -21,9 +21,9 @@ static mut METHODS: [PyMethodDef; 2] = [
     PyMethodDef {
         ml_name: c"sum_as_string".as_ptr(),
         ml_meth: PyMethodDefPointer {
-            PyCFunctionFast: sum_as_string,
+            PyCFunction: sum_as_string,
         },
-        ml_flags: METH_FASTCALL,
+        ml_flags: METH_VARARGS,
         ml_doc: c"returns the sum of two integers as a string".as_ptr(),
     },
     // A zeroed PyMethodDef to mark the end of the array.
@@ -71,7 +71,8 @@ static mut SLOTS: [PyModuleDef_Slot; SLOTS_LEN] = [
     },
 ];
 
-// The module initialization function
+/// # Safety
+/// Must be called by Python during module initialization.
 #[cfg(not(Py_3_15))]
 #[allow(non_snake_case, reason = "must be named `PyInit_<your_module>`")]
 #[unsafe(no_mangle)]
@@ -79,10 +80,12 @@ pub unsafe extern "C" fn PyInit_string_sum() -> *mut PyObject {
     unsafe { PyModuleDef_Init(&raw mut MODULE_DEF) }
 }
 
+/// # Safety
+/// The returned slots are for Python's module loader and must not be modified.
 #[cfg(Py_3_15)]
 #[allow(non_snake_case, reason = "must be named `PyModExport_<your_module>`")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn PyModExport_string_sum() -> *mut PyModuleDef_Slot {
+pub unsafe extern "C" fn PyModExport_string_sum() -> *mut PySlot {
     (&raw mut SLOTS).cast()
 }
 
@@ -119,31 +122,17 @@ unsafe fn parse_arg_as_i32(obj: *mut PyObject, n_arg: usize) -> Option<i32> {
 }
 
 unsafe fn raise_overflowerror(obj: *mut PyObject) {
-    let obj_repr = unsafe { PyObject_Str(obj) };
-    if !obj_repr.is_null() {
-        let mut size = 0;
-        let p = unsafe { PyUnicode_AsUTF8AndSize(obj_repr, &mut size) };
-        if !p.is_null() {
-            let s = unsafe {
-                std::str::from_utf8_unchecked(std::slice::from_raw_parts(
-                    p.cast::<u8>(),
-                    size as usize,
-                ))
-            };
-            let msg = format!("cannot fit {} in 32 bits\0", s);
-
-            unsafe { PyErr_SetString(PyExc_OverflowError, msg.as_ptr().cast::<c_char>()) };
-        }
-        unsafe { Py_DECREF(obj_repr) };
-    }
+    unsafe {
+        PyErr_Format(
+            PyExc_OverflowError,
+            c"cannot fit %S in 32 bits".as_ptr(),
+            obj,
+        )
+    };
 }
 
-pub unsafe extern "C" fn sum_as_string(
-    _self: *mut PyObject,
-    args: *mut *mut PyObject,
-    nargs: Py_ssize_t,
-) -> *mut PyObject {
-    if nargs != 2 {
+unsafe extern "C" fn sum_as_string(_self: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
+    if unsafe { PyTuple_Size(args) } != 2 {
         unsafe {
             PyErr_SetString(
                 PyExc_TypeError,
@@ -153,7 +142,7 @@ pub unsafe extern "C" fn sum_as_string(
         return std::ptr::null_mut();
     }
 
-    let (first, second) = unsafe { (*args, *args.add(1)) };
+    let (first, second) = unsafe { (PyTuple_GetItem(args, 0), PyTuple_GetItem(args, 1)) };
 
     let first = match unsafe { parse_arg_as_i32(first, 1) } {
         Some(x) => x,

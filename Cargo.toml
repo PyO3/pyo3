@@ -13,6 +13,7 @@ license.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 exclude = [
+    "/Cargo.msrv.lock",
     "/.gitignore",
     ".cargo/config",
     "/codecov.yml",
@@ -194,6 +195,7 @@ full = [
 [workspace]
 members = [
     "pyo3-ffi",
+    "pyo3-ffi/examples/*",
     "pyo3-build-config",
     "pyo3-macros",
     "pyo3-macros-backend",
