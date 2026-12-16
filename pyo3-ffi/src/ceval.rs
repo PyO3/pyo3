@@ -112,6 +112,7 @@ extern_libpython! {
         note = "Deprecated in Python 3.9, this function always returns true in Python 3.7 or newer."
     )]
     pub fn PyEval_ThreadsInitialized() -> c_int;
+    #[cfg(not(Py_3_16))]
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyEval_InitThreads")]
     #[deprecated(
         note = "Deprecated in Python 3.9, this function does nothing in Python 3.7 or newer."

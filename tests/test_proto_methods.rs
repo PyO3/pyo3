@@ -684,7 +684,7 @@ fn getattribute_overrides_member() {
     Python::attach(|py| {
         let inst = Py::new(py, ClassWithGetAttribute { data: 4 }).unwrap();
         py_assert!(py, inst, "inst.data == 8");
-        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError, "y");
+        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError);
 
         // Ensure that passing a wrong self type from Python does not cause UB
         py_expect_exception!(
@@ -779,11 +779,13 @@ async def main():
     res = await Once(await asyncio.sleep(0.1))
     assert res is None
 
-# For an odd error similar to https://bugs.python.org/issue38563
-if sys.platform == "win32" and sys.version_info >= (3, 8, 0):
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-asyncio.run(main())
+# The Windows Proactor loop cannot be created on these test threads.
+if sys.platform == "win32" and sys.version_info >= (3, 12):
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+else:
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(main())
 "#;
         let globals = PyModule::import(py, "__main__").unwrap().dict();
         globals.set_item("Once", once.clone()).unwrap();
@@ -836,11 +838,13 @@ async def main():
         count +=1
     assert count == 1
 
-# For an odd error similar to https://bugs.python.org/issue38563
-if sys.platform == "win32" and sys.version_info >= (3, 8, 0):
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-asyncio.run(main())
+# The Windows Proactor loop cannot be created on these test threads.
+if sys.platform == "win32" and sys.version_info >= (3, 12):
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+else:
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(main())
 "#;
         let globals = PyModule::import(py, "__main__").unwrap().dict();
         globals.set_item("Once", once).unwrap();

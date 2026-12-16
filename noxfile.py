@@ -4,6 +4,7 @@ import functools
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -41,6 +42,8 @@ PYO3_GUIDE_SRC = PYO3_DIR / "guide" / "src"
 PYO3_GUIDE_TARGET = PYO3_TARGET / "guide"
 PYO3_DOCS_TARGET = PYO3_TARGET / "doc"
 FREE_THREADED_BUILD = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+
+Implementation = Literal["cpython", "pypy", "graalpy"]
 
 
 def _get_output(*args: str, env: dict[str, str] | None = None) -> str:
@@ -206,8 +209,10 @@ def test_py(session: nox.Session) -> None:
     for example in glob("pyo3-ffi/examples/*/noxfile.py"):
         _run(session, "nox", "-f", example, external=True)
 
-    for example in glob("examples/*/noxfile.py"):
-        if _is_no_std() and example.startswith("examples/setuptools-rust-starter"):
+    for example in glob("examples/templates/*/noxfile.py"):
+        if _is_no_std() and example.startswith(
+            "examples/templates/setuptools-rust-starter"
+        ):
             continue
         _run(session, "nox", "-f", example, *extra_args, external=True)
 
@@ -302,7 +307,7 @@ def clippy(session: nox.Session) -> bool:
 
 @nox.session(name="verify-nostd", venv_backend="none")
 def verify_nostd(session: nox.Sesstion):
-    manifest_path = "examples/maturin-starter-nostd/Cargo.toml"
+    manifest_path = "examples/templates/maturin-starter-nostd/Cargo.toml"
     args = [
         "cargo",
         "build",
@@ -381,12 +386,20 @@ def _clippy(
     session: nox.Session,
     *,
     env: dict[str, str] | None = None,
+    implementation: Implementation | None = None,
     version: tuple[int, int] | None = None,
     free_threaded: bool = FREE_THREADED_BUILD,
 ) -> bool:
     success = True
     env = env or os.environ
+    impl = implementation or platform.python_implementation()
+
     for feature_set in _get_feature_sets(version=version, free_threaded=free_threaded):
+        supports_embedding = impl == "CPython" and (
+            feature_set is None or "abi3t" not in feature_set
+        )
+        exclude = () if supports_embedding else ("--exclude=plugin_example",)
+
         try:
             _run_cargo(
                 session,
@@ -395,6 +408,7 @@ def _clippy(
                 *((f"--features={feature_set}",) if feature_set else ()),
                 "--all-targets",
                 "--workspace",
+                *exclude,
                 "--",
                 "--deny=warnings",
                 env=env,
@@ -447,11 +461,19 @@ def clippy_all(session: nox.Session) -> None:
     success = True
 
     def _clippy_with_config(
-        *, env: dict[str, str], version: tuple[int, int] | None, free_threaded: bool
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int] | None,
+        free_threaded: bool,
     ) -> None:
         nonlocal success
         success &= _clippy(
-            session, env=env, version=version, free_threaded=free_threaded
+            session,
+            env=env,
+            implementation=implementation,
+            version=version,
+            free_threaded=free_threaded,
         )
 
     _for_all_version_configs(session, _clippy_with_config)
@@ -466,12 +488,21 @@ def check_all(session: nox.Session) -> None:
     success = True
 
     def _check(
-        *, env: dict[str, str], version: tuple[int, int] | None, free_threaded: bool
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int] | None,
+        free_threaded: bool,
     ) -> None:
         nonlocal success
+        impl = implementation or platform.python_implementation()
         for feature_set in _get_feature_sets(
             version=version, free_threaded=free_threaded
         ):
+            supports_embedding = impl == "CPython" and (
+                feature_set is None or "abi3t" not in feature_set
+            )
+            exclude = () if supports_embedding else ("--exclude=plugin_example",)
             try:
                 _run_cargo(
                     session,
@@ -480,6 +511,7 @@ def check_all(session: nox.Session) -> None:
                     *((f"--features={feature_set}",) if feature_set else ()),
                     "--all-targets",
                     "--workspace",
+                    *exclude,
                     env=env,
                 )
             except Exception:
@@ -620,7 +652,9 @@ def test_emscripten(session: nox.Session):
         session,
         "bash",
         "-c",
-        f"source {emsdk_env} && cargo test {' '.join(quote(arg) for arg in session.posargs)}",
+        # FIXME: remove `--lib --tests` once `sMAIN_MODULE=2` above is dropped (this breaks the build for the
+        # `examples`; they are `cdylib` and have `sSIDE_MODULE` set).
+        f"source {emsdk_env} && cargo test --lib --tests {' '.join(quote(arg) for arg in session.posargs)}",
     )
 
 
@@ -735,7 +769,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -749,7 +783,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -763,7 +797,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-gnu",
         env=env,
@@ -775,7 +809,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-msvc",
         env=env,
@@ -1393,7 +1427,8 @@ def check_changelog(session: nox.Session):
 def set_msrv_package_versions(session: nox.Session):
     projects = (
         PYO3_DIR,
-        *(Path(p).parent for p in glob("examples/*/Cargo.toml")),
+        Path("examples/templates/maturin-starter-nostd"),
+        Path("examples/templates/meson-starter"),
         *(Path(p).parent for p in glob("pyo3-ffi/examples/*/Cargo.toml")),
     )
 
@@ -2188,7 +2223,12 @@ def _run_cargo_test(
 
 class Job(Protocol):
     def __call__(
-        self, *, env: dict[str, str], version: tuple[int, int], free_threaded: bool
+        self,
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int],
+        free_threaded: bool,
     ) -> None: ...
 
 
@@ -2202,7 +2242,12 @@ def _for_all_version_configs(session: nox.Session, job: Job) -> None:
             config_file.set(implementation, version)
             major_minor = tuple[int, int](map(int, version.strip("t").split(".")))
             free_threaded = version.endswith("t")
-            job(env=env, version=major_minor, free_threaded=free_threaded)
+            job(
+                env=env,
+                implementation=implementation,
+                version=major_minor,
+                free_threaded=free_threaded,
+            )
 
         for version in PY_VERSIONS:
             _job_with_config("CPython", version)

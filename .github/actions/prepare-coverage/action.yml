@@ -9,7 +9,7 @@ runs:
   using: "composite"
   steps:
   - name: Install cargo-llvm-cov
-    uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+    uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
     with:
       tool: cargo-llvm-cov
 
