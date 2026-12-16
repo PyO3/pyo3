@@ -71,7 +71,7 @@ macro_rules! int_fits_larger_int {
 /// The value of an `int` which is held in one digit, read from the object without a call.
 #[inline]
 #[allow(unused_variables)]
-fn compact_int_value(obj: &Borrowed<'_, '_, PyAny>) -> Option<isize> {
+pub(crate) fn compact_int_value(obj: &Borrowed<'_, '_, PyAny>) -> Option<isize> {
     #[cfg(all(
         Py_3_12,
         not(Py_LIMITED_API),

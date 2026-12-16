@@ -384,23 +384,6 @@ impl<'a> Borrowed<'a, '_, PyString> {
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
     #[inline]
     pub(crate) fn to_str(self) -> PyResult<&'a str> {
-        // the characters of a compact ASCII string are its UTF-8, and are in the object itself
-        #[cfg(all(
-            not(Py_LIMITED_API),
-            not(any(PyPy, GraalPy)),
-            any(not(Py_3_14), target_endian = "little")
-        ))]
-        unsafe {
-            let ptr = self.as_ptr();
-            if ffi::PyUnicode_IS_COMPACT_ASCII(ptr) != 0 {
-                let data: *const u8 = ptr.cast::<ffi::PyASCIIObject>().add(1).cast();
-                let len = ffi::PyUnicode_GET_LENGTH(ptr) as usize;
-                return Ok(core::str::from_utf8_unchecked(core::slice::from_raw_parts(
-                    data, len,
-                )));
-            }
-        }
-
         // PyUnicode_AsUTF8AndSize only available on limited API starting with 3.10.
         let mut size: ffi::Py_ssize_t = 0;
         let data: *const u8 =
@@ -666,7 +649,7 @@ mod tests {
                 // `to_cow` is `to_str` wherever that exists, and it exists in every build
                 let string = PyString::new(py, text);
                 assert_eq!(string.to_cow().unwrap(), text);
-                // a second call may be answered from the UTF-8 the first one cached
+                // a second call is answered from the UTF-8 the first one cached
                 assert_eq!(string.to_cow().unwrap(), text);
                 assert_eq!(string.extract::<String>().unwrap(), text);
 

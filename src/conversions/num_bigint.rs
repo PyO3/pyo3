@@ -57,8 +57,10 @@ use crate::platform::prelude::*;
 #[cfg(Py_LIMITED_API)]
 use crate::types::{PyBytes, bytes::PyBytesMethods};
 use crate::{
-    Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python, conversion::IntoPyObject,
-    conversions::std::num::nb_index, types::PyInt,
+    Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python,
+    conversion::IntoPyObject,
+    conversions::std::num::{compact_int_value, nb_index},
+    types::PyInt,
 };
 
 use num_bigint::{BigInt, BigUint};
@@ -254,6 +256,9 @@ impl<'py> FromPyObject<'_, 'py> for BigInt {
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigInt, Self::Error> {
+        if let Some(value) = compact_int_value(&ob) {
+            return Ok(BigInt::from(value));
+        }
         // fast path - checking for subclass of `int` just checks a bit in the type object
         let num_owned: Bound<'_, PyInt>;
         let num = if let Ok(long) = ob.cast::<PyInt>() {
@@ -316,6 +321,10 @@ impl<'py> FromPyObject<'_, 'py> for BigUint {
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigUint, Self::Error> {
+        // a negative value is left to the code below to raise for
+        if let Some(value) = compact_int_value(&ob).and_then(|value| usize::try_from(value).ok()) {
+            return Ok(BigUint::from(value));
+        }
         // fast path - checking for subclass of `int` just checks a bit in the type object
         let num_owned: Bound<'_, PyInt>;
         let num = if let Ok(long) = ob.cast::<PyInt>() {
@@ -628,6 +637,37 @@ class C:
             let zero: BigInt = 0i32.into_pyobject(py).unwrap().extract().unwrap();
             assert_eq!(zero, BigInt::from(0));
         })
+    }
+
+    #[test]
+    fn convert_one_digit_ints() {
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.run(c"class Sub(int): pass", None, Some(&locals))
+                .unwrap();
+            let sub = locals.get_item("Sub").unwrap();
+
+            // one digit holds up to 2**30 - 1
+            let limit = 1i64 << 30;
+            for value in [0, 1, -1, limit - 1, limit, 1 - limit, -limit] {
+                for ob in [
+                    value.into_pyobject(py).unwrap().into_any(),
+                    sub.call1((value,)).unwrap(),
+                ] {
+                    assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(value));
+                    match u64::try_from(value) {
+                        Ok(unsigned) => {
+                            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(unsigned))
+                        }
+                        Err(_) => assert!(ob.extract::<BigUint>().is_err()),
+                    }
+                }
+            }
+
+            let ob = true.into_pyobject(py).unwrap();
+            assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(1));
+            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(1u32));
+        });
     }
 
     #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
