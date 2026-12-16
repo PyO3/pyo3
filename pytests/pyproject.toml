@@ -4,6 +4,7 @@ build-backend = "maturin"
 
 [tool.pytest.ini_options]
 addopts = "--benchmark-disable"
+testpaths = ["tests", "../examples/recipes/*/tests"]
 
 [project]
 name = "pyo3_pytests"

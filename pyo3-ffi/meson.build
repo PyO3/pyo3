@@ -29,6 +29,14 @@ foreach i : range(MINIMUM_SUPPORTED_VERSION_MINOR, STABLE_ABI_MAX_MINOR + 2)
   extra_args += ['--check-cfg', f'cfg(Py_3_@i@)']
 endforeach
 
+# Allow 'PyPy_X_Y' cfgs for known PyPy versions
+KNOWN_PYPY_VERSIONS = [[8, 1]]
+foreach v : KNOWN_PYPY_VERSIONS
+  major = v[0]
+  minor = v[1]
+  extra_args += ['--check-cfg', f'cfg(PyPy_@major@_@minor@)']
+endforeach
+
 # Allow all possible 'pyo3_dll' cfg values for raw-dylib linking on Windows.
 dll_names = ['python3', 'python3_d', 'python3t', 'python3t_d']
 
@@ -93,6 +101,17 @@ is_pypy = implementation == 'pypy'
 is_graalpy = implementation == 'graalpy'
 if is_pypy
   extra_args += ['--cfg', 'PyPy']
+  pypy_version = run_command(
+    py, '-c', 'import sys; print("{}.{}".format(*sys.pypy_version_info[:2]))',
+    check : true,
+  ).stdout().strip()
+  foreach v : KNOWN_PYPY_VERSIONS
+    major = v[0]
+    minor = v[1]
+    if pypy_version.version_compare(f'>=@major@.@minor@')
+      extra_args += ['--cfg', f'PyPy_@major@_@minor@']
+    endif
+  endforeach
 elif is_graalpy
   extra_args += ['--cfg', 'GraalPy']
 elif implementation != 'cpython'
