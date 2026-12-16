@@ -57,10 +57,8 @@ use crate::platform::prelude::*;
 #[cfg(Py_LIMITED_API)]
 use crate::types::{PyBytes, bytes::PyBytesMethods};
 use crate::{
-    Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python,
-    conversion::IntoPyObject,
-    conversions::std::num::{compact_int_value, nb_index},
-    types::PyInt,
+    Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python, conversion::IntoPyObject,
+    conversions::std::num::nb_index, types::PyInt,
 };
 
 use num_bigint::{BigInt, BigUint};
@@ -256,9 +254,6 @@ impl<'py> FromPyObject<'_, 'py> for BigInt {
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigInt, Self::Error> {
-        if let Some(value) = compact_int_value(&ob) {
-            return Ok(BigInt::from(value));
-        }
         // fast path - checking for subclass of `int` just checks a bit in the type object
         let num_owned: Bound<'_, PyInt>;
         let num = if let Ok(long) = ob.cast::<PyInt>() {
@@ -267,6 +262,9 @@ impl<'py> FromPyObject<'_, 'py> for BigInt {
             num_owned = nb_index(&ob)?;
             num_owned.as_borrowed()
         };
+        if let Some(value) = num.compact_value() {
+            return Ok(BigInt::from(value));
+        }
         #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
         if is_30bit_layout(ob.py()) {
             return pylong_visit_digits(num.as_any().as_borrowed(), |negative, compact, digits| {
@@ -321,10 +319,6 @@ impl<'py> FromPyObject<'_, 'py> for BigUint {
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigUint, Self::Error> {
-        // a negative value is left to the code below to raise for
-        if let Some(value) = compact_int_value(&ob).and_then(|value| usize::try_from(value).ok()) {
-            return Ok(BigUint::from(value));
-        }
         // fast path - checking for subclass of `int` just checks a bit in the type object
         let num_owned: Bound<'_, PyInt>;
         let num = if let Ok(long) = ob.cast::<PyInt>() {
@@ -333,6 +327,13 @@ impl<'py> FromPyObject<'_, 'py> for BigUint {
             num_owned = nb_index(&ob)?;
             num_owned.as_borrowed()
         };
+        // a negative value is left to the code below to raise for
+        if let Some(value) = num
+            .compact_value()
+            .and_then(|value| usize::try_from(value).ok())
+        {
+            return Ok(BigUint::from(value));
+        }
         #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
         if is_30bit_layout(ob.py()) {
             return pylong_visit_digits(num.as_any().as_borrowed(), |negative, compact, digits| {
@@ -626,8 +627,8 @@ class C:
             let locals = PyDict::new(py);
             locals.set_item("index", index).unwrap();
             let ob = py.eval(c"index.C(10)", None, Some(&locals)).unwrap();
-            let _: BigInt = ob.extract().unwrap();
-            let _: BigUint = ob.extract().unwrap();
+            assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(10));
+            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(10u32));
         });
     }
 
