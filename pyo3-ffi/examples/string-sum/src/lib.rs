@@ -108,6 +108,7 @@ unsafe fn parse_arg_as_i32(obj: *mut PyObject, n_arg: usize) -> Option<i32> {
 
     #[allow(
         irrefutable_let_patterns,
+        clippy::useless_conversion,
         reason = "some platforms have c_long equal to i32"
     )]
     if overflow != 0 {
