@@ -1950,16 +1950,6 @@ def _check_introspection_stubs(
         str(stub_dir),
     )
     _run(session, "ruff", "format", str(stub_dir))
-    # Match the lint exception for the constructor returning an existing instance.
-    _run(
-        session,
-        "ruff",
-        "check",
-        "--select",
-        "PYI034",
-        "--add-noqa",
-        str(stub_dir / "subclassing.pyi"),
-    )
     _ensure_directory_equals(stub_dir, Path("pytests/stubs"))
 
 

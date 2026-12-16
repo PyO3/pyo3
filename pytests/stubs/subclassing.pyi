@@ -16,4 +16,4 @@ class Subclassable:
 
 @disjoint_base
 class SubclassableReturningExisting:
-    def __new__(cls, /) -> SubclassableReturningExisting: ...  # noqa: PYI034
+    def __new__(cls, /) -> SubclassableReturningExisting: ...
