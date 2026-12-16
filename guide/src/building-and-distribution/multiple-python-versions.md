@@ -122,11 +122,9 @@ This allows you to do the following, for example:
 ```rust
 use pyo3::Python;
 
-Python::attach(|py| {
-    // PyO3 supports Python 3.9 and up.
-    assert!(py.version_info() >= (3, 9));
-    assert!(py.version_info() >= (3, 9, 0));
-});
+// PyO3 supports Python 3.9 and up.
+assert!(Python::version_info() >= (3, 9));
+assert!(Python::version_info() >= (3, 9, 0));
 ```
 
 [`Python::version_str()`]: {{#PYO3_DOCS_URL}}/pyo3/marker/struct.Python.html#method.version_str
