@@ -129,11 +129,12 @@ jobs:
       # This is a smoke test to confirm that CI will run on MSRV (including dev dependencies)
       - name: Check with MSRV package versions
         run: |
-          uv run --isolated --only-group nox nox -s set-msrv-package-versions
+          uv run --isolated --only-group nox nox -s use-msrv-lockfile
           uv run --isolated --only-group nox nox -s check-all
 
     env:
       CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+      RUSTFLAGS: "-D warnings"
 
   clippy:
     needs: [fmt]
