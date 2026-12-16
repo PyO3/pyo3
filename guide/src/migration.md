@@ -68,7 +68,7 @@ fn after(buffer: &PyBuffer<i32>) {
 
 Previously `PyDateTimeAPI` was defined as a function which loaded a pointer to the datetime API struct atomically.
 
-To match CPython's definition, it is not a `static mut` variable containing the pointer.
+To match CPython's definition, it is now a `static mut` variable containing the pointer.
 Note that CPython documentation notes this variable as not thread safe and recommends all accesses go via `PyDateTime_IMPORT` to guarantee synchronization.
 
 ## from 0.28.* to 0.29
