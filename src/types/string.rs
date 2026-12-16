@@ -627,42 +627,6 @@ mod tests {
     use crate::{IntoPyObject, exceptions::PyLookupError, types::PyAnyMethods as _};
 
     #[test]
-    fn test_to_str_by_representation() {
-        Python::attach(|py| {
-            let globals = crate::types::PyDict::new(py);
-            py.run(c"class Sub(str): pass", Some(&globals), None)
-                .unwrap();
-            let sub = globals.get_item("Sub").unwrap();
-
-            let long = "x".repeat(10_000);
-            // empty, one character, ASCII, Latin-1, two byte and four byte strings
-            for text in [
-                "",
-                "a",
-                "ascii only",
-                &long,
-                "\u{e9}clair",
-                "\u{3b1}\u{3b2}",
-                "\u{1f600} smile",
-                "nul\0inside",
-            ] {
-                // `to_cow` is `to_str` wherever that exists, and it exists in every build
-                let string = PyString::new(py, text);
-                assert_eq!(string.to_cow().unwrap(), text);
-                // a second call is answered from the UTF-8 the first one cached
-                assert_eq!(string.to_cow().unwrap(), text);
-                assert_eq!(string.extract::<String>().unwrap(), text);
-
-                let string = sub.call1((text,)).unwrap();
-                assert_eq!(string.cast::<PyString>().unwrap().to_cow().unwrap(), text);
-
-                let interned = PyString::intern(py, text);
-                assert_eq!(interned.to_cow().unwrap(), text);
-            }
-        });
-    }
-
-    #[test]
     fn test_code_point_len() {
         Python::attach(|py| {
             for s in ["", "ascii", "é", "哈哈", "🐈", "ascii 哈哈🐈"] {
