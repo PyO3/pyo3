@@ -13,12 +13,12 @@ use crate::ffi;
 use crate::ffi::{Py_IsNone, PyDateTime_DATE_GET_TZINFO, PyDateTime_TIME_GET_TZINFO};
 #[cfg(not(Py_LIMITED_API))]
 use crate::ffi::{
-    PyDate_FromTimestamp, PyDateTime_CAPI, PyDateTime_DATE_GET_FOLD, PyDateTime_DATE_GET_HOUR,
+    PyDateTime_CAPI, PyDateTime_DATE_GET_FOLD, PyDateTime_DATE_GET_HOUR,
     PyDateTime_DATE_GET_MICROSECOND, PyDateTime_DATE_GET_MINUTE, PyDateTime_DATE_GET_SECOND,
     PyDateTime_DELTA_GET_DAYS, PyDateTime_DELTA_GET_MICROSECONDS, PyDateTime_DELTA_GET_SECONDS,
-    PyDateTime_FromTimestamp, PyDateTime_GET_DAY, PyDateTime_GET_MONTH, PyDateTime_GET_YEAR,
-    PyDateTime_IMPORT, PyDateTime_TIME_GET_FOLD, PyDateTime_TIME_GET_HOUR,
-    PyDateTime_TIME_GET_MICROSECOND, PyDateTime_TIME_GET_MINUTE, PyDateTime_TIME_GET_SECOND,
+    PyDateTime_GET_DAY, PyDateTime_GET_MONTH, PyDateTime_GET_YEAR, PyDateTime_IMPORT,
+    PyDateTime_TIME_GET_FOLD, PyDateTime_TIME_GET_HOUR, PyDateTime_TIME_GET_MICROSECOND,
+    PyDateTime_TIME_GET_MINUTE, PyDateTime_TIME_GET_SECOND,
 };
 use crate::ffi_ptr_ext::FfiPtrExt;
 #[cfg(Py_LIMITED_API)]
@@ -38,21 +38,57 @@ use crate::{Py, sync::PyOnceLock};
 use core::ffi::c_int;
 
 #[cfg(not(Py_LIMITED_API))]
+#[inline]
 fn ensure_datetime_api(py: Python<'_>) -> PyResult<&'static PyDateTime_CAPI> {
-    if let Some(api) = unsafe { ffi::PyDateTimeAPI().as_ref() } {
-        Ok(api)
-    } else {
-        unsafe {
-            PyDateTime_IMPORT();
-            ffi::PyDateTimeAPI().as_ref()
+    // SAFETY: the thread is attached and the global is stable once initialized
+    match unsafe { PyDateTime_IMPORT().as_ref() } {
+        Some(api) => Ok(api),
+        None => {
+            #[cfg(cold_path)]
+            core::hint::cold_path();
+            Err(PyErr::fetch(py))
         }
-        .ok_or_else(|| PyErr::fetch(py))
     }
 }
 
 #[cfg(not(Py_LIMITED_API))]
+#[inline]
 fn expect_datetime_api(py: Python<'_>) -> &'static PyDateTime_CAPI {
-    ensure_datetime_api(py).expect("failed to import `datetime` C API")
+    /// Cold path for the error case keeps the `PyErr::fetch` inside it so that
+    /// the hot path doesn't see the `PyErr::fetch` call at all.
+    #[cold]
+    fn failed_to_import_datetime_api(py: Python<'_>) -> ! {
+        PyErr::fetch(py).write_unraisable(py, None);
+        panic!("Failed to import the datetime C API");
+    }
+
+    // SAFETY: the thread is attached and the global is stable once initialized
+    match unsafe { PyDateTime_IMPORT().as_ref() } {
+        Some(api) => api,
+        None => failed_to_import_datetime_api(py),
+    }
+}
+
+/// Type check context doesn't currently support exceptions (it might want to consider
+/// supporting such one day)
+#[cfg(not(Py_LIMITED_API))]
+#[inline]
+fn ensure_datetime_api_for_type_check(py: Python<'_>) -> Option<&'static PyDateTime_CAPI> {
+    /// Cold path for the error case keeps the `PyErr::fetch` inside it so that
+    /// the hot path doesn't see the `PyErr::fetch` call at all.
+    #[cold]
+    fn failed_to_import_datetime_api(py: Python<'_>) {
+        PyErr::fetch(py).write_unraisable(py, None);
+    }
+
+    // SAFETY: the thread is attached and the global is stable once initialized
+    let api = unsafe { PyDateTime_IMPORT().as_ref() };
+
+    if api.is_none() {
+        failed_to_import_datetime_api(py);
+    }
+
+    api
 }
 
 /// A field descriptor (e.g. `datetime.date.year`) of a datetime type, with that type and the
@@ -107,53 +143,39 @@ macro_rules! limited_api_descriptor_get {
     }};
 }
 
-// Type Check macros
-//
-// These are bindings around the C API typecheck macros, all of them return
-// `1` if True and `0` if False. In all type check macros, the argument (`op`)
-// must not be `NULL`. The implementations here all call ensure_datetime_api
-// to ensure that the PyDateTimeAPI is initialized before use
-//
-//
-// # Safety
-//
-// These functions must only be called when the GIL is held!
+// Reimplementations of the C API type checks that ensure the datetime C API
+// is initialized
+
 #[cfg(not(Py_LIMITED_API))]
-macro_rules! ffi_fun_with_autoinit {
-    ($(#[$outer:meta] unsafe fn $name: ident($arg: ident: *mut PyObject) -> $ret: ty;)*) => {
+macro_rules! type_check_with_autoinit {
+    ($($name:ident => $api_type:ident),* $(,)?)=> {
         $(
-            #[$outer]
+            #[inline]
             #[allow(non_snake_case)]
             /// # Safety
             ///
-            /// Must only be called while the GIL is held
-            unsafe fn $name($arg: *mut crate::ffi::PyObject) -> $ret {
-
-                let _ = ensure_datetime_api(unsafe { Python::assume_attached() });
-                unsafe { crate::ffi::$name($arg) }
+            /// The thread must be attached and the argument must point to a valid Python object.
+            unsafe fn $name(obj: *mut ffi::PyObject) -> c_int {
+                // SAFETY: the caller guarantees that the thread is attached.
+                let py = unsafe { Python::assume_attached() };
+                let Some(api) = ensure_datetime_api_for_type_check(py) else {
+                    // The datetime API is not available, type check can only fail
+                    return 0;
+                };
+                // SAFETY: the argument is valid and the API is initialized.
+                unsafe { ffi::PyObject_TypeCheck(obj, (*api).$api_type) as c_int }
             }
         )*
-
-
     };
 }
 
 #[cfg(not(Py_LIMITED_API))]
-ffi_fun_with_autoinit! {
-    /// Check if `op` is a `PyDateTimeAPI.DateType` or subtype.
-    unsafe fn PyDate_Check(op: *mut PyObject) -> c_int;
-
-    /// Check if `op` is a `PyDateTimeAPI.DateTimeType` or subtype.
-    unsafe fn PyDateTime_Check(op: *mut PyObject) -> c_int;
-
-    /// Check if `op` is a `PyDateTimeAPI.TimeType` or subtype.
-    unsafe fn PyTime_Check(op: *mut PyObject) -> c_int;
-
-    /// Check if `op` is a `PyDateTimeAPI.DeltaType` or subtype.
-    unsafe fn PyDelta_Check(op: *mut PyObject) -> c_int;
-
-    /// Check if `op` is a `PyDateTimeAPI.TZInfoType` or subtype.
-    unsafe fn PyTZInfo_Check(op: *mut PyObject) -> c_int;
+type_check_with_autoinit! {
+    PyDate_Check => DateType,
+    PyDateTime_Check => DateTimeType,
+    PyTime_Check => TimeType,
+    PyDelta_Check => DeltaType,
+    PyTZInfo_Check => TZInfoType,
 }
 
 // Access traits
@@ -299,10 +321,10 @@ impl PyDate {
             let time_tuple = PyTuple::new(py, [timestamp])?;
 
             // safety ensure that the API is loaded
-            let _api = ensure_datetime_api(py)?;
+            let api = ensure_datetime_api(py)?;
 
             unsafe {
-                PyDate_FromTimestamp(time_tuple.as_ptr())
+                ((*api).Date_FromTimestamp)((*api).DateType.cast(), time_tuple.as_ptr())
                     .assume_owned_or_err(py)
                     .cast_into_unchecked()
             }
@@ -491,12 +513,16 @@ impl PyDateTime {
             let args = (timestamp, tzinfo).into_pyobject(py)?;
 
             // safety ensure API is loaded
-            let _api = ensure_datetime_api(py)?;
+            let api = ensure_datetime_api(py)?;
 
             unsafe {
-                PyDateTime_FromTimestamp(args.as_ptr())
-                    .assume_owned_or_err(py)
-                    .cast_into_unchecked()
+                ((*api).DateTime_FromTimestamp)(
+                    (*api).DateTimeType.cast(),
+                    args.as_ptr(),
+                    core::ptr::null_mut(),
+                )
+                .assume_owned_or_err(py)
+                .cast_into_unchecked()
             }
         }
 
@@ -1059,8 +1085,6 @@ impl PyDeltaAccess for Bound<'_, PyDelta> {
 mod tests {
     use super::*;
 
-    #[cfg(not(Py_LIMITED_API))]
-    use crate::ffi::PyDateTime_IMPORT;
     #[cfg(feature = "macros")]
     use crate::py_run;
     use crate::types::{IntoPyDict, PyDate, PyDateTime, PyTime, PyTzInfo};
@@ -1245,7 +1269,7 @@ mod tests {
     fn test_date_check() {
         Python::attach(|py| {
             let (obj, sub_obj, sub_sub_obj) = _get_subclasses(py, "date", "2018, 1, 1").unwrap();
-            unsafe { PyDateTime_IMPORT() }
+            expect_datetime_api(py);
             assert_check_exact!(PyDate_Check, PyDate_CheckExact, obj);
             assert_check_only!(PyDate_Check, PyDate_CheckExact, sub_obj);
             assert_check_only!(PyDate_Check, PyDate_CheckExact, sub_sub_obj);
@@ -1260,7 +1284,7 @@ mod tests {
     fn test_time_check() {
         Python::attach(|py| {
             let (obj, sub_obj, sub_sub_obj) = _get_subclasses(py, "time", "12, 30, 15").unwrap();
-            unsafe { PyDateTime_IMPORT() }
+            expect_datetime_api(py);
 
             assert_check_exact!(PyTime_Check, PyTime_CheckExact, obj);
             assert_check_only!(PyTime_Check, PyTime_CheckExact, sub_obj);
@@ -1279,7 +1303,7 @@ mod tests {
                 _get_subclasses(py, "datetime", "2018, 1, 1, 13, 30, 15")
                     .map_err(|e| e.display(py))
                     .unwrap();
-            unsafe { PyDateTime_IMPORT() }
+            expect_datetime_api(py);
 
             assert_check_only!(PyDate_Check, PyDate_CheckExact, obj);
             assert_check_exact!(PyDateTime_Check, PyDateTime_CheckExact, obj);
@@ -1296,7 +1320,7 @@ mod tests {
     fn test_delta_check() {
         Python::attach(|py| {
             let (obj, sub_obj, sub_sub_obj) = _get_subclasses(py, "timedelta", "1, -3").unwrap();
-            unsafe { PyDateTime_IMPORT() }
+            expect_datetime_api(py);
 
             assert_check_exact!(PyDelta_Check, PyDelta_CheckExact, obj);
             assert_check_only!(PyDelta_Check, PyDelta_CheckExact, sub_obj);

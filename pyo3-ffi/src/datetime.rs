@@ -6,6 +6,7 @@
 
 #[cfg(not(PyPy))]
 use crate::PyCapsule_Import;
+use crate::pyatomic::{_Py_atomic_compare_exchange_ptr, _Py_atomic_load_ptr};
 #[cfg(GraalPy)]
 use crate::{Py_DecRef, PyLong_AsLong, PyLong_Check, PyObject_GetAttrString};
 use crate::{Py_IS_TYPE, Py_None, PyObject, PyObject_TypeCheck, PyTypeObject};
@@ -13,7 +14,7 @@ use core::ffi::CStr;
 use core::ffi::c_char;
 use core::ffi::c_int;
 use core::ptr;
-use core::sync::atomic::{AtomicPtr, Ordering};
+use core::{mem::align_of, sync::atomic::AtomicPtr};
 #[cfg(any(not(PyPy), PyPy_8_1))]
 use {crate::Py_hash_t, core::ffi::c_uchar};
 // Type struct wrappers
@@ -565,12 +566,12 @@ pub struct PyDateTime_CAPI {
         unsafe extern "C" fn(offset: *mut PyObject, name: *mut PyObject) -> *mut PyObject,
 
     pub DateTime_FromTimestamp: unsafe extern "C" fn(
-        cls: *mut PyTypeObject,
+        cls: *mut PyObject,
         args: *mut PyObject,
         kwargs: *mut PyObject,
     ) -> *mut PyObject,
     pub Date_FromTimestamp:
-        unsafe extern "C" fn(cls: *mut PyTypeObject, args: *mut PyObject) -> *mut PyObject,
+        unsafe extern "C" fn(cls: *mut PyObject, args: *mut PyObject) -> *mut PyObject,
     pub DateTime_FromDateAndTimeAndFold: unsafe extern "C" fn(
         year: c_int,
         month: c_int,
@@ -599,46 +600,50 @@ unsafe impl Sync for PyDateTime_CAPI {}
 
 pub const PyDateTime_CAPSULE_NAME: &CStr = c"datetime.datetime_CAPI";
 
-/// Returns a pointer to a `PyDateTime_CAPI` instance
-///
-/// # Note
-/// This function will return a null pointer until
-/// `PyDateTime_IMPORT` is called
+pub static mut PyDateTimeAPI: *mut PyDateTime_CAPI = ptr::null_mut();
+
+// This is required to be able to perform atomic operations on `PyDateTimeAPI` correctly
+const _: () =
+    assert!(align_of::<*mut PyDateTime_CAPI>() >= align_of::<AtomicPtr<PyDateTime_CAPI>>());
+
+/// Populates and returns the `datetime` C API pointer, or returns null on import failure.
 #[inline]
-pub unsafe fn PyDateTimeAPI() -> *mut PyDateTime_CAPI {
-    PyDateTimeAPI_impl.load(Ordering::Acquire)
+pub unsafe fn PyDateTime_IMPORT() -> *mut PyDateTime_CAPI {
+    let api = _Py_atomic_load_ptr(&raw const PyDateTimeAPI);
+    if api.is_null() {
+        // NB: CPython puts this inside the inline function, but it's better for code layout
+        // to have the cold helper function separate.
+        import_datetime_api()
+    } else {
+        api
+    }
 }
 
-/// Populates the `PyDateTimeAPI` object
-pub unsafe fn PyDateTime_IMPORT() {
-    if PyDateTimeAPI_impl.load(Ordering::Relaxed).is_null() {
-        // PyPy expects the C-API to be initialized via PyDateTime_Import, so trying to use
-        // `PyCapsule_Import` will behave unexpectedly in pypy.
-        #[cfg(PyPy)]
-        let py_datetime_c_api = PyDateTime_Import();
+#[cold]
+unsafe fn import_datetime_api() -> *mut PyDateTime_CAPI {
+    // PyPy expects the C API to be initialized via PyDateTime_Import, not PyCapsule_Import.
+    #[cfg(PyPy)]
+    let capi = PyDateTime_Import();
 
-        #[cfg(not(PyPy))]
-        let py_datetime_c_api =
-            PyCapsule_Import(PyDateTime_CAPSULE_NAME.as_ptr(), 1) as *mut PyDateTime_CAPI;
+    #[cfg(not(PyPy))]
+    let capi = PyCapsule_Import(PyDateTime_CAPSULE_NAME.as_ptr(), 0).cast::<PyDateTime_CAPI>();
 
-        if py_datetime_c_api.is_null() {
-            return;
-        }
+    if capi.is_null() {
+        return capi;
+    }
 
-        // Protect against race conditions when the datetime API is concurrently
-        // initialized in multiple threads.
-        let _ = PyDateTimeAPI_impl.compare_exchange(
-            ptr::null_mut(),
-            py_datetime_c_api,
-            Ordering::Release,
-            Ordering::Relaxed,
-        );
+    let mut val = ptr::null_mut();
+    if _Py_atomic_compare_exchange_ptr(&raw mut PyDateTimeAPI, &mut val, capi) {
+        capi
+    } else {
+        // A concurrent import already published a pointer.
+        val
     }
 }
 
 #[inline]
 pub unsafe fn PyDateTime_TimeZone_UTC() -> *mut PyObject {
-    (*PyDateTimeAPI()).TimeZone_UTC
+    (*PyDateTimeAPI).TimeZone_UTC
 }
 
 /// Type Check macros
@@ -649,65 +654,65 @@ pub unsafe fn PyDateTime_TimeZone_UTC() -> *mut PyObject {
 #[inline]
 /// Check if `op` is a `PyDateTimeAPI.DateType` or subtype.
 pub unsafe fn PyDate_Check(op: *mut PyObject) -> c_int {
-    PyObject_TypeCheck(op, (*PyDateTimeAPI()).DateType) as c_int
+    PyObject_TypeCheck(op, (*PyDateTimeAPI).DateType) as c_int
 }
 
 #[inline]
 /// Check if `op`'s type is exactly `PyDateTimeAPI.DateType`.
 pub unsafe fn PyDate_CheckExact(op: *mut PyObject) -> c_int {
-    Py_IS_TYPE(op, (*PyDateTimeAPI()).DateType)
+    Py_IS_TYPE(op, (*PyDateTimeAPI).DateType)
 }
 
 #[inline]
 /// Check if `op` is a `PyDateTimeAPI.DateTimeType` or subtype.
 pub unsafe fn PyDateTime_Check(op: *mut PyObject) -> c_int {
-    PyObject_TypeCheck(op, (*PyDateTimeAPI()).DateTimeType) as c_int
+    PyObject_TypeCheck(op, (*PyDateTimeAPI).DateTimeType) as c_int
 }
 
 #[inline]
 /// Check if `op`'s type is exactly `PyDateTimeAPI.DateTimeType`.
 pub unsafe fn PyDateTime_CheckExact(op: *mut PyObject) -> c_int {
-    Py_IS_TYPE(op, (*PyDateTimeAPI()).DateTimeType)
+    Py_IS_TYPE(op, (*PyDateTimeAPI).DateTimeType)
 }
 
 #[inline]
 /// Check if `op` is a `PyDateTimeAPI.TimeType` or subtype.
 pub unsafe fn PyTime_Check(op: *mut PyObject) -> c_int {
-    PyObject_TypeCheck(op, (*PyDateTimeAPI()).TimeType) as c_int
+    PyObject_TypeCheck(op, (*PyDateTimeAPI).TimeType) as c_int
 }
 
 #[inline]
 /// Check if `op`'s type is exactly `PyDateTimeAPI.TimeType`.
 pub unsafe fn PyTime_CheckExact(op: *mut PyObject) -> c_int {
-    Py_IS_TYPE(op, (*PyDateTimeAPI()).TimeType)
+    Py_IS_TYPE(op, (*PyDateTimeAPI).TimeType)
 }
 
 #[inline]
 /// Check if `op` is a `PyDateTimeAPI.DetaType` or subtype.
 pub unsafe fn PyDelta_Check(op: *mut PyObject) -> c_int {
-    PyObject_TypeCheck(op, (*PyDateTimeAPI()).DeltaType) as c_int
+    PyObject_TypeCheck(op, (*PyDateTimeAPI).DeltaType) as c_int
 }
 
 #[inline]
 /// Check if `op`'s type is exactly `PyDateTimeAPI.DeltaType`.
 pub unsafe fn PyDelta_CheckExact(op: *mut PyObject) -> c_int {
-    Py_IS_TYPE(op, (*PyDateTimeAPI()).DeltaType)
+    Py_IS_TYPE(op, (*PyDateTimeAPI).DeltaType)
 }
 
 #[inline]
 /// Check if `op` is a `PyDateTimeAPI.TZInfoType` or subtype.
 pub unsafe fn PyTZInfo_Check(op: *mut PyObject) -> c_int {
-    PyObject_TypeCheck(op, (*PyDateTimeAPI()).TZInfoType) as c_int
+    PyObject_TypeCheck(op, (*PyDateTimeAPI).TZInfoType) as c_int
 }
 
 #[inline]
 /// Check if `op`'s type is exactly `PyDateTimeAPI.TZInfoType`.
 pub unsafe fn PyTZInfo_CheckExact(op: *mut PyObject) -> c_int {
-    Py_IS_TYPE(op, (*PyDateTimeAPI()).TZInfoType)
+    Py_IS_TYPE(op, (*PyDateTimeAPI).TZInfoType)
 }
 
 pub unsafe fn PyDate_FromDate(year: c_int, month: c_int, day: c_int) -> *mut PyObject {
-    ((*PyDateTimeAPI()).Date_FromDate)(year, month, day, (*PyDateTimeAPI()).DateType)
+    ((*PyDateTimeAPI).Date_FromDate)(year, month, day, (*PyDateTimeAPI).DateType)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -721,7 +726,7 @@ pub unsafe fn PyDateTime_FromDateAndTime(
     second: c_int,
     microsecond: c_int,
 ) -> *mut PyObject {
-    ((*PyDateTimeAPI()).DateTime_FromDateAndTime)(
+    ((*PyDateTimeAPI).DateTime_FromDateAndTime)(
         year,
         month,
         day,
@@ -730,7 +735,7 @@ pub unsafe fn PyDateTime_FromDateAndTime(
         second,
         microsecond,
         Py_None(),
-        (*PyDateTimeAPI()).DateTimeType,
+        (*PyDateTimeAPI).DateTimeType,
     )
 }
 
@@ -746,7 +751,7 @@ pub unsafe fn PyDateTime_FromDateAndTimeAndFold(
     microsecond: c_int,
     fold: c_int,
 ) -> *mut PyObject {
-    ((*PyDateTimeAPI()).DateTime_FromDateAndTimeAndFold)(
+    ((*PyDateTimeAPI).DateTime_FromDateAndTimeAndFold)(
         year,
         month,
         day,
@@ -756,7 +761,7 @@ pub unsafe fn PyDateTime_FromDateAndTimeAndFold(
         microsecond,
         Py_None(),
         fold,
-        (*PyDateTimeAPI()).DateTimeType,
+        (*PyDateTimeAPI).DateTimeType,
     )
 }
 
@@ -766,13 +771,13 @@ pub unsafe fn PyTime_FromTime(
     second: c_int,
     microsecond: c_int,
 ) -> *mut PyObject {
-    ((*PyDateTimeAPI()).Time_FromTime)(
+    ((*PyDateTimeAPI).Time_FromTime)(
         hour,
         minute,
         second,
         microsecond,
         Py_None(),
-        (*PyDateTimeAPI()).TimeType,
+        (*PyDateTimeAPI).TimeType,
     )
 }
 
@@ -783,48 +788,44 @@ pub unsafe fn PyTime_FromTimeAndFold(
     microsecond: c_int,
     fold: c_int,
 ) -> *mut PyObject {
-    ((*PyDateTimeAPI()).Time_FromTimeAndFold)(
+    ((*PyDateTimeAPI).Time_FromTimeAndFold)(
         hour,
         minute,
         second,
         microsecond,
         Py_None(),
         fold,
-        (*PyDateTimeAPI()).TimeType,
+        (*PyDateTimeAPI).TimeType,
     )
 }
 
 pub unsafe fn PyDelta_FromDSU(days: c_int, seconds: c_int, microseconds: c_int) -> *mut PyObject {
-    ((*PyDateTimeAPI()).Delta_FromDelta)(
-        days,
-        seconds,
-        microseconds,
-        1,
-        (*PyDateTimeAPI()).DeltaType,
-    )
+    ((*PyDateTimeAPI).Delta_FromDelta)(days, seconds, microseconds, 1, (*PyDateTimeAPI).DeltaType)
 }
 
 pub unsafe fn PyTimeZone_FromOffset(offset: *mut PyObject) -> *mut PyObject {
-    ((*PyDateTimeAPI()).TimeZone_FromTimeZone)(offset, core::ptr::null_mut())
+    ((*PyDateTimeAPI).TimeZone_FromTimeZone)(offset, core::ptr::null_mut())
 }
 
 pub unsafe fn PyTimeZone_FromOffsetAndName(
     offset: *mut PyObject,
     name: *mut PyObject,
 ) -> *mut PyObject {
-    ((*PyDateTimeAPI()).TimeZone_FromTimeZone)(offset, name)
+    ((*PyDateTimeAPI).TimeZone_FromTimeZone)(offset, name)
 }
 
 #[cfg(not(PyPy))]
 pub unsafe fn PyDateTime_FromTimestamp(args: *mut PyObject) -> *mut PyObject {
-    let f = (*PyDateTimeAPI()).DateTime_FromTimestamp;
-    f((*PyDateTimeAPI()).DateTimeType, args, core::ptr::null_mut())
+    ((*PyDateTimeAPI).DateTime_FromTimestamp)(
+        (*PyDateTimeAPI).DateTimeType.cast(),
+        args,
+        core::ptr::null_mut(),
+    )
 }
 
 #[cfg(not(PyPy))]
 pub unsafe fn PyDate_FromTimestamp(args: *mut PyObject) -> *mut PyObject {
-    let f = (*PyDateTimeAPI()).Date_FromTimestamp;
-    f((*PyDateTimeAPI()).DateType, args)
+    ((*PyDateTimeAPI).Date_FromTimestamp)((*PyDateTimeAPI).DateType.cast(), args)
 }
 
 #[cfg(PyPy)]
@@ -840,7 +841,3 @@ extern_libpython! {
     #[link_name = "_PyPyDateTime_Import"]
     pub fn PyDateTime_Import() -> *mut PyDateTime_CAPI;
 }
-
-// Rust specific implementation details
-
-static PyDateTimeAPI_impl: AtomicPtr<PyDateTime_CAPI> = AtomicPtr::new(ptr::null_mut());

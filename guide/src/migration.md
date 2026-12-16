@@ -64,6 +64,12 @@ fn after(buffer: &PyBuffer<i32>) {
 
 </details>
 
+### `PyDateTimeAPI` FFI definition now matches CPython
+
+Previously `PyDateTimeAPI` was defined as a function which loaded a pointer to the datetime API struct atomically.
+
+To match CPython's definition, it is not a `static mut` variable containing the pointer. Note that CPython documentation notes this variable as not thread safe and recommends all accesses go via `PyDateTime_IMPORT` to guarantee synchronization.
+
 ## from 0.28.* to 0.29
 
 ### Removed implementations of `From<str::Utf8Error>`, `From<string::FromUtf16Error>`, and `From<char::DecodeUtf16Error>` for `PyErr`
