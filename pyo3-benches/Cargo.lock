@@ -885,6 +885,7 @@ dependencies = [
  "codspeed-criterion-compat",
  "criterion",
  "hashbrown",
+ "jiff",
  "num-bigint",
  "pyo3",
  "pyo3-build-config",
