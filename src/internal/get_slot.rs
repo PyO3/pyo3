@@ -1,10 +1,4 @@
-// TODO https://github.com/PyO3/pyo3/issues/5487
-#![allow(clippy::undocumented_unsafe_blocks)]
-
-use crate::{
-    Borrowed, Bound, ffi,
-    types::{PyType, PyTypeMethods},
-};
+use crate::{Borrowed, Bound, Py, ffi, types::PyType};
 use core::ffi::c_int;
 
 impl Bound<'_, PyType> {
@@ -13,14 +7,7 @@ impl Bound<'_, PyType> {
     where
         Slot<S>: GetSlotImpl,
     {
-        // SAFETY: `self` is a valid type object.
-        unsafe {
-            slot.get_slot(
-                self.as_type_ptr(),
-                #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-                is_runtime_3_10(),
-            )
-        }
+        slot.get_slot(self.as_unbound())
     }
 }
 
@@ -30,35 +17,17 @@ impl Borrowed<'_, '_, PyType> {
     where
         Slot<S>: GetSlotImpl,
     {
-        // SAFETY: `self` is a valid type object.
-        unsafe {
-            slot.get_slot(
-                self.as_type_ptr(),
-                #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-                is_runtime_3_10(),
-            )
-        }
+        slot.get_slot(self.as_unbound())
     }
 }
 
-/// Gets a slot from a raw FFI pointer.
-///
-/// Safety:
-///   - `ty` must be a valid non-null pointer to a `PyTypeObject`.
-///   - The Python runtime must be initialized
-pub(crate) unsafe fn get_slot<const S: c_int>(
-    ty: *mut ffi::PyTypeObject,
-    slot: Slot<S>,
-) -> <Slot<S> as GetSlotImpl>::Type
-where
-    Slot<S>: GetSlotImpl,
-{
-    unsafe {
-        slot.get_slot(
-            ty,
-            #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
-            is_runtime_3_10(),
-        )
+impl Py<PyType> {
+    #[inline]
+    pub(crate) fn get_slot<const S: c_int>(&self, slot: Slot<S>) -> <Slot<S> as GetSlotImpl>::Type
+    where
+        Slot<S>: GetSlotImpl,
+    {
+        slot.get_slot(self)
     }
 }
 
@@ -66,15 +35,7 @@ pub(crate) trait GetSlotImpl {
     type Type;
 
     /// Gets the requested slot from a type object.
-    ///
-    /// Safety:
-    ///  - `ty` must be a valid non-null pointer to a `PyTypeObject`.
-    ///  - `is_runtime_3_10` must be `false` if the runtime is not Python 3.10 or later.
-    unsafe fn get_slot(
-        self,
-        ty: *mut ffi::PyTypeObject,
-        #[cfg(all(Py_LIMITED_API, not(Py_3_10)))] is_runtime_3_10: bool,
-    ) -> Self::Type;
+    fn get_slot(self, ty: &Py<PyType>) -> Self::Type;
 }
 
 #[derive(Copy, Clone)]
@@ -89,27 +50,33 @@ macro_rules! impl_slots {
                 type Type = $tp;
 
                 #[inline]
-                unsafe fn get_slot(
-                    self,
-                    ty: *mut ffi::PyTypeObject,
-                    #[cfg(all(Py_LIMITED_API, not(Py_3_10)))] is_runtime_3_10: bool
-                ) -> Self::Type {
+                fn get_slot(self, ty: &Py<PyType>) -> Self::Type {
+                    let ty: *mut ffi::PyTypeObject = ty.as_ptr().cast();
+
                     #[cfg(not(Py_LIMITED_API))]
                     {
+                        // SAFETY: caller guarantees that `ty` points to a valid type object
                         unsafe {(*ty).$field }
                     }
 
                     #[cfg(Py_LIMITED_API)]
                     {
+                        // Calling PyType_GetSlot on static types is not valid before Python 3.10
+                        // ... so the workaround is to first do a runtime check for these versions
+                        // (3.9) and then look in the type object anyway. This is only ok
+                        // because we know that the interpreter is not going to change the size
+                        // of the type objects for these historical versions.
                         #[cfg(not(Py_3_10))]
                         {
-                            // Calling PyType_GetSlot on static types is not valid before Python 3.10
-                            // ... so the workaround is to first do a runtime check for these versions
-                            // (3.9) and then look in the type object anyway. This is only ok
-                            // because we know that the interpreter is not going to change the size
-                            // of the type objects for these historical versions.
-                            if !is_runtime_3_10 && unsafe {ffi::PyType_HasFeature(ty, ffi::Py_TPFLAGS_HEAPTYPE)} == 0
+                            // SAFETY: we are holding a Python marker and caller guarantees that `ty`
+                            //         is valid
+                            let is_heap_type = unsafe {
+                                ffi::PyType_HasFeature(ty, ffi::Py_TPFLAGS_HEAPTYPE)
+                            } == 0;
+                            if !is_runtime_3_10() && is_heap_type
                             {
+                                // SAFETY: we are holding a Python marker and caller guarantees that `ty`
+                                //         is valid
                                 return unsafe {(*ty.cast::<PyTypeObject39Snapshot>()).$field};
                             }
                         }
@@ -136,10 +103,18 @@ impl_slots! {
 
 #[cfg(all(Py_LIMITED_API, not(Py_3_10)))]
 fn is_runtime_3_10() -> bool {
-    use once_cell::sync::OnceCell;
+    use core::sync::atomic::{AtomicU8, Ordering};
 
-    static IS_RUNTIME_3_10: OnceCell<bool> = OnceCell::new();
-    *IS_RUNTIME_3_10.get_or_init(|| crate::Python::version_info() >= (3, 10))
+    static IS_RUNTIME_3_10: AtomicU8 = AtomicU8::new(3);
+    match IS_RUNTIME_3_10.load(Ordering::Relaxed) {
+        0 => false,
+        1 => true,
+        _ => {
+            let is_3_10 = crate::Python::version_info() >= (3, 10);
+            IS_RUNTIME_3_10.store(is_3_10 as u8, Ordering::Relaxed);
+            is_3_10
+        }
+    }
 }
 
 #[repr(C)]

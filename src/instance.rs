@@ -10,7 +10,7 @@ use crate::platform::prelude::*;
 use crate::pycell::impl_::PyClassObjectLayout;
 use crate::pycell::{PyBorrowError, PyBorrowMutError};
 use crate::pyclass::boolean_struct::{False, True};
-use crate::types::{DerefToPyAny, PyDict, PyString};
+use crate::types::{DerefToPyAny, PyDict, PyString, PyType};
 use crate::types::{any::PyAnyMethods, string::PyStringMethods, typeobject::PyTypeMethods};
 use crate::{
     CastError, CastIntoError, FromPyObject, PyAny, PyClass, PyClassInitializer, PyRef, PyRefMut,
@@ -2352,6 +2352,20 @@ impl<'a> PyBorrowedUnbound<'a, PyAny> {
     #[inline]
     pub(crate) unsafe fn from_non_null(ptr: NonNull<ffi::PyObject>) -> Self {
         Self(ptr, PhantomData)
+    }
+}
+
+impl<'a> PyBorrowedUnbound<'a, PyType> {
+    /// # Safety
+    ///
+    /// `ptr` must be a valid pointer to a Python type object. The caller is
+    /// responsible for scoping the unbound lifetime `'a`.
+    pub(crate) unsafe fn from_type_ptr(ptr: NonNull<ffi::PyTypeObject>) -> Self {
+        Self(ptr.cast(), PhantomData)
+    }
+
+    pub(crate) fn as_type_ptr(self) -> *mut ffi::PyTypeObject {
+        self.as_ptr().cast()
     }
 }
 
