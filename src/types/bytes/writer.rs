@@ -257,6 +257,7 @@ where
 {
     type Output = <I as SliceIndex<[u8]>>::Output;
 
+    #[inline]
     fn index(&self, index: I) -> &Self::Output {
         &self.as_ref()[index]
     }
@@ -266,6 +267,7 @@ impl<I> IndexMut<I> for PyBytesWriter<'_>
 where
     I: SliceIndex<[u8]>,
 {
+    #[inline]
     fn index_mut(&mut self, index: I) -> &mut Self::Output {
         &mut self.as_mut()[index]
     }
@@ -356,9 +358,11 @@ mod tests {
     fn test_io_write() {
         #[cfg(wip_feature_std)]
         Python::attach(|py| {
-            let buf = b"hallo world";
+            let buf = b"hallo world!";
             let mut writer = PyBytesWriter::with_capacity(py, 0).unwrap();
-            assert_eq!(writer.write(buf).unwrap(), 11);
+            assert_eq!(writer.write(buf).unwrap(), 12);
+            assert_eq!(b"hallo", &writer[..5]);
+            assert_eq!(b'!', writer[11]);
             let bytes: Bound<'_, PyBytes> = writer.try_into().unwrap();
             assert_eq!(bytes.as_bytes(), buf);
         })
