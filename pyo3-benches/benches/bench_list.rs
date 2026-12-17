@@ -1,6 +1,7 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::prelude::*;
 use pyo3::sync::critical_section::with_critical_section;
@@ -93,13 +94,17 @@ fn sequence_from_list(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("iter_list", iter_list);
-    c.bench_function("list_new", list_new);
-    c.bench_function("list_nth", list_nth);
-    c.bench_function("list_nth_back", list_nth_back);
-    c.bench_function("list_get_item", list_get_item);
-    c.bench_function("list_get_item_unchecked", list_get_item_unchecked);
-    c.bench_function("sequence_from_list", sequence_from_list);
+    c.bench_function(&bench_name("iter_list"), iter_list);
+    c.bench_function(&bench_name("list_new"), list_new);
+    c.bench_function(&bench_name("list_nth"), list_nth);
+    c.bench_function(&bench_name("list_nth_back"), list_nth_back);
+    c.bench_function(&bench_name("list_get_item"), list_get_item);
+    c.bench_function(
+        &bench_name("list_get_item_unchecked"),
+        list_get_item_unchecked,
+    );
+    c.bench_function(&bench_name("sequence_from_list"), sequence_from_list);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

@@ -1,4 +1,5 @@
-use codspeed_criterion_compat::{BatchSize, Bencher, Criterion};
+use codspeed_criterion_compat::{BatchSize, Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -101,15 +102,16 @@ fn drop_many_objects_multiple_threads(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("drop_many_objects", drop_many_objects);
+    c.bench_function(&bench_name("drop_many_objects"), drop_many_objects);
     c.bench_function(
-        "drop_many_objects_without_gil",
+        &bench_name("drop_many_objects_without_gil"),
         drop_many_objects_without_gil,
     );
     c.bench_function(
-        "drop_many_objects_multiple_threads",
+        &bench_name("drop_many_objects_multiple_threads"),
         drop_many_objects_multiple_threads,
     );
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

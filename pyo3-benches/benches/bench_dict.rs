@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::types::IntoPyDict;
 use pyo3::{prelude::*, types::PyMapping};
@@ -104,13 +105,14 @@ fn mapping_from_dict(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("iter_dict", iter_dict);
-    c.bench_function("dict_new", dict_new);
-    c.bench_function("dict_get_item", dict_get_item);
-    c.bench_function("extract_hashmap", extract_hashmap);
-    c.bench_function("extract_btreemap", extract_btreemap);
-    c.bench_function("mapping_from_dict", mapping_from_dict);
-    c.bench_function("extract_hashbrown_map", extract_hashbrown_map);
+    c.bench_function(&bench_name("iter_dict"), iter_dict);
+    c.bench_function(&bench_name("dict_new"), dict_new);
+    c.bench_function(&bench_name("dict_get_item"), dict_get_item);
+    c.bench_function(&bench_name("extract_hashmap"), extract_hashmap);
+    c.bench_function(&bench_name("extract_btreemap"), extract_btreemap);
+    c.bench_function(&bench_name("mapping_from_dict"), mapping_from_dict);
+    c.bench_function(&bench_name("extract_hashbrown_map"), extract_hashbrown_map);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

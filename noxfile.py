@@ -421,18 +421,26 @@ def _clippy(
 
 def _clippy_additional_workspaces(session: nox.Session) -> bool:
     # pyo3-benches and pyo3-ffi-check are in isolated workspaces so that their
-    # dependencies do not interact with MSRV
+    # dependencies do not interact with MSRV.
 
     success = True
+
+    target = os.environ.get("CARGO_BUILD_TARGET")
+    native = target is None or _get_rust_default_target() == target
+
     try:
-        _run_cargo(session, "clippy", _BENCHES)
+        env = os.environ.copy()
+        if not native:
+            # in cross-compile we need a Python version for `pyo3-ffi` build script,
+            # this is the simplest way to hack one in
+            env.setdefault("PYO3_CROSS_PYTHON_VERSION", PY_VERSIONS[-1])
+        _run_cargo(session, "clippy", _BENCHES, env=env)
     except Exception:
         success = False
 
     # Run pyo3-ffi-check only on when not cross-compiling, because it needs to
     # have Python headers to feed to bindgen which gets messy when cross-compiling.
-    target = os.environ.get("CARGO_BUILD_TARGET")
-    if target is None or _get_rust_default_target() == target:
+    if native:
         try:
             _run_cargo(session, "clippy", _FFI_CHECK, "--workspace", "--all-targets")
         except Exception:

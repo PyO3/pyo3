@@ -1,6 +1,7 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::conversion::IntoPyObject;
 use pyo3::prelude::*;
@@ -54,22 +55,23 @@ fn vec_into_pyobject(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("bytes_new_small", bytes_new_small);
-    c.bench_function("bytes_new_medium", bytes_new_medium);
-    c.bench_function("bytes_new_large", bytes_new_large);
+    c.bench_function(&bench_name("bytes_new_small"), bytes_new_small);
+    c.bench_function(&bench_name("bytes_new_medium"), bytes_new_medium);
+    c.bench_function(&bench_name("bytes_new_large"), bytes_new_large);
     c.bench_function(
-        "byte_slice_into_pyobject_small",
+        &bench_name("byte_slice_into_pyobject_small"),
         byte_slice_into_pyobject_small,
     );
     c.bench_function(
-        "byte_slice_into_pyobject_medium",
+        &bench_name("byte_slice_into_pyobject_medium"),
         byte_slice_into_pyobject_medium,
     );
     c.bench_function(
-        "byte_slice_into_pyobject_large",
+        &bench_name("byte_slice_into_pyobject_large"),
         byte_slice_into_pyobject_large,
     );
-    c.bench_function("vec_into_pyobject", vec_into_pyobject);
+    c.bench_function(&bench_name("vec_into_pyobject"), vec_into_pyobject);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

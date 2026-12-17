@@ -1,6 +1,7 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 use rust_decimal::Decimal;
 
 use pyo3::prelude::*;
@@ -25,7 +26,8 @@ py_dec = decimal.Decimal("0.0")
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("decimal_via_extract", decimal_via_extract);
+    c.bench_function(&bench_name("decimal_via_extract"), decimal_via_extract);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

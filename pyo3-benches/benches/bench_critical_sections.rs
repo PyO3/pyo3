@@ -1,4 +1,5 @@
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::prelude::*;
 use pyo3::sync::critical_section::{with_critical_section, with_critical_section2};
@@ -24,8 +25,9 @@ fn create_cs2(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("critical_section_creation", create_cs);
-    c.bench_function("critical_section_creation2", create_cs2);
+    c.bench_function(&bench_name("critical_section_creation"), create_cs);
+    c.bench_function(&bench_name("critical_section_creation2"), create_cs2);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

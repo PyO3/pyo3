@@ -1,6 +1,7 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::{
     prelude::*,
@@ -118,41 +119,48 @@ fn vec_bytes_from_py_bytearray_large(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("enum_from_pyobject", enum_from_pyobject);
+    c.bench_function(&bench_name("enum_from_pyobject"), enum_from_pyobject);
 
-    c.bench_function("list_via_cast", list_via_cast);
+    c.bench_function(&bench_name("list_via_cast"), list_via_cast);
 
-    c.bench_function("list_via_extract", list_via_extract);
+    c.bench_function(&bench_name("list_via_extract"), list_via_extract);
 
-    c.bench_function("not_a_list_via_cast", not_a_list_via_cast);
-    c.bench_function("not_a_list_via_extract", not_a_list_via_extract);
-    c.bench_function("not_a_list_via_extract_enum", not_a_list_via_extract_enum);
+    c.bench_function(&bench_name("not_a_list_via_cast"), not_a_list_via_cast);
+    c.bench_function(
+        &bench_name("not_a_list_via_extract"),
+        not_a_list_via_extract,
+    );
+    c.bench_function(
+        &bench_name("not_a_list_via_extract_enum"),
+        not_a_list_via_extract_enum,
+    );
 
     c.bench_function(
-        "vec_bytes_from_py_bytes_small",
+        &bench_name("vec_bytes_from_py_bytes_small"),
         vec_bytes_from_py_bytes_small,
     );
     c.bench_function(
-        "vec_bytes_from_py_bytes_medium",
+        &bench_name("vec_bytes_from_py_bytes_medium"),
         vec_bytes_from_py_bytes_medium,
     );
     c.bench_function(
-        "vec_bytes_from_py_bytes_large",
+        &bench_name("vec_bytes_from_py_bytes_large"),
         vec_bytes_from_py_bytes_large,
     );
 
     c.bench_function(
-        "vec_bytes_from_py_bytearray_small",
+        &bench_name("vec_bytes_from_py_bytearray_small"),
         vec_bytes_from_py_bytearray_small,
     );
     c.bench_function(
-        "vec_bytes_from_py_bytearray_medium",
+        &bench_name("vec_bytes_from_py_bytearray_medium"),
         vec_bytes_from_py_bytearray_medium,
     );
     c.bench_function(
-        "vec_bytes_from_py_bytearray_large",
+        &bench_name("vec_bytes_from_py_bytearray_large"),
         vec_bytes_from_py_bytearray_large,
     );
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

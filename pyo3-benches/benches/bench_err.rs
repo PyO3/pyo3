@@ -1,4 +1,5 @@
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::{exceptions::PyValueError, prelude::*};
 
@@ -16,8 +17,12 @@ fn err_new_without_gil(b: &mut Bencher<'_>) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("err_new_restore_and_fetch", err_new_restore_and_fetch);
-    c.bench_function("err_new_without_gil", err_new_without_gil);
+    c.bench_function(
+        &bench_name("err_new_restore_and_fetch"),
+        err_new_restore_and_fetch,
+    );
+    c.bench_function(&bench_name("err_new_without_gil"), err_new_without_gil);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

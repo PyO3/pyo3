@@ -1,6 +1,7 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use pyo3_benches::bench_name;
 
 use pyo3::{
     prelude::*,
@@ -40,29 +41,52 @@ fn extract_i128(b: &mut Bencher<'_>, value: i128) {
 }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("into_u128_zero", |b| into_u128(b, 0));
-    c.bench_function("into_u128_small", |b| into_u128(b, 42));
-    c.bench_function("into_u128_u32_max", |b| into_u128(b, u32::MAX as u128));
-    c.bench_function("into_u128_u64_max", |b| into_u128(b, u64::MAX as u128));
-    c.bench_function("into_u128_max", |b| into_u128(b, u128::MAX));
+    c.bench_function(&bench_name("into_u128_zero"), |b| into_u128(b, 0));
+    c.bench_function(&bench_name("into_u128_small"), |b| into_u128(b, 42));
+    c.bench_function(&bench_name("into_u128_u32_max"), |b| {
+        into_u128(b, u32::MAX as u128)
+    });
+    c.bench_function(&bench_name("into_u128_u64_max"), |b| {
+        into_u128(b, u64::MAX as u128)
+    });
+    c.bench_function(&bench_name("into_u128_max"), |b| into_u128(b, u128::MAX));
 
-    c.bench_function("into_i128_zero", |b| into_i128(b, 0));
-    c.bench_function("into_i128_small_pos", |b| into_i128(b, 42));
-    c.bench_function("into_i128_small_neg", |b| into_i128(b, -42));
-    c.bench_function("into_i128_pos_max", |b| into_i128(b, i128::MAX));
-    c.bench_function("into_i128_neg_min", |b| into_i128(b, i128::MIN));
+    c.bench_function(&bench_name("into_i128_zero"), |b| into_i128(b, 0));
+    c.bench_function(&bench_name("into_i128_small_pos"), |b| into_i128(b, 42));
+    c.bench_function(&bench_name("into_i128_small_neg"), |b| into_i128(b, -42));
+    c.bench_function(&bench_name("into_i128_pos_max"), |b| {
+        into_i128(b, i128::MAX)
+    });
+    c.bench_function(&bench_name("into_i128_neg_min"), |b| {
+        into_i128(b, i128::MIN)
+    });
 
-    c.bench_function("extract_u128_zero", |b| extract_u128(b, 0));
-    c.bench_function("extract_u128_small", |b| extract_u128(b, 42));
-    c.bench_function("extract_u128_u32_max", |b| extract_u128(b, u32::MAX as u128));
-    c.bench_function("extract_u128_u64_max", |b| extract_u128(b, u64::MAX as u128));
-    c.bench_function("extract_u128_max", |b| extract_u128(b, u128::MAX));
+    c.bench_function(&bench_name("extract_u128_zero"), |b| extract_u128(b, 0));
+    c.bench_function(&bench_name("extract_u128_small"), |b| extract_u128(b, 42));
+    c.bench_function(&bench_name("extract_u128_u32_max"), |b| {
+        extract_u128(b, u32::MAX as u128)
+    });
+    c.bench_function(&bench_name("extract_u128_u64_max"), |b| {
+        extract_u128(b, u64::MAX as u128)
+    });
+    c.bench_function(&bench_name("extract_u128_max"), |b| {
+        extract_u128(b, u128::MAX)
+    });
 
-    c.bench_function("extract_i128_zero", |b| extract_i128(b, 0));
-    c.bench_function("extract_i128_small_pos", |b| extract_i128(b, 42));
-    c.bench_function("extract_i128_small_neg", |b| extract_i128(b, -42));
-    c.bench_function("extract_i128_pos_max", |b| extract_i128(b, i128::MAX));
-    c.bench_function("extract_i128_neg_min", |b| extract_i128(b, i128::MIN));
+    c.bench_function(&bench_name("extract_i128_zero"), |b| extract_i128(b, 0));
+    c.bench_function(&bench_name("extract_i128_small_pos"), |b| {
+        extract_i128(b, 42)
+    });
+    c.bench_function(&bench_name("extract_i128_small_neg"), |b| {
+        extract_i128(b, -42)
+    });
+    c.bench_function(&bench_name("extract_i128_pos_max"), |b| {
+        extract_i128(b, i128::MAX)
+    });
+    c.bench_function(&bench_name("extract_i128_neg_min"), |b| {
+        extract_i128(b, i128::MIN)
+    });
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

@@ -1,10 +1,11 @@
-use codspeed_criterion_compat::Criterion;
+use codspeed_criterion_compat::{Criterion, criterion_group, criterion_main};
 
 // Attaching drains the deferred-decref pool behind a process-global mutex, which serializes
 // attaches across threads.
 #[cfg(Py_GIL_DISABLED)]
 mod scaling {
     use codspeed_criterion_compat::{BenchmarkId, Criterion, Throughput};
+    use pyo3_benches::bench_name;
 
     use std::sync::{
         atomic::{AtomicBool, Ordering},
@@ -24,7 +25,8 @@ mod scaling {
 
         for threads in THREADS {
             group.throughput(Throughput::Elements(threads as u64));
-            group.bench_function(BenchmarkId::from_parameter(threads), |b| {
+            let id = BenchmarkId::from_parameter(bench_name(&threads.to_string()));
+            group.bench_function(id, |b| {
                 let (done, finished) = channel();
 
                 let senders = (0..threads)
@@ -106,4 +108,5 @@ fn criterion_benchmark(_c: &mut Criterion) {
     scaling::benchmarks(_c);
 }
 
-pyo3_benches::benchmark_main!(criterion_benchmark);
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

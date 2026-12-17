@@ -1,7 +1,8 @@
-use codspeed_criterion_compat::{BatchSize, Bencher, Criterion};
+use codspeed_criterion_compat::{BatchSize, Bencher, Criterion, criterion_group, criterion_main};
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::types::PyInt;
 use pyo3::{impl_::pyclass::LazyTypeObject, prelude::*};
+use pyo3_benches::bench_name;
 
 /// This is a feature-rich class instance used to benchmark various parts of the pyclass lifecycle.
 #[pyclass]
@@ -46,7 +47,7 @@ pub fn first_time_init(b: &mut Bencher<'_>) {
 }
 
 pub fn bench_pyclass(c: &mut Criterion) {
-    c.bench_function("bench_pyclass_create", |b| {
+    c.bench_function(&bench_name("bench_pyclass_create"), |b| {
         Python::attach(|py| {
             b.iter_batched(
                 || vec![1, 2, 3],
@@ -57,7 +58,7 @@ pub fn bench_pyclass(c: &mut Criterion) {
             );
         });
     });
-    c.bench_function("bench_call", |b| {
+    c.bench_function(&bench_name("bench_call"), |b| {
         Python::attach(|py| {
             b.iter_batched(
                 || {
@@ -73,14 +74,14 @@ pub fn bench_pyclass(c: &mut Criterion) {
             );
         });
     });
-    c.bench_function("bench_str", |b| {
+    c.bench_function(&bench_name("bench_str"), |b| {
         Python::attach(|py| {
             let inst = MyClass::new(vec![1, 2, 3]).into_py_any(py).unwrap();
             let bound = inst.bind(py);
             b.iter(|| bound.str());
         });
     });
-    c.bench_function("bench_fast", |b| {
+    c.bench_function(&bench_name("bench_fast"), |b| {
         Python::attach(|py| {
             let bound = Bound::new(py, MyClass::new(vec![1, 2, 3])).unwrap();
             b.iter(|| bound.call_method0("fast"));
@@ -89,7 +90,8 @@ pub fn bench_pyclass(c: &mut Criterion) {
 }
 
 fn bench_first_time_init(c: &mut Criterion) {
-    c.bench_function("first_time_init", first_time_init);
+    c.bench_function(&bench_name("first_time_init"), first_time_init);
 }
 
-pyo3_benches::benchmark_main!(bench_first_time_init, bench_pyclass);
+criterion_group!(benches, bench_first_time_init, bench_pyclass);
+criterion_main!(benches);
