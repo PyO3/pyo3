@@ -277,26 +277,27 @@ fn emit_link_config(build_config: &BuildConfig) -> Result<()> {
         return Ok(());
     }
 
-    // Not using raw-dylib linking: PyPy dll needs to be the import library not the DLL name
-    let lib_name = if interpreter_config.target_abi().implementation() == PythonImplementation::PyPy
-        && target_os == "windows"
-    {
-        // FIXME: this should probably be done with better configuration in pyo3-build-config
-        // for `raw-dylib` in general, rather than as a patch here.
-        //
-        // Assert expected raw pypy dll name as a sanity check for now
-        assert_eq!(
-            lib_name,
-            format!(
-                "libpypy3.{}-c",
-                interpreter_config.target_abi().version().minor
-            )
-        );
-        format!(
-            "python{}{}",
-            interpreter_config.target_abi().version().major,
-            interpreter_config.target_abi().version().minor
-        )
+    // PyPy and GraalPy ship a versioned import library in `libs` whose name
+    // differs from the DLL name used for raw-dylib linking.
+    //
+    // FIXME: this should probably be done with better configuration in pyo3-build-config
+    // for `raw-dylib` in general, rather than as a patch here.
+    //
+    // Assert expected raw dll names as a sanity check for now
+    let target_abi = interpreter_config.target_abi();
+    let version = target_abi.version();
+    let lib_name = if target_os == "windows" {
+        match target_abi.implementation() {
+            PythonImplementation::PyPy => {
+                assert_eq!(lib_name, format!("libpypy3.{}-c", version.minor));
+                format!("python{}{}", version.major, version.minor)
+            }
+            PythonImplementation::GraalPy => {
+                assert_eq!(lib_name, "python-native");
+                format!("python{}{}", version.major, version.minor)
+            }
+            _ => lib_name.to_string(),
+        }
     } else {
         lib_name.to_string()
     };
