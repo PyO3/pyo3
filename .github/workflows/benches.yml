@@ -13,7 +13,7 @@ concurrency:
 env:
   UV_LOCKED: 1
   CARGO_TERM_COLOR: always
-  UV_PYTHON: "3.14t"
+  UV_PYTHON: "3.15t"
 
 permissions:
   contents: read
