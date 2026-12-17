@@ -7,8 +7,7 @@ impl Bound<'_, PyType> {
     where
         Slot<S>: GetSlotImpl,
     {
-        // SAFETY: `self` is a valid type object.
-        unsafe { slot.get_slot(self.as_unbound()) }
+        slot.get_slot(self.as_unbound())
     }
 }
 
@@ -18,34 +17,25 @@ impl Borrowed<'_, '_, PyType> {
     where
         Slot<S>: GetSlotImpl,
     {
-        // SAFETY: `self` is a valid type object.
-        unsafe { slot.get_slot(self.as_unbound()) }
+        slot.get_slot(self.as_unbound())
     }
 }
 
-/// Gets a slot from a raw FFI pointer.
-///
-/// # Safety
-///   `ty` must be a valid non-null pointer to a `PyTypeObject`.
-pub(crate) unsafe fn get_slot<const S: c_int>(
-    ty: &Py<PyType>,
-    slot: Slot<S>,
-) -> <Slot<S> as GetSlotImpl>::Type
-where
-    Slot<S>: GetSlotImpl,
-{
-    // SAFETY: caller upholds requirements
-    unsafe { slot.get_slot(ty) }
+impl Py<PyType> {
+    #[inline]
+    pub(crate) fn get_slot<const S: c_int>(&self, slot: Slot<S>) -> <Slot<S> as GetSlotImpl>::Type
+    where
+        Slot<S>: GetSlotImpl,
+    {
+        slot.get_slot(self)
+    }
 }
 
 pub(crate) trait GetSlotImpl {
     type Type;
 
     /// Gets the requested slot from a type object.
-    ///
-    /// # Safety
-    ///   `ty` must be a valid non-null pointer to a `PyTypeObject`.
-    unsafe fn get_slot(self, ty: &Py<PyType>) -> Self::Type;
+    fn get_slot(self, ty: &Py<PyType>) -> Self::Type;
 }
 
 #[derive(Copy, Clone)]
@@ -60,7 +50,7 @@ macro_rules! impl_slots {
                 type Type = $tp;
 
                 #[inline]
-                unsafe fn get_slot(self, ty: &Py<PyType>) -> Self::Type {
+                fn get_slot(self, ty: &Py<PyType>) -> Self::Type {
                     let ty: *mut ffi::PyTypeObject = ty.as_ptr().cast();
 
                     #[cfg(not(Py_LIMITED_API))]

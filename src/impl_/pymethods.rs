@@ -12,7 +12,7 @@ use crate::impl_::pyclass::PyClassDict as _;
 #[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::instance::PyBorrowedUnbound;
-use crate::internal::get_slot::{TP_BASE, TP_CLEAR, TP_TRAVERSE, get_slot};
+use crate::internal::get_slot::{TP_BASE, TP_CLEAR, TP_TRAVERSE};
 use crate::internal::pyclass_init::PyClassInit;
 use crate::internal::state::ForbidAttaching;
 use crate::pycell::impl_::PyClassObjectLayout;
@@ -461,11 +461,11 @@ unsafe fn call_super_traverse(
 
     // First find the current type by the current_traverse function
     loop {
-        traverse = unsafe { get_slot(&ty, TP_TRAVERSE) };
+        traverse = ty.get_slot(TP_TRAVERSE);
         if traverse_eq(traverse, current_traverse) {
             break;
         }
-        let base_ty = unsafe { get_slot(&ty, TP_BASE) };
+        let base_ty = ty.get_slot(TP_BASE);
         match NonNull::new(base_ty) {
             Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
             // FIXME: return an error if current type not in the MRO? Should be impossible.
@@ -475,12 +475,12 @@ unsafe fn call_super_traverse(
 
     // Get first base which has a different traverse function
     while traverse_eq(traverse, current_traverse) {
-        let base_ty = unsafe { get_slot(&ty, TP_BASE) };
+        let base_ty = ty.get_slot(TP_BASE);
         match NonNull::new(base_ty) {
             Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
             None => break,
         }
-        traverse = unsafe { get_slot(&ty, TP_TRAVERSE) };
+        traverse = ty.get_slot(TP_TRAVERSE);
     }
 
     // If the base with a different traverse is not a heap type, this type is responsible
