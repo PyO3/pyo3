@@ -1,7 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{BatchSize, Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::{
     prelude::*,
@@ -43,11 +44,12 @@ fn bench_cast_into_pyclass(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(&bench_name("cast_list"), bench_cast_list);
-    c.bench_function(&bench_name("cast_pyclass"), bench_cast_pyclass);
-    c.bench_function(&bench_name("cast_exact_pyclass"), bench_cast_exact_pyclass);
-    c.bench_function(&bench_name("cast_into_pyclass"), bench_cast_into_pyclass);
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("cast_list", bench_cast_list);
+    c.bench_function("cast_pyclass", bench_cast_pyclass);
+    c.bench_function("cast_exact_pyclass", bench_cast_exact_pyclass);
+    c.bench_function("cast_into_pyclass", bench_cast_into_pyclass);
 }
 
 criterion_group!(benches, criterion_benchmark);

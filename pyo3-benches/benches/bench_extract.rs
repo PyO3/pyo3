@@ -1,7 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::{
     prelude::*,
@@ -132,50 +133,24 @@ fn extract_float_cast_fail(bench: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(
-        &bench_name("extract_str_extract_success"),
-        extract_str_extract_success,
-    );
-    c.bench_function(
-        &bench_name("extract_str_extract_fail"),
-        extract_str_extract_fail,
-    );
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("extract_str_extract_success", extract_str_extract_success);
+    c.bench_function("extract_str_extract_fail", extract_str_extract_fail);
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
+    c.bench_function("extract_str_cast_success", extract_str_cast_success);
+    c.bench_function("extract_str_cast_fail", extract_str_cast_fail);
+    c.bench_function("extract_int_extract_success", extract_int_extract_success);
+    c.bench_function("extract_int_extract_fail", extract_int_extract_fail);
+    c.bench_function("extract_int_cast_success", extract_int_cast_success);
+    c.bench_function("extract_int_cast_fail", extract_int_cast_fail);
     c.bench_function(
-        &bench_name("extract_str_cast_success"),
-        extract_str_cast_success,
-    );
-    c.bench_function(&bench_name("extract_str_cast_fail"), extract_str_cast_fail);
-    c.bench_function(
-        &bench_name("extract_int_extract_success"),
-        extract_int_extract_success,
-    );
-    c.bench_function(
-        &bench_name("extract_int_extract_fail"),
-        extract_int_extract_fail,
-    );
-    c.bench_function(
-        &bench_name("extract_int_cast_success"),
-        extract_int_cast_success,
-    );
-    c.bench_function(&bench_name("extract_int_cast_fail"), extract_int_cast_fail);
-    c.bench_function(
-        &bench_name("extract_float_extract_success"),
+        "extract_float_extract_success",
         extract_float_extract_success,
     );
-    c.bench_function(
-        &bench_name("extract_float_extract_fail"),
-        extract_float_extract_fail,
-    );
-    c.bench_function(
-        &bench_name("extract_float_cast_success"),
-        extract_float_cast_success,
-    );
-    c.bench_function(
-        &bench_name("extract_float_cast_fail"),
-        extract_float_cast_fail,
-    );
+    c.bench_function("extract_float_extract_fail", extract_float_extract_fail);
+    c.bench_function("extract_float_cast_success", extract_float_cast_success);
+    c.bench_function("extract_float_cast_fail", extract_float_cast_fail);
 }
 
 criterion_group!(benches, criterion_benchmark);

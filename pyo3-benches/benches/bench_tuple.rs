@@ -1,7 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PySequence, PyTuple};
@@ -150,28 +151,23 @@ fn tuple_nth_back(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(&bench_name("iter_tuple"), iter_tuple);
-    c.bench_function(&bench_name("tuple_new"), tuple_new);
-    c.bench_function(&bench_name("tuple_get_item"), tuple_get_item);
-    c.bench_function(&bench_name("tuple_nth"), tuple_nth);
-    c.bench_function(&bench_name("tuple_nth_back"), tuple_nth_back);
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("iter_tuple", iter_tuple);
+    c.bench_function("tuple_new", tuple_new);
+    c.bench_function("tuple_get_item", tuple_get_item);
+    c.bench_function("tuple_nth", tuple_nth);
+    c.bench_function("tuple_nth_back", tuple_nth_back);
+    c.bench_function("tuple_get_item_unchecked", tuple_get_item_unchecked);
+    c.bench_function("tuple_get_borrowed_item", tuple_get_borrowed_item);
     c.bench_function(
-        &bench_name("tuple_get_item_unchecked"),
-        tuple_get_item_unchecked,
-    );
-    c.bench_function(
-        &bench_name("tuple_get_borrowed_item"),
-        tuple_get_borrowed_item,
-    );
-    c.bench_function(
-        &bench_name("tuple_get_borrowed_item_unchecked"),
+        "tuple_get_borrowed_item_unchecked",
         tuple_get_borrowed_item_unchecked,
     );
-    c.bench_function(&bench_name("sequence_from_tuple"), sequence_from_tuple);
-    c.bench_function(&bench_name("tuple_new_list"), tuple_new_list);
-    c.bench_function(&bench_name("tuple_to_list"), tuple_to_list);
-    c.bench_function(&bench_name("tuple_into_pyobject"), tuple_into_pyobject);
+    c.bench_function("sequence_from_tuple", sequence_from_tuple);
+    c.bench_function("tuple_new_list", tuple_new_list);
+    c.bench_function("tuple_to_list", tuple_to_list);
+    c.bench_function("tuple_into_pyobject", tuple_into_pyobject);
 }
 
 criterion_group!(benches, criterion_benchmark);

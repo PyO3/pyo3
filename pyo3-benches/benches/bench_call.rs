@@ -1,7 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::ffi::c_str;
 use pyo3::prelude::*;
@@ -184,18 +185,16 @@ class Foo:
     })
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(&bench_name("call_0"), bench_call_0);
-    c.bench_function(&bench_name("call_1"), bench_call_1);
-    c.bench_function(&bench_name("call"), bench_call);
-    c.bench_function(&bench_name("call_one_arg"), bench_call_one_arg);
-    c.bench_function(&bench_name("call_method_0"), bench_call_method_0);
-    c.bench_function(&bench_name("call_method_1"), bench_call_method_1);
-    c.bench_function(&bench_name("call_method"), bench_call_method);
-    c.bench_function(
-        &bench_name("call_method_one_arg"),
-        bench_call_method_one_arg,
-    );
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("call_0", bench_call_0);
+    c.bench_function("call_1", bench_call_1);
+    c.bench_function("call", bench_call);
+    c.bench_function("call_one_arg", bench_call_one_arg);
+    c.bench_function("call_method_0", bench_call_method_0);
+    c.bench_function("call_method_1", bench_call_method_1);
+    c.bench_function("call_method", bench_call_method);
+    c.bench_function("call_method_one_arg", bench_call_method_one_arg);
 }
 
 criterion_group!(benches, criterion_benchmark);

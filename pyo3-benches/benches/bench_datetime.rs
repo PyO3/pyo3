@@ -1,7 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDate, PyDateAccess, PyDateTime, PyDelta, PyDeltaAccess, PyTime, PyTimeAccess};
@@ -135,28 +136,20 @@ fn extract_jiff_timedelta(bench: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(&bench_name("date_fields"), date_fields);
-    c.bench_function(&bench_name("datetime_fields"), datetime_fields);
-    c.bench_function(&bench_name("time_fields"), time_fields);
-    c.bench_function(&bench_name("delta_fields"), delta_fields);
-    c.bench_function(&bench_name("extract_chrono_date"), extract_chrono_date);
-    c.bench_function(
-        &bench_name("extract_chrono_datetime"),
-        extract_chrono_datetime,
-    );
-    c.bench_function(&bench_name("extract_chrono_time"), extract_chrono_time);
-    c.bench_function(
-        &bench_name("extract_chrono_timedelta"),
-        extract_chrono_timedelta,
-    );
-    c.bench_function(&bench_name("extract_jiff_date"), extract_jiff_date);
-    c.bench_function(&bench_name("extract_jiff_datetime"), extract_jiff_datetime);
-    c.bench_function(&bench_name("extract_jiff_time"), extract_jiff_time);
-    c.bench_function(
-        &bench_name("extract_jiff_timedelta"),
-        extract_jiff_timedelta,
-    );
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("date_fields", date_fields);
+    c.bench_function("datetime_fields", datetime_fields);
+    c.bench_function("time_fields", time_fields);
+    c.bench_function("delta_fields", delta_fields);
+    c.bench_function("extract_chrono_date", extract_chrono_date);
+    c.bench_function("extract_chrono_datetime", extract_chrono_datetime);
+    c.bench_function("extract_chrono_time", extract_chrono_time);
+    c.bench_function("extract_chrono_timedelta", extract_chrono_timedelta);
+    c.bench_function("extract_jiff_date", extract_jiff_date);
+    c.bench_function("extract_jiff_datetime", extract_jiff_datetime);
+    c.bench_function("extract_jiff_time", extract_jiff_time);
+    c.bench_function("extract_jiff_timedelta", extract_jiff_timedelta);
 }
 
 criterion_group!(benches, criterion_benchmark);

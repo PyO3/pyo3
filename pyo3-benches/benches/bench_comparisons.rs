@@ -1,5 +1,6 @@
+mod bench_utils;
+
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
-use pyo3_benches::bench_name;
 
 use pyo3::{prelude::*, pyclass::CompareOp, Python};
 
@@ -62,12 +63,10 @@ fn bench_ordered_richcmp(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function(
-        &bench_name("ordered_dunder_methods"),
-        bench_ordered_dunder_methods,
-    );
-    c.bench_function(&bench_name("ordered_richcmp"), bench_ordered_richcmp);
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
+    c.bench_function("ordered_dunder_methods", bench_ordered_dunder_methods);
+    c.bench_function("ordered_richcmp", bench_ordered_richcmp);
 }
 
 criterion_group!(benches, criterion_benchmark);

@@ -1,8 +1,9 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
 use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 use num_bigint::{BigInt, BigUint};
-use pyo3_benches::bench_name;
 
 use pyo3::conversion::IntoPyObject;
 use pyo3::prelude::*;
@@ -56,7 +57,8 @@ fn into_biguint(bench: &mut Bencher<'_>, value: &BigUint) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     let bigint_cases = [
         ("small", BigInt::from(-42)),
         ("big_negative", -(BigInt::from(10u8).pow(300))),
@@ -72,38 +74,31 @@ fn criterion_benchmark(c: &mut Criterion) {
         ("huge", BigUint::from(10u8).pow(3000)),
     ];
 
-    c.bench_function(
-        &bench_name("extract_bigint_extract_fail"),
-        extract_bigint_extract_fail,
-    );
+    c.bench_function("extract_bigint_extract_fail", extract_bigint_extract_fail);
 
     for (name, value) in &bigint_cases {
-        c.bench_function(&bench_name(&format!("extract_bigint_{name}")), |b| {
+        c.bench_function(&format!("extract_bigint_{name}"), |b| {
             extract_bigint(b, value)
         });
     }
 
     c.bench_function(
-        &bench_name("extract_biguint_negative_fail"),
+        "extract_biguint_negative_fail",
         extract_biguint_negative_fail,
     );
 
     for (name, value) in &biguint_cases {
-        c.bench_function(&bench_name(&format!("extract_biguint_{name}")), |b| {
+        c.bench_function(&format!("extract_biguint_{name}"), |b| {
             extract_biguint(b, value)
         });
     }
 
     for (name, value) in &bigint_cases {
-        c.bench_function(&bench_name(&format!("into_bigint_{name}")), |b| {
-            into_bigint(b, value)
-        });
+        c.bench_function(&format!("into_bigint_{name}"), |b| into_bigint(b, value));
     }
 
     for (name, value) in &biguint_cases {
-        c.bench_function(&bench_name(&format!("into_biguint_{name}")), |b| {
-            into_biguint(b, value)
-        });
+        c.bench_function(&format!("into_biguint_{name}"), |b| into_biguint(b, value));
     }
 }
 
