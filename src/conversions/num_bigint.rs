@@ -262,6 +262,9 @@ impl<'py> FromPyObject<'_, 'py> for BigInt {
             num_owned = nb_index(&ob)?;
             num_owned.as_borrowed()
         };
+        if let Some(value) = num.compact_value() {
+            return Ok(BigInt::from(value));
+        }
         #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
         if is_30bit_layout(ob.py()) {
             return pylong_visit_digits(num.as_any().as_borrowed(), |negative, compact, digits| {
@@ -324,6 +327,13 @@ impl<'py> FromPyObject<'_, 'py> for BigUint {
             num_owned = nb_index(&ob)?;
             num_owned.as_borrowed()
         };
+        // a negative value is left to the code below to raise for
+        if let Some(value) = num
+            .compact_value()
+            .and_then(|value| usize::try_from(value).ok())
+        {
+            return Ok(BigUint::from(value));
+        }
         #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
         if is_30bit_layout(ob.py()) {
             return pylong_visit_digits(num.as_any().as_borrowed(), |negative, compact, digits| {
@@ -617,8 +627,8 @@ class C:
             let locals = PyDict::new(py);
             locals.set_item("index", index).unwrap();
             let ob = py.eval(c"index.C(10)", None, Some(&locals)).unwrap();
-            let _: BigInt = ob.extract().unwrap();
-            let _: BigUint = ob.extract().unwrap();
+            assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(10));
+            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(10u32));
         });
     }
 
@@ -628,6 +638,37 @@ class C:
             let zero: BigInt = 0i32.into_pyobject(py).unwrap().extract().unwrap();
             assert_eq!(zero, BigInt::from(0));
         })
+    }
+
+    #[test]
+    fn convert_one_digit_ints() {
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.run(c"class Sub(int): pass", None, Some(&locals))
+                .unwrap();
+            let sub = locals.get_item("Sub").unwrap();
+
+            // one digit holds up to 2**30 - 1
+            let limit = 1i64 << 30;
+            for value in [0, 1, -1, limit - 1, limit, 1 - limit, -limit] {
+                for ob in [
+                    value.into_pyobject(py).unwrap().into_any(),
+                    sub.call1((value,)).unwrap(),
+                ] {
+                    assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(value));
+                    match u64::try_from(value) {
+                        Ok(unsigned) => {
+                            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(unsigned))
+                        }
+                        Err(_) => assert!(ob.extract::<BigUint>().is_err()),
+                    }
+                }
+            }
+
+            let ob = true.into_pyobject(py).unwrap();
+            assert_eq!(ob.extract::<BigInt>().unwrap(), BigInt::from(1));
+            assert_eq!(ob.extract::<BigUint>().unwrap(), BigUint::from(1u32));
+        });
     }
 
     #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]

@@ -10,16 +10,19 @@ This method's signature must look like `__call__(<self>, ...) -> object` - here,
 The following pyclass is a basic decorator - its constructor takes a Python object as argument and calls that object when called.
 An equivalent Python implementation is linked at the end.
 
-An example crate containing this pyclass can be found [in the PyO3 GitHub repository](https://github.com/PyO3/pyo3/tree/main/examples/decorator)
+The [decorator recipe](https://github.com/PyO3/pyo3/tree/main/examples/recipes/decorator) contains this pyclass and its Python tests.
 
 ```rust,ignore
-{{#include ../../../examples/decorator/src/lib.rs}}
+{{#include ../../../examples/recipes/decorator/src/lib.rs}}
 ```
 
 Python code:
 
 ```python
-{{#include ../../../examples/decorator/tests/example.py}}
+from pyo3_pytests.decorator import Counter
+
+if __name__ == "__main__":
+{{#include ../../../examples/recipes/decorator/tests/test_decorator.py:counter_usage}}
 ```
 
 Output:

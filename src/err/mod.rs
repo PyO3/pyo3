@@ -333,7 +333,6 @@ impl PyErr {
     /// Use this function when the error is expected to have been set, for example from
     /// [PyErr::occurred] or by an error return value from a C FFI function.
     #[cfg_attr(debug_assertions, track_caller)]
-    #[inline]
     pub fn fetch(py: Python<'_>) -> PyErr {
         PyErr::take(py).unwrap_or_else(failed_to_fetch)
     }

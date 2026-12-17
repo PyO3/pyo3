@@ -112,9 +112,7 @@ fn is_runtime_3_10() -> bool {
         0 => false,
         1 => true,
         _ => {
-            // SAFETY: Python::version_info doesn't do anything that requires attached state
-            let version = unsafe { Python::attach_unchecked(|py| py.version_info()) };
-            let is_3_10 = version >= (3, 10);
+            let is_3_10 = crate::Python::version_info() >= (3, 10);
             IS_RUNTIME_3_10.store(is_3_10 as u8, Ordering::Relaxed);
             is_3_10
         }

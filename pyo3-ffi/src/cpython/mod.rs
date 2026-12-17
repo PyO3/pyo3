@@ -25,6 +25,12 @@ pub(crate) mod initconfig;
 pub(crate) mod listobject;
 #[cfg(Py_3_13)]
 pub(crate) mod lock;
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+pub(crate) mod longintrepr;
 pub(crate) mod longobject;
 #[cfg(not(GraalPy))]
 pub(crate) mod marshal;
@@ -77,6 +83,12 @@ pub use self::initconfig::*;
 pub use self::listobject::*;
 #[cfg(Py_3_13)]
 pub use self::lock::*;
+#[cfg(all(
+    Py_3_12,
+    target_pointer_width = "64",
+    not(any(PyPy, GraalPy, RustPython))
+))]
+pub use self::longintrepr::*;
 pub use self::longobject::*;
 #[cfg(not(GraalPy))]
 pub use self::marshal::*;

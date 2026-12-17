@@ -192,7 +192,7 @@ impl<T: PyClass> PyObjectInit<T> for PyClassInitializer<T> {
         #[cfg(not(Py_3_13))]
         let new_contents = {
             let mut new_contents = new_contents;
-            if eagerly_created_dict_possible::<T>(py) {
+            if eagerly_created_dict_possible::<T>() {
                 // SAFETY: `tp_alloc` zero-initializes the object, so the slot contains either
                 // zeroes (a valid empty slot value) or a valid owned pointer stored by the base
                 // `tp_new` through the type's `tp_dictoffset`.
@@ -220,23 +220,22 @@ impl<T: PyClass> PyObjectInit<T> for PyClassInitializer<T> {
 /// builds with a minimum version below 3.13 must check the interpreter version at runtime
 #[cfg(not(Py_3_13))]
 #[inline]
-fn eagerly_created_dict_possible<T: PyClassImpl>(py: Python<'_>) -> bool {
+fn eagerly_created_dict_possible<T: PyClassImpl>() -> bool {
     if core::mem::size_of::<T::Dict>() == 0 {
         return false;
     }
     cfg_select! {
         Py_LIMITED_API =>
         {
-            use crate::sync::PyOnceLock;
-            static IS_PYTHON_3_11_OR_3_12: PyOnceLock<bool> = PyOnceLock::new();
-            *IS_PYTHON_3_11_OR_3_12.get_or_init(py, || {
-                let version_info = py.version_info();
+            use once_cell::sync::OnceCell;
+            static IS_PYTHON_3_11_OR_3_12: OnceCell<bool> = OnceCell::new();
+            *IS_PYTHON_3_11_OR_3_12.get_or_init(|| {
+                let version_info = Python::version_info();
                 matches!((version_info.major, version_info.minor), (3, 11) | (3, 12))
             })
         }
         not(Py_LIMITED_API) =>
         {
-            let _ = py;
             cfg!(Py_3_11)
         }
     }
