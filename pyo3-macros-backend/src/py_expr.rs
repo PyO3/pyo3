@@ -26,6 +26,11 @@ pub enum PyExpr {
     IterNextReturnType(Type),
     /// The Python type `__anext__` yields, without the `Option` meaning `StopAsyncIteration`
     AsyncIterNextReturnType(Type),
+    /// The Python type `__new__` of the class `class` returns when the Rust function returns `returned`
+    NewReturnType {
+        class: Box<Type>,
+        returned: Box<Type>,
+    },
     /// The Python type matching the given Rust type
     Type(Type),
     /// A name
@@ -134,6 +139,18 @@ impl PyExpr {
     /// If self_type is set, self_type will replace Self in the given type
     pub fn from_async_iter_next_return_type(t: Type, self_type: Option<&Type>) -> Self {
         Self::AsyncIterNextReturnType(clean_type(t, self_type))
+    }
+
+    /// The type hint of what `__new__` of the class `self_type` returns when its Rust
+    /// implementation returns `t`: `typing.Self` if `t` initializes a new object, otherwise the
+    /// type hint of `t`
+    ///
+    /// self_type will replace Self in the given type
+    pub fn from_new_return_type(t: Type, self_type: &Type) -> Self {
+        Self::NewReturnType {
+            class: Box::new(clean_type(self_type.clone(), None)),
+            returned: Box::new(clean_type(t, Some(self_type))),
+        }
     }
 
     /// The type hint of the Rust type `PyTypeCheck` trait.
@@ -267,6 +284,18 @@ impl PyExpr {
                 StaticIdent::new("AsyncIterNextOutput"),
                 StaticIdent::new("AsyncIterNextTypeFallback"),
             ),
+            Self::NewReturnType { class, returned } => quote! {{
+                #[allow(
+                    unused_imports,
+                    reason = "the fallback trait is unused when the inherent consts apply"
+                )]
+                use #pyo3_crate_path::impl_::pymethods::NewOutputFallback as _;
+                #pyo3_crate_path::impl_::pymethods::new_output_type(
+                    #pyo3_crate_path::impl_::pymethods::NewObject::<#class, #returned>::VALUE
+                        || #pyo3_crate_path::impl_::pymethods::NewObjectInResult::<#class, #returned>::VALUE,
+                    #pyo3_crate_path::impl_::pymethods::NewReturned::<#returned>::OUTPUT_TYPE,
+                )
+            }},
             Self::Type(t) => {
                 quote! { <#t as #pyo3_crate_path::type_object::PyTypeCheck>::TYPE_HINT }
             }
