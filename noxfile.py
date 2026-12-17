@@ -1461,11 +1461,18 @@ def update_msrv_lockfiles(session: nox.Session):
 
 @nox.session(name="ffi-check")
 def ffi_check(session: nox.Session):
+    env = os.environ.copy()
+    if sys.platform == "win32" and sys.implementation.name == "graalpy":
+        import __graalpython__
+
+        # GraalPy's `python-native.dll` is in a separate directory to the regular `libdir`
+        env["PATH"] = os.pathsep.join((__graalpython__.capi_home, env.get("PATH", "")))
+
     # on windows, missing symbols are reported best at link time against a
     # proper import library, so running with raw dylib disabled gets the best
     # feedback. Exercise both paths.
-    no_raw_dylib_env = {**os.environ, "PYO3_USE_RAW_DYLIB": "0"}
-    raw_dylib_env = {**os.environ, "PYO3_USE_RAW_DYLIB": "1"}
+    no_raw_dylib_env = {**env, "PYO3_USE_RAW_DYLIB": "0"}
+    raw_dylib_env = {**env, "PYO3_USE_RAW_DYLIB": "1"}
     if sys.platform == "win32":
         # only relevant to run this on windows; the env var is ignored on
         # other platforms

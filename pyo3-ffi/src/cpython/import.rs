@@ -14,7 +14,7 @@ pub struct _inittab {
 }
 
 extern_libpython! {
-    #[cfg(not(PyPy))]
+    #[cfg(not(any(PyPy, GraalPy)))]
     pub static mut PyImport_Inittab: *mut _inittab;
 
     #[cfg(not(PyPy))]
@@ -35,7 +35,7 @@ pub struct _frozen {
 }
 
 extern_libpython! {
-    #[cfg(not(PyPy))]
+    #[cfg(not(any(PyPy, GraalPy)))]
     pub static mut PyImport_FrozenModules: *const _frozen;
 
     #[cfg(Py_3_14)]

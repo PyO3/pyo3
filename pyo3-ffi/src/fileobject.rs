@@ -29,10 +29,10 @@ extern_libpython! {
     #[cfg(not(Py_3_16))]
     #[deprecated(note = "Python 3.12")]
     pub static mut Py_FileSystemDefaultEncoding: *const c_char;
-    #[cfg(not(Py_3_16))]
+    #[cfg(all(not(Py_3_16), not(GraalPy)))]
     #[deprecated(note = "Python 3.12")]
     pub static mut Py_FileSystemDefaultEncodeErrors: *const c_char;
-    #[cfg(not(Py_3_16))]
+    #[cfg(all(not(Py_3_16), not(GraalPy)))]
     #[deprecated(note = "Python 3.12")]
     pub static mut Py_HasFileSystemDefaultEncoding: c_int;
     // skipped 3.12-deprecated Py_UTF8Mode
