@@ -1,7 +1,6 @@
 from .awaitable import IterAwaitable
 from _typeshed import Incomplete
-from typing import Final, Self, SupportsIndex, final
-from typing_extensions import disjoint_base
+from typing import Final, Self, SupportsIndex, disjoint_base, final
 
 __all__ = [
     "AssertingBaseClass",

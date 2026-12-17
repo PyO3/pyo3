@@ -22,6 +22,13 @@ mod pyfunctions;
 mod sequence;
 mod subclassing;
 
+#[path = "../../examples/recipes/decorator/src/lib.rs"]
+mod decorator;
+#[path = "../../examples/recipes/getitem/src/lib.rs"]
+mod getitem;
+#[path = "../../examples/recipes/word-count/src/lib.rs"]
+mod word_count;
+
 #[doc = include_str!("../MODULE_DOC.md")]
 #[pymodule]
 mod pyo3_pytests {
@@ -45,10 +52,10 @@ mod pyo3_pytests {
 
     #[pymodule_export]
     use {
-        awaitable::awaitable, comparisons::comparisons, consts::consts, dict_iter::dict_iter,
-        enums::enums, exception::exception, misc::misc, objstore::objstore, othermod::othermod,
-        pyclasses::pyclasses, pyfunctions::pyfunctions, sequence::sequence,
-        subclassing::subclassing,
+        awaitable::awaitable, comparisons::comparisons, consts::consts, decorator::decorator,
+        dict_iter::dict_iter, enums::enums, exception::exception, getitem::getitem, misc::misc,
+        objstore::objstore, othermod::othermod, pyclasses::pyclasses, pyfunctions::pyfunctions,
+        sequence::sequence, subclassing::subclassing, word_count::word_count,
     };
 
     #[cfg(feature = "experimental-inspect")]
@@ -73,9 +80,11 @@ mod pyo3_pytests {
         sys_modules.set_item("pyo3_pytests.consts", m.getattr("consts")?)?;
         #[cfg(not(Py_LIMITED_API))]
         sys_modules.set_item("pyo3_pytests.datetime", m.getattr("datetime")?)?;
+        sys_modules.set_item("pyo3_pytests.decorator", m.getattr("decorator")?)?;
         sys_modules.set_item("pyo3_pytests.dict_iter", m.getattr("dict_iter")?)?;
         sys_modules.set_item("pyo3_pytests.enums", m.getattr("enums")?)?;
         sys_modules.set_item("pyo3_pytests.exception", m.getattr("exception")?)?;
+        sys_modules.set_item("pyo3_pytests.getitem", m.getattr("getitem")?)?;
         sys_modules.set_item("pyo3_pytests.misc", m.getattr("misc")?)?;
         sys_modules.set_item("pyo3_pytests.objstore", m.getattr("objstore")?)?;
         sys_modules.set_item("pyo3_pytests.othermod", m.getattr("othermod")?)?;
@@ -84,6 +93,7 @@ mod pyo3_pytests {
         sys_modules.set_item("pyo3_pytests.pyfunctions", m.getattr("pyfunctions")?)?;
         sys_modules.set_item("pyo3_pytests.sequence", m.getattr("sequence")?)?;
         sys_modules.set_item("pyo3_pytests.subclassing", m.getattr("subclassing")?)?;
+        sys_modules.set_item("pyo3_pytests.word_count", m.getattr("word_count")?)?;
 
         Ok(())
     }

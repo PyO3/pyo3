@@ -15,6 +15,7 @@ pub struct PyListObject {
 }
 
 #[cfg(PyPy)]
+#[repr(C)]
 pub struct PyListObject {
     pub ob_base: PyObject,
 }

@@ -1,0 +1,1 @@
+Fix `#[pyclass(eq)]`, `#[pyclass(ord)]` and `#[pyclass(eq_int)]` failing to compile when the options are passed in from the caller of a `macro_rules!` macro that emits the `#[pyclass(...)]` attribute.

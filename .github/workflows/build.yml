@@ -57,7 +57,7 @@ jobs:
           check-latest: true
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           # workaround for the above, only available for 3.9
           python-version: ${{ inputs.os == 'macos-latest' && contains(fromJSON('["3.9"]'), inputs.python-version) && inputs.python-architecture == 'x64' && format('cpython-{0}-macos-x86-64', inputs.python-version) || '' }}
@@ -91,8 +91,8 @@ jobs:
         run: echo LD_LIBRARY_PATH=${pythonLocation}/lib >> $GITHUB_ENV
 
       - if: inputs.rust == inputs.MSRV
-        name: Prepare MSRV package versions
-        run: uv run --isolated --only-group nox nox -s set-msrv-package-versions
+        name: Use MSRV lockfile
+        run: uv run --isolated --only-group nox nox -s use-msrv-lockfile
 
       - if: inputs.rust != 'stable'
         name: Ignore changed error messages for ui tests (still run for coverage)
@@ -117,6 +117,13 @@ jobs:
 
       - uses: $/.github/actions/prepare-coverage
         if: ${{ inputs.os != 'windows-11-arm' }} # https://github.com/rust-lang/rust/issues/150123
+
+      # The idea is to prevent any unwanted dependencies from entering the build
+      - name: Fetch locked dependencies for offline builds
+        shell: bash
+        run: |
+          cargo fetch --locked
+          echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
 
       - name: Build docs
         run: uv run --isolated --only-group nox nox -s docs

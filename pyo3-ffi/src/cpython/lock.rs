@@ -2,7 +2,7 @@
 use core::ffi::c_int;
 use core::sync::atomic::AtomicU8;
 
-#[repr(transparent)]
+#[repr(C)]
 #[derive(Debug)]
 pub struct PyMutex {
     pub(crate) _bits: AtomicU8,

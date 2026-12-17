@@ -2313,7 +2313,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Option<TokenStream>> {
     let Ctx { pyo3_path, .. } = ctx;
 
-    let Some(eq) = options.eq else {
+    if options.eq.is_none() {
         if let Some(eq_int) = options.eq_int {
             bail_spanned!(eq_int.span() => "The `eq_int` option requires the `eq` option.");
         }
@@ -2321,16 +2321,12 @@ fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Optio
             bail_spanned!(ord.span() => "The `ord` option requires the `eq` option.");
         }
         return Ok(None);
-    };
+    }
 
-    Ok(Some(if let Some(ord) = options.ord {
-        quote_spanned! { ord.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op)
-        }
+    Ok(Some(if options.ord.is_some() {
+        quote! { #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op) }
     } else {
-        quote_spanned! { eq.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op)
-        }
+        quote! { #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op) }
     }))
 }
 
@@ -2346,8 +2342,8 @@ fn pyclass_richcmp_simple_enum(
         return Ok((None, None));
     };
 
-    let eq = options.eq.map(|eq| {
-        quote_spanned! { eq.span() =>
+    let eq = options.eq.map(|_| {
+        quote! {
             let self_val = self;
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
                 let other = &*other;
@@ -2356,8 +2352,8 @@ fn pyclass_richcmp_simple_enum(
         }
     });
 
-    let eq_int = options.eq_int.map(|eq_int| {
-        quote_spanned! { eq_int.span() =>
+    let eq_int = options.eq_int.map(|_| {
+        quote! {
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#repr_type>(other) {
                 let self_val = &self.__pyo3__int__();
                 let other = &other;
@@ -2495,7 +2491,7 @@ fn pyclass_hash(
             #[cfg(wip_feature_std)]
             let mut hash_impl = parse_quote_spanned! { opt.span() =>
                 fn __pyo3__generated____hash__(&self) -> u64 {
-                    let mut s = std::collections::hash_map::DefaultHasher::new();
+                    let mut s = ::std::collections::hash_map::DefaultHasher::new();
                     ::core::hash::Hash::hash(self, &mut s);
                     ::core::hash::Hasher::finish(&s)
                 }
@@ -2783,6 +2779,9 @@ impl<'a> PyClassImplsBuilder<'a> {
 
         let is_basetype = is_basetype.then(|| quote! { const IS_BASETYPE: bool = true; });
         let is_subclass_const = is_subclass.then(|| quote! { const IS_SUBCLASS: bool = true; });
+        let has_freelist = self.attr.options.freelist.is_some().then(|| {
+            quote! { const HAS_FREELIST: bool = true; }
+        });
         let is_mapping = is_mapping.then(|| quote! { const IS_MAPPING: bool = true; });
         let is_sequence = is_sequence.then(|| quote! { const IS_SEQUENCE: bool = true; });
         let is_immutable_type =
@@ -3017,6 +3016,7 @@ impl<'a> PyClassImplsBuilder<'a> {
                 #module
                 #is_basetype
                 #is_subclass_const
+                #has_freelist
                 #is_mapping
                 #is_sequence
                 #is_immutable_type

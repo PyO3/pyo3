@@ -54,6 +54,7 @@ pub struct PyFunctionObject {
 }
 
 #[cfg(GraalPy)]
+#[repr(C)]
 pub struct PyFunctionObject {
     pub ob_base: PyObject,
 }

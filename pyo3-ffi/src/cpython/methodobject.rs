@@ -4,6 +4,7 @@ use crate::{METH_METHOD, METH_STATIC, PyCFunctionObject, PyMethodDefPointer};
 use core::ffi::c_int;
 
 #[cfg(not(GraalPy))]
+#[repr(C)]
 pub struct PyCMethodObject {
     pub func: PyCFunctionObject,
     pub mm_class: *mut PyTypeObject,
