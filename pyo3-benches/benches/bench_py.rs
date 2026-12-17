@@ -1,4 +1,4 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, BatchSize, Bencher, Criterion};
+use codspeed_criterion_compat::{BatchSize, Bencher, Criterion};
 
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -112,5 +112,4 @@ fn criterion_benchmark(c: &mut Criterion) {
     );
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

@@ -6,6 +6,9 @@ authors = ["PyO3 Project and Contributors <https://github.com/PyO3>"]
 edition = "2024"
 publish = false
 
+[lib]
+bench = false
+
 [dependencies]
 pyo3 = { path = "../", features = ["auto-initialize", "full"] }
 
@@ -20,9 +23,6 @@ jiff = "1.0"
 num-bigint = "0.4.3"
 rust_decimal = { version = "1.0.0", default-features = false }
 hashbrown = "0.17"
-
-[features]
-abi3 = ["pyo3/abi3"]
 
 [[bench]]
 name = "bench_any"

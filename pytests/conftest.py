@@ -10,6 +10,29 @@ if FREE_THREADED_BUILD:
     gil_enabled_at_start = sys._is_gil_enabled()
 
 
+class _AbiTestIds:
+    def __init__(self, abi):
+        self.abi = abi
+
+    @pytest.fixture(autouse=True)
+    def _pyo3_abi(self):
+        """Provide a parameter for labelling stable-ABI test IDs."""
+
+    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    def pytest_generate_tests(self, metafunc):
+        outcome = yield
+        # Run after the normal parametrization hooks so the ABI appears last.
+        if self.abi is not None and outcome.excinfo is None:
+            metafunc.parametrize("_pyo3_abi", [self.abi], ids=[self.abi])
+
+
+def pytest_configure(config):
+    from pyo3_pytests import STABLE_ABI
+
+    # Register globally so tests outside pytests/ get the same ABI label.
+    config.pluginmanager.register(_AbiTestIds(STABLE_ABI))
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     if FREE_THREADED_BUILD and not gil_enabled_at_start and sys._is_gil_enabled():
         tr = terminalreporter

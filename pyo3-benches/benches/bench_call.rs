@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion};
 
 use pyo3::ffi::c_str;
 use pyo3::prelude::*;
@@ -194,5 +194,4 @@ fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("call_method_one_arg", bench_call_method_one_arg);
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

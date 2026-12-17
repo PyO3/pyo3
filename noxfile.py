@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import functools
 import io
 import json
@@ -445,13 +446,27 @@ def bench(session: nox.Session) -> bool:
 
 
 @nox.session()
-def codspeed(session: nox.Session) -> bool:
-    # rust benchmarks
-    os.chdir(PYO3_DIR / "pyo3-benches")
-    _run_cargo(session, "codspeed", "build")
+def codspeed(session: nox.Session) -> None:
+    codspeed_rust(session)
+    codspeed_python(session)
+
+
+@nox.session(name="codspeed-rust", venv_backend="none")
+def codspeed_rust(session: nox.Session) -> None:
+    session.chdir(PYO3_DIR / "pyo3-benches")
+    _run_cargo(session, "codspeed", "build", *session.posargs)
     _run_cargo(session, "codspeed", "run")
-    # python benchmarks
-    os.chdir(PYO3_DIR / "pytests")
+
+
+@nox.session(name="codspeed-python")
+def codspeed_python(session: nox.Session) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--features")
+    args = parser.parse_args(session.posargs)
+
+    session.chdir(PYO3_DIR / "pytests")
+    if args.features:
+        session.env["MATURIN_PEP517_ARGS"] = f"--features={args.features}"
     session.install(".[dev]", "pytest-codspeed")
     _run(session, "pytest", "--codspeed", external=True)
 

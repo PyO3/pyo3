@@ -2,9 +2,9 @@ import datetime as pdt
 import struct
 import sys
 
-import pyo3_pytests.datetime as rdt
 import pytest
 
+rdt = pytest.importorskip("pyo3_pytests.datetime")
 hypothesis = pytest.importorskip("hypothesis")
 st = pytest.importorskip("hypothesis.strategies")
 

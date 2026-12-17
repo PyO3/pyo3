@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
+use codspeed_criterion_compat::{Bencher, Criterion};
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDate, PyDateAccess, PyDateTime, PyDelta, PyDeltaAccess, PyTime, PyTimeAccess};
@@ -149,5 +149,4 @@ fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("extract_jiff_timedelta", extract_jiff_timedelta);
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

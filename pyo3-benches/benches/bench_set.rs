@@ -1,4 +1,4 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion};
 
 use pyo3::types::PySet;
 use pyo3::{prelude::*, IntoPyObjectExt};
@@ -63,5 +63,4 @@ fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("extract_hashbrown_set", extract_hashbrown_set);
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

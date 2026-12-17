@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion};
 
 use pyo3::types::IntoPyDict;
 use pyo3::{prelude::*, types::PyMapping};
@@ -113,5 +113,4 @@ fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("extract_hashbrown_map", extract_hashbrown_map);
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

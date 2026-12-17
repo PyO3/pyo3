@@ -1,8 +1,9 @@
 import datetime as pdt
 import re
 
-import pyo3_pytests.datetime as rdt
 import pytest
+
+rdt = pytest.importorskip("pyo3_pytests.datetime")
 
 
 # Constants

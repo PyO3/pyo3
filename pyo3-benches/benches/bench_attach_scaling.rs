@@ -1,4 +1,4 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Criterion};
+use codspeed_criterion_compat::Criterion;
 
 // Attaching drains the deferred-decref pool behind a process-global mutex, which serializes
 // attaches across threads.
@@ -106,5 +106,4 @@ fn criterion_benchmark(_c: &mut Criterion) {
     scaling::benchmarks(_c);
 }
 
-criterion_group!(benches, criterion_benchmark);
-criterion_main!(benches);
+pyo3_benches::benchmark_main!(criterion_benchmark);

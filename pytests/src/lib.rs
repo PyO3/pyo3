@@ -65,6 +65,15 @@ mod pyo3_pytests {
     #[pymodule_export]
     const NO_STD: bool = cfg!(not(wip_feature_std));
 
+    #[pymodule_export]
+    const STABLE_ABI: Option<&str> = if !cfg!(Py_LIMITED_API) {
+        None
+    } else if cfg!(Py_GIL_DISABLED) {
+        Some("abi3t")
+    } else {
+        Some("abi3")
+    };
+
     // Inserting to sys.modules allows importing submodules nicely from Python
     // e.g. import pyo3_pytests.buf_and_str as bas
     #[pymodule_init]
