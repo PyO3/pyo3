@@ -14,23 +14,20 @@ class _AbiTestIds:
     def __init__(self, abi):
         self.abi = abi
 
-    @pytest.fixture(autouse=True)
-    def _pyo3_abi(self):
-        """Provide a parameter for labelling stable-ABI test IDs."""
-
-    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    @pytest.hookimpl(trylast=True)
     def pytest_generate_tests(self, metafunc):
-        outcome = yield
-        # Run after the normal parametrization hooks so the ABI appears last.
-        if self.abi is not None and outcome.excinfo is None:
-            metafunc.parametrize("_pyo3_abi", [self.abi], ids=[self.abi])
+        metafunc.parametrize((), [pytest.param(id=self.abi)])
 
 
 def pytest_configure(config):
+    if not config.getoption("--codspeed", default=False):
+        return
+
     from pyo3_pytests import STABLE_ABI
 
-    # Register globally so tests outside pytests/ get the same ABI label.
-    config.pluginmanager.register(_AbiTestIds(STABLE_ABI))
+    if STABLE_ABI is not None:
+        # Register globally to include the example tests outside pytests/.
+        config.pluginmanager.register(_AbiTestIds(STABLE_ABI))
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
