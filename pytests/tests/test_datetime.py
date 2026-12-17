@@ -1,9 +1,14 @@
 import datetime as pdt
 import re
 
+import pyo3_pytests.datetime as rdt
 import pytest
+from pyo3_pytests import STABLE_ABI
 
-rdt = pytest.importorskip("pyo3_pytests.datetime")
+requires_tz_subclassing = pytest.mark.skipif(
+    STABLE_ABI == "abi3" and not hasattr(rdt, "TzClass"),
+    reason="subclassing native types with abi3 requires targeting Python 3.12 or newer",
+)
 
 
 # Constants
@@ -182,6 +187,7 @@ def test_delta_err(args, err_type):
         rdt.make_delta(*args)
 
 
+@requires_tz_subclassing
 def test_tz_class():
     tzi = rdt.TzClass()
 
@@ -192,6 +198,7 @@ def test_tz_class():
     assert dt.dst() is None
 
 
+@requires_tz_subclassing
 def test_tz_class_introspection():
     tzi = rdt.TzClass()
 

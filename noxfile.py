@@ -434,7 +434,7 @@ def _clippy_additional_workspaces(session: nox.Session) -> bool:
             # in cross-compile we need a Python version for `pyo3-ffi` build script,
             # this is the simplest way to hack one in
             env.setdefault("PYO3_CROSS_PYTHON_VERSION", PY_VERSIONS[-1])
-        _run_cargo(session, "clippy", _BENCHES, env=env)
+        _run_cargo(session, "clippy", _BENCHES, "--workspace", "--all-targets", env=env)
     except Exception:
         success = False
 
