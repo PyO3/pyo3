@@ -85,6 +85,10 @@ name = "bench_pyclass"
 harness = false
 
 [[bench]]
+name = "bench_refcount"
+harness = false
+
+[[bench]]
 name = "bench_set"
 harness = false
 
