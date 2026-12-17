@@ -105,8 +105,6 @@ impl_slots! {
 fn is_runtime_3_10() -> bool {
     use core::sync::atomic::{AtomicU8, Ordering};
 
-    use crate::Python;
-
     static IS_RUNTIME_3_10: AtomicU8 = AtomicU8::new(3);
     match IS_RUNTIME_3_10.load(Ordering::Relaxed) {
         0 => false,
