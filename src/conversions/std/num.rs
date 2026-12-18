@@ -93,7 +93,7 @@ macro_rules! extract_int {
             }
         };
         // checking for subclass of `int` just checks a bit in the type object
-        if let Ok(long) = $obj.cast::<crate::types::PyInt>() {
+        if let Some(long) = $obj.cast_or_none::<crate::types::PyInt>() {
             from_int(&long)
         } else if cfg!(Py_3_10) && !$force_index_call {
             err_if_invalid_value($obj.py(), $error_val, unsafe { $pylong_as($obj.as_ptr()) })
@@ -273,13 +273,12 @@ impl<'py> FromPyObject<'_, 'py> for u8 {
         obj: Borrowed<'_, 'py, PyAny>,
         _: crate::conversion::private::Token,
     ) -> Option<impl FromPyObjectSequence<Target = u8>> {
-        if let Ok(bytes) = obj.cast::<PyBytes>() {
-            Some(BytesSequenceExtractor::Bytes(bytes))
-        } else if let Ok(byte_array) = obj.cast::<PyByteArray>() {
-            Some(BytesSequenceExtractor::ByteArray(byte_array))
-        } else {
-            None
-        }
+        obj.cast_or_none::<PyBytes>()
+            .map(BytesSequenceExtractor::Bytes)
+            .or_else(|| {
+                obj.cast_or_none::<PyByteArray>()
+                    .map(BytesSequenceExtractor::ByteArray)
+            })
     }
 }
 
