@@ -1,9 +1,8 @@
-use crate::platform::prelude::*;
+use crate::{PyTypeCheck, platform::prelude::*, py_format};
 use alloc::borrow::Cow;
 
 use crate::{
-    Borrowed, Bound, IntoPyObjectExt, Py, PyAny, PyErr, PyErrArguments, PyTypeInfo, Python,
-    exceptions,
+    Borrowed, Bound, Py, PyAny, PyErr, PyErrArguments, PyTypeInfo, Python, exceptions,
     types::{
         PyAnyMethods, PyNone, PyStringMethods, PyTuple, PyTupleMethods, PyType, PyTypeMethods,
     },
@@ -16,7 +15,34 @@ pub struct CastError<'a, 'py> {
     from: Borrowed<'a, 'py, PyAny>,
     /// The type we tried (and failed) to convert to.
     /// (see `PyTypeCheck::classinfo_object`)
-    classinfo: Bound<'py, PyAny>,
+    classinfo: ClassInfo<'py>,
+}
+
+enum ClassInfo<'py> {
+    Object(Bound<'py, PyAny>),
+    Callable(Python<'py>, fn(Python<'py>) -> Bound<'py, PyAny>),
+}
+
+impl<'py> ClassInfo<'py> {
+    fn to_cow(&self) -> Cow<'_, Bound<'py, PyAny>> {
+        match self {
+            ClassInfo::Object(obj) => Cow::Borrowed(obj),
+            ClassInfo::Callable(py, get_classinfo) => Cow::Owned(get_classinfo(*py)),
+        }
+    }
+
+    fn resolve(self) -> Bound<'py, PyAny> {
+        match self {
+            ClassInfo::Object(obj) => obj,
+            ClassInfo::Callable(py, get_classinfo) => get_classinfo(py),
+        }
+    }
+}
+
+impl core::fmt::Debug for ClassInfo<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> Result<(), core::fmt::Error> {
+        self.to_cow().as_ref().fmt(f)
+    }
 }
 
 impl<'a, 'py> CastError<'a, 'py> {
@@ -28,7 +54,18 @@ impl<'a, 'py> CastError<'a, 'py> {
     /// objects, tuples of `type` objects, or `typing.Union` instances.
     #[inline]
     pub fn new(from: Borrowed<'a, 'py, PyAny>, classinfo: Bound<'py, PyAny>) -> Self {
-        Self { from, classinfo }
+        Self {
+            from,
+            classinfo: ClassInfo::Object(classinfo),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn for_target<T: PyTypeCheck>(from: Borrowed<'a, 'py, PyAny>) -> Self {
+        Self {
+            from,
+            classinfo: ClassInfo::Callable(from.py(), T::classinfo_object),
+        }
     }
 }
 
@@ -39,7 +76,7 @@ impl<'a, 'py> CastError<'a, 'py> {
 #[derive(Debug)]
 pub struct CastIntoError<'py> {
     from: Bound<'py, PyAny>,
-    classinfo: Bound<'py, PyAny>,
+    classinfo: ClassInfo<'py>,
 }
 
 impl<'py> CastIntoError<'py> {
@@ -49,7 +86,18 @@ impl<'py> CastIntoError<'py> {
     /// Equivalent to [`CastError::new`] for owned objects.
     #[inline]
     pub fn new(from: Bound<'py, PyAny>, classinfo: Bound<'py, PyAny>) -> Self {
-        Self { from, classinfo }
+        Self {
+            from,
+            classinfo: ClassInfo::Object(classinfo),
+        }
+    }
+
+    pub(crate) fn for_target<T: PyTypeCheck>(from: Bound<'py, PyAny>) -> Self {
+        let py = from.py();
+        Self {
+            from,
+            classinfo: ClassInfo::Callable(py, T::classinfo_object),
+        }
     }
 
     /// Consumes this `CastIntoError` and returns the original object, allowing continued
@@ -68,15 +116,19 @@ struct CastErrorArguments {
 
 impl PyErrArguments for CastErrorArguments {
     fn arguments(self, py: Python<'_>) -> Py<PyAny> {
-        format!(
+        let from = self.from.into_bound(py);
+        let classinfo = self.classinfo.into_bound(py);
+        py_format!(
+            py,
             "{}",
             DisplayCastError {
-                from: &self.from.into_bound(py),
-                classinfo: &self.classinfo.into_bound(py),
+                from: &from,
+                classinfo: &classinfo,
             }
         )
-        .into_py_any(py)
         .expect("failed to create Python string")
+        .into_any()
+        .unbind()
     }
 }
 
@@ -85,7 +137,7 @@ impl core::convert::From<CastError<'_, '_>> for PyErr {
     fn from(err: CastError<'_, '_>) -> PyErr {
         let args = CastErrorArguments {
             from: err.from.to_owned().unbind(),
-            classinfo: err.classinfo.unbind(),
+            classinfo: err.classinfo.resolve().unbind(),
         };
 
         exceptions::PyTypeError::new_err(args)
@@ -98,7 +150,7 @@ impl core::fmt::Display for CastError<'_, '_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> Result<(), core::fmt::Error> {
         DisplayCastError {
             from: &self.from,
-            classinfo: &self.classinfo,
+            classinfo: &self.classinfo.to_cow(),
         }
         .fmt(f)
     }
@@ -109,7 +161,7 @@ impl core::convert::From<CastIntoError<'_>> for PyErr {
     fn from(err: CastIntoError<'_>) -> PyErr {
         let args = CastErrorArguments {
             from: err.from.to_owned().unbind(),
-            classinfo: err.classinfo.unbind(),
+            classinfo: err.classinfo.resolve().unbind(),
         };
 
         exceptions::PyTypeError::new_err(args)
@@ -122,7 +174,7 @@ impl core::fmt::Display for CastIntoError<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> Result<(), core::fmt::Error> {
         DisplayCastError {
             from: &self.from.to_owned(),
-            classinfo: &self.classinfo,
+            classinfo: &self.classinfo.to_cow(),
         }
         .fmt(f)
     }
