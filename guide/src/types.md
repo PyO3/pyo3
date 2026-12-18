@@ -355,6 +355,20 @@ assert_eq!((x, y, z), (1, 2, 3));
 To avoid copying data, [`#[pyclass]`][pyclass] types can directly reference Rust data stored within the Python objects without needing to `.extract()`.
 See the [corresponding documentation in the class section of the guide](./class.md#bound-and-interior-mutability) for more detail.
 
+### Extracting Python-backed strings and bytes
+
+[`PyBackedStr`][PyBackedStr] and [`PyBackedBytes`][PyBackedBytes] provide access to string and byte data without necessarily copying it into Rust-owned memory.
+They implement `Deref` to `str` and `[u8]`, respectively, and can be extracted from Python objects using `.extract::<PyBackedStr>()` and `.extract::<PyBackedBytes>()`.
+
+`PyBackedBytes` extracts data from Python `bytes` without copying, but copies the contents of a `bytearray` because it is mutable.
+
+These types own their backing storage, avoiding the lifetime restrictions associated with extracting borrowed `&str` and `&[u8]` references.
+On `abi3` builds targeting Python versions older than 3.10, `.extract::<&str>()` is unavailable, but `PyBackedStr` can be used instead.
+Extraction in this case copies the string into a Python `bytes` object containing its UTF-8 representation.
+
+Both types implement `IntoPyObject`, converting back to Python `str` and `bytes`, respectively.
+A `PyBackedBytes` extracted from a `bytearray` is also converted back to `bytes`.
+
 [Bound]: {{#PYO3_DOCS_URL}}/pyo3/struct.Bound.html
 [`Bound::unbind`]: {{#PYO3_DOCS_URL}}/pyo3/struct.Bound.html#method.unbind
 [Py]: {{#PYO3_DOCS_URL}}/pyo3/struct.Py.html
@@ -371,3 +385,5 @@ See the [corresponding documentation in the class section of the guide](./class.
 [Drop]: https://doc.rust-lang.org/std/ops/trait.Drop.html
 [PyAny]: {{#PYO3_DOCS_URL}}/pyo3/types/struct.PyAny.html
 [`FromPyObject`]: {{#PYO3_DOCS_URL}}/pyo3/conversion/trait.FromPyObject.html
+[PyBackedStr]: {{#PYO3_DOCS_URL}}/pyo3/pybacked/struct.PyBackedStr.html
+[PyBackedBytes]: {{#PYO3_DOCS_URL}}/pyo3/pybacked/struct.PyBackedBytes.html
