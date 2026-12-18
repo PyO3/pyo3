@@ -1,6 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 use num_bigint::{BigInt, BigUint};
 
 use pyo3::conversion::IntoPyObject;
@@ -55,7 +57,8 @@ fn into_biguint(bench: &mut Bencher<'_>, value: &BigUint) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     let bigint_cases = [
         ("small", BigInt::from(-42)),
         ("big_negative", -(BigInt::from(10u8).pow(300))),
@@ -74,13 +77,20 @@ fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("extract_bigint_extract_fail", extract_bigint_extract_fail);
 
     for (name, value) in &bigint_cases {
-        c.bench_function(&format!("extract_bigint_{name}"), |b| extract_bigint(b, value));
+        c.bench_function(&format!("extract_bigint_{name}"), |b| {
+            extract_bigint(b, value)
+        });
     }
 
-    c.bench_function("extract_biguint_negative_fail", extract_biguint_negative_fail);
+    c.bench_function(
+        "extract_biguint_negative_fail",
+        extract_biguint_negative_fail,
+    );
 
     for (name, value) in &biguint_cases {
-        c.bench_function(&format!("extract_biguint_{name}"), |b| extract_biguint(b, value));
+        c.bench_function(&format!("extract_biguint_{name}"), |b| {
+            extract_biguint(b, value)
+        });
     }
 
     for (name, value) in &bigint_cases {

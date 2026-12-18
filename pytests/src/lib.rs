@@ -7,7 +7,6 @@ mod awaitable;
 mod buf_and_str;
 mod comparisons;
 mod consts;
-#[cfg(not(Py_LIMITED_API))]
 mod datetime;
 mod dict_iter;
 mod enums;
@@ -38,10 +37,6 @@ mod pyo3_pytests {
     #[pymodule_export]
     use buf_and_str::buf_and_str;
 
-    #[cfg(not(Py_LIMITED_API))]
-    #[pymodule_export]
-    use datetime::datetime;
-
     #[cfg(wip_feature_std)]
     #[pymodule_export]
     use path::path;
@@ -52,10 +47,11 @@ mod pyo3_pytests {
 
     #[pymodule_export]
     use {
-        awaitable::awaitable, comparisons::comparisons, consts::consts, decorator::decorator,
-        dict_iter::dict_iter, enums::enums, exception::exception, getitem::getitem, misc::misc,
-        objstore::objstore, othermod::othermod, pyclasses::pyclasses, pyfunctions::pyfunctions,
-        sequence::sequence, subclassing::subclassing, word_count::word_count,
+        awaitable::awaitable, comparisons::comparisons, consts::consts, datetime::datetime,
+        decorator::decorator, dict_iter::dict_iter, enums::enums, exception::exception,
+        getitem::getitem, misc::misc, objstore::objstore, othermod::othermod, pyclasses::pyclasses,
+        pyfunctions::pyfunctions, sequence::sequence, subclassing::subclassing,
+        word_count::word_count,
     };
 
     #[cfg(feature = "experimental-inspect")]
@@ -64,6 +60,15 @@ mod pyo3_pytests {
 
     #[pymodule_export]
     const NO_STD: bool = cfg!(not(wip_feature_std));
+
+    #[pymodule_export]
+    const STABLE_ABI: Option<&str> = if !cfg!(Py_LIMITED_API) {
+        None
+    } else if cfg!(Py_GIL_DISABLED) {
+        Some("abi3t")
+    } else {
+        Some("abi3")
+    };
 
     // Inserting to sys.modules allows importing submodules nicely from Python
     // e.g. import pyo3_pytests.buf_and_str as bas
@@ -78,7 +83,6 @@ mod pyo3_pytests {
         sys_modules.set_item("pyo3_pytests.buf_and_str", m.getattr("buf_and_str")?)?;
         sys_modules.set_item("pyo3_pytests.comparisons", m.getattr("comparisons")?)?;
         sys_modules.set_item("pyo3_pytests.consts", m.getattr("consts")?)?;
-        #[cfg(not(Py_LIMITED_API))]
         sys_modules.set_item("pyo3_pytests.datetime", m.getattr("datetime")?)?;
         sys_modules.set_item("pyo3_pytests.decorator", m.getattr("decorator")?)?;
         sys_modules.set_item("pyo3_pytests.dict_iter", m.getattr("dict_iter")?)?;

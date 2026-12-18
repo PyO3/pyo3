@@ -1,4 +1,6 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, BatchSize, Bencher, Criterion};
+mod bench_utils;
+
+use codspeed_criterion_compat::{BatchSize, Bencher, Criterion, criterion_group, criterion_main};
 use pyo3::conversion::IntoPyObjectExt;
 use pyo3::types::PyInt;
 use pyo3::{impl_::pyclass::LazyTypeObject, prelude::*};
@@ -45,7 +47,8 @@ pub fn first_time_init(b: &mut Bencher<'_>) {
     });
 }
 
-pub fn bench_pyclass(c: &mut Criterion) {
+pub fn bench_pyclass(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("bench_pyclass_create", |b| {
         Python::attach(|py| {
             b.iter_batched(
@@ -88,10 +91,10 @@ pub fn bench_pyclass(c: &mut Criterion) {
     });
 }
 
-fn bench_first_time_init(c: &mut Criterion) {
+fn bench_first_time_init(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("first_time_init", first_time_init);
 }
 
 criterion_group!(benches, bench_first_time_init, bench_pyclass);
-
 criterion_main!(benches);

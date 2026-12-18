@@ -1,11 +1,12 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+mod bench_utils;
+
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::types::PySet;
-use pyo3::{prelude::*, IntoPyObjectExt};
-use std::{
-    collections::{BTreeSet, HashSet},
-    hint::black_box,
-};
+use pyo3::{IntoPyObjectExt, prelude::*};
+#[cfg(wip_feature_std)]
+use std::collections::HashSet;
+use std::{collections::BTreeSet, hint::black_box};
 
 fn set_new(b: &mut Bencher<'_>) {
     Python::attach(|py| {
@@ -31,6 +32,7 @@ fn iter_set(b: &mut Bencher<'_>) {
     });
 }
 
+#[cfg(wip_feature_std)]
 fn extract_hashset(b: &mut Bencher<'_>) {
     Python::attach(|py| {
         const LEN: usize = 100_000;
@@ -55,9 +57,11 @@ fn extract_hashbrown_set(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("set_new", set_new);
     c.bench_function("iter_set", iter_set);
+    #[cfg(wip_feature_std)]
     c.bench_function("extract_hashset", extract_hashset);
     c.bench_function("extract_btreeset", extract_btreeset);
     c.bench_function("extract_hashbrown_set", extract_hashbrown_set);

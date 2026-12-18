@@ -1,4 +1,6 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+mod bench_utils;
+
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 use pyo3::{py_format, Python};
 use std::hint::black_box;
 
@@ -19,7 +21,8 @@ fn format_complex(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("format_simple", format_simple);
     c.bench_function("format_complex", format_complex);
 }

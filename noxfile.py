@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import functools
 import io
 import json
@@ -420,18 +421,26 @@ def _clippy(
 
 def _clippy_additional_workspaces(session: nox.Session) -> bool:
     # pyo3-benches and pyo3-ffi-check are in isolated workspaces so that their
-    # dependencies do not interact with MSRV
+    # dependencies do not interact with MSRV.
 
     success = True
+
+    target = os.environ.get("CARGO_BUILD_TARGET")
+    native = target is None or _get_rust_default_target() == target
+
     try:
-        _run_cargo(session, "clippy", _BENCHES)
+        env = os.environ.copy()
+        if not native:
+            # in cross-compile we need a Python version for `pyo3-ffi` build script,
+            # this is the simplest way to hack one in
+            env.setdefault("PYO3_CROSS_PYTHON_VERSION", PY_VERSIONS[-1])
+        _run_cargo(session, "clippy", _BENCHES, "--workspace", "--all-targets", env=env)
     except Exception:
         success = False
 
     # Run pyo3-ffi-check only on when not cross-compiling, because it needs to
     # have Python headers to feed to bindgen which gets messy when cross-compiling.
-    target = os.environ.get("CARGO_BUILD_TARGET")
-    if target is None or _get_rust_default_target() == target:
+    if native:
         try:
             _run_cargo(session, "clippy", _FFI_CHECK, "--workspace", "--all-targets")
         except Exception:
@@ -445,13 +454,27 @@ def bench(session: nox.Session) -> bool:
 
 
 @nox.session()
-def codspeed(session: nox.Session) -> bool:
-    # rust benchmarks
-    os.chdir(PYO3_DIR / "pyo3-benches")
-    _run_cargo(session, "codspeed", "build")
+def codspeed(session: nox.Session) -> None:
+    codspeed_rust(session)
+    codspeed_python(session)
+
+
+@nox.session(name="codspeed-rust", venv_backend="none")
+def codspeed_rust(session: nox.Session) -> None:
+    session.chdir(PYO3_DIR / "pyo3-benches")
+    _run_cargo(session, "codspeed", "build", *session.posargs)
     _run_cargo(session, "codspeed", "run")
-    # python benchmarks
-    os.chdir(PYO3_DIR / "pytests")
+
+
+@nox.session(name="codspeed-python")
+def codspeed_python(session: nox.Session) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--features")
+    args = parser.parse_args(session.posargs)
+
+    session.chdir(PYO3_DIR / "pytests")
+    if args.features:
+        session.env["MATURIN_PEP517_ARGS"] = f"--features={args.features}"
     session.install(".[dev]", "pytest-codspeed")
     _run(session, "pytest", "--codspeed", external=True)
 

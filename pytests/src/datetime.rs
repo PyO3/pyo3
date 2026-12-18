@@ -178,9 +178,11 @@ fn get_time_tzinfo<'py>(dt: &Bound<'py, PyTime>) -> Option<Bound<'py, PyTzInfo>>
     dt.get_tzinfo()
 }
 
+#[cfg(any(not(Py_LIMITED_API), Py_3_12))]
 #[pyclass(extends=PyTzInfo)]
 pub struct TzClass {}
 
+#[cfg(any(not(Py_LIMITED_API), Py_3_12))]
 #[pymethods]
 impl TzClass {
     #[new]
@@ -210,9 +212,13 @@ impl TzClass {
 
 #[pymodule]
 pub mod datetime {
+    #[cfg(any(not(Py_LIMITED_API), Py_3_12))]
+    #[pymodule_export]
+    use super::TzClass;
+
     #[pymodule_export]
     use super::{
-        TzClass, date_from_timestamp, datetime_from_timestamp, get_date_tuple, get_datetime_tuple,
+        date_from_timestamp, datetime_from_timestamp, get_date_tuple, get_datetime_tuple,
         get_datetime_tuple_fold, get_datetime_tzinfo, get_delta_tuple, get_time_tuple,
         get_time_tuple_fold, get_time_tzinfo, make_date, make_datetime, make_delta, make_time,
         time_with_fold,
