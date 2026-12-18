@@ -239,7 +239,8 @@ extern_libpython! {
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyExc_OSError")]
     #[cfg_attr(all(PyPy, Py_3_12), link_name = "PyExc_OSError")]
     pub static mut PyExc_IOError: *mut PyObject;
-    #[cfg(windows)]
+    // GraalPy's Windows headers declare this, but python-native.dll does not export it.
+    #[cfg(all(windows, not(GraalPy)))]
     #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyExc_OSError")]
     #[cfg_attr(all(PyPy, Py_3_12), link_name = "PyExc_OSError")]
     pub static mut PyExc_WindowsError: *mut PyObject;

@@ -1,6 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::ffi::c_str;
 use pyo3::prelude::*;
@@ -183,7 +185,8 @@ class Foo:
     })
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("call_0", bench_call_0);
     c.bench_function("call_1", bench_call_1);
     c.bench_function("call", bench_call);

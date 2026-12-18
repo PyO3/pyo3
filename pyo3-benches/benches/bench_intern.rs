@@ -1,6 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::prelude::*;
 
@@ -22,7 +24,8 @@ fn getattr_intern(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("getattr_direct", getattr_direct);
     c.bench_function("getattr_intern", getattr_intern);
 }

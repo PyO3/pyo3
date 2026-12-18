@@ -476,7 +476,6 @@ pub fn impl_wrap_pyfunction(
                 #pyo3_path::impl_::pyfunction::PyFunctionDef::from_method_def(#methoddef);
         }
 
-        #[allow(non_snake_case)]
         #wrapper
 
         #introspection

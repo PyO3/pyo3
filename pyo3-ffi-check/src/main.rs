@@ -205,6 +205,10 @@ fn main() {
     pyo3_ffi_check_macro::for_all_functions!(check_function);
 
     macro_rules! check_static {
+        (@link_only $name:ident) => {{
+            // just make sure the pyo3_ffi address resolves
+            std::hint::black_box(&raw const pyo3_ffi::$name);
+        }};
         ($name:ident, $bindgen_name:ident) => {{
             #[allow(deprecated)]
             let pyo3_ffi_ptr = (&raw const pyo3_ffi::$name).cast::<c_void>();

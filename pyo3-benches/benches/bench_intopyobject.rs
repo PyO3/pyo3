@@ -1,6 +1,8 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::conversion::IntoPyObject;
 use pyo3::prelude::*;
@@ -53,7 +55,8 @@ fn vec_into_pyobject(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("bytes_new_small", bytes_new_small);
     c.bench_function("bytes_new_medium", bytes_new_medium);
     c.bench_function("bytes_new_large", bytes_new_large);

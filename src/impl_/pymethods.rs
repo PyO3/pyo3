@@ -12,7 +12,7 @@ use crate::impl_::pyclass::PyClassDict as _;
 #[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::instance::PyBorrowedUnbound;
-use crate::internal::get_slot::{TP_BASE, TP_CLEAR, TP_TRAVERSE, get_slot};
+use crate::internal::get_slot::{TP_BASE, TP_CLEAR, TP_TRAVERSE};
 use crate::internal::pyclass_init::PyClassInit;
 use crate::internal::state::ForbidAttaching;
 use crate::pycell::impl_::PyClassObjectLayout;
@@ -452,34 +452,35 @@ unsafe fn call_super_traverse(
     arg: *mut c_void,
     current_traverse: ffi::traverseproc,
 ) -> Result<(), PyTraverseError> {
-    // SAFETY: in this function here it's ok to work with raw type objects `ffi::Py_TYPE`
-    // because the GC is running and so
-    // - (a) we cannot do refcounting and
-    // - (b) the type of the object cannot change.
-    let mut ty = unsafe { ffi::Py_TYPE(obj) };
+    // SAFETY: it's OK to make a PyBorrowedUnbound because gc is running and the type object
+    //         will not be modified.
+    let mut ty =
+        unsafe { PyBorrowedUnbound::from_type_ptr(NonNull::new_unchecked(ffi::Py_TYPE(obj))) };
     let this_type = ty;
     let mut traverse: Option<ffi::traverseproc>;
 
     // First find the current type by the current_traverse function
     loop {
-        traverse = unsafe { get_slot(ty, TP_TRAVERSE) };
+        traverse = ty.get_slot(TP_TRAVERSE);
         if traverse_eq(traverse, current_traverse) {
             break;
         }
-        ty = unsafe { get_slot(ty, TP_BASE) };
-        if ty.is_null() {
+        let base_ty = ty.get_slot(TP_BASE);
+        match NonNull::new(base_ty) {
+            Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
             // FIXME: return an error if current type not in the MRO? Should be impossible.
-            return Ok(());
+            None => return Ok(()),
         }
     }
 
     // Get first base which has a different traverse function
     while traverse_eq(traverse, current_traverse) {
-        ty = unsafe { get_slot(ty, TP_BASE) };
-        if ty.is_null() {
-            break;
+        let base_ty = ty.get_slot(TP_BASE);
+        match NonNull::new(base_ty) {
+            Some(base_ty) => ty = unsafe { PyBorrowedUnbound::from_type_ptr(base_ty) },
+            None => break,
         }
-        traverse = unsafe { get_slot(ty, TP_TRAVERSE) };
+        traverse = ty.get_slot(TP_TRAVERSE);
     }
 
     // If the base with a different traverse is not a heap type, this type is responsible
@@ -488,14 +489,14 @@ unsafe fn call_super_traverse(
     // See also <https://github.com/python/cpython/blob/10a84540c2c2533e31f5f0649cc4e4afdd991ba2/Objects/typeobject.c#L2574-L2583>
     // which demonstrates CPython's expectation that the base heap type is responsible
     // for the traversal of the instance's type object.
-    if ty.is_null() || unsafe { ffi::PyType_HasFeature(ty, Py_TPFLAGS_HEAPTYPE) } == 0 {
+    if unsafe { ffi::PyType_HasFeature(ty.as_type_ptr(), Py_TPFLAGS_HEAPTYPE) } == 0 {
         // If the base does not exist or is not a heap type, we are responsible for
         // traversing the type object now (all PyO3 types are heap types).
         debug_assert_eq!(
-            unsafe { ffi::PyType_HasFeature(this_type, Py_TPFLAGS_HEAPTYPE) },
+            unsafe { ffi::PyType_HasFeature(this_type.as_type_ptr(), Py_TPFLAGS_HEAPTYPE) },
             1
         );
-        make_traverse_result(unsafe { visit(this_type.cast(), arg) })?;
+        make_traverse_result(unsafe { visit(this_type.as_ptr(), arg) })?;
     }
 
     // If we found a type with a different traverse function, call it
@@ -708,6 +709,11 @@ iter_next_output!(
 
 /// Re-exported so that `#[new]` generated code can resolve the type tag for `tp_new_impl`
 pub use crate::internal::pyclass_init::tp_new_resolver;
+/// Re-exported so that `#[new]` introspection can resolve the type hint of `__new__`
+#[cfg(feature = "experimental-inspect")]
+pub use crate::internal::pyclass_init::{
+    NewObject, NewObjectInResult, NewOutputFallback, NewReturned, new_output_type,
+};
 
 #[expect(
     private_bounds,
@@ -758,6 +764,43 @@ mod tests {
             IterNextOutput::<Vec<Option<usize>>>::OUTPUT_TYPE.to_string(),
             "builtins.list[builtins.int | None]"
         );
+    }
+
+    #[test]
+    #[cfg(feature = "experimental-inspect")]
+    fn new_output_type() {
+        use super::{NewObject, NewObjectInResult, NewOutputFallback as _, NewReturned};
+        use crate::type_object::PyTypeInfo;
+        use crate::{Bound, Py, PyClassInitializer, PyResult};
+
+        #[crate::pyclass(crate = "crate", subclass)]
+        struct Class;
+
+        // the same expression as the one `#[pymethods]` generates for `__new__`
+        macro_rules! hint {
+            ($t:ty) => {
+                super::new_output_type(
+                    NewObject::<Class, $t>::VALUE || NewObjectInResult::<Class, $t>::VALUE,
+                    NewReturned::<$t>::OUTPUT_TYPE,
+                )
+                .to_string()
+            };
+        }
+
+        // The integration stubs cover direct Self, PyResult<Self>, a bare initializer,
+        // and PyResult<Py<Self>>. Check the remaining return shapes here.
+        let typing_self = if cfg!(Py_3_11) {
+            "typing.Self"
+        } else {
+            "typing_extensions.Self"
+        };
+        assert_eq!(hint!(PyResult<PyClassInitializer<Class>>), typing_self);
+
+        // any other value, such as an existing object, is returned as it is
+        let class = <Class as PyTypeInfo>::TYPE_HINT.to_string();
+        assert_eq!(hint!(Py<Class>), class);
+        assert_eq!(hint!(Bound<'static, Class>), class);
+        assert_eq!(hint!(PyResult<i32>), "builtins.int");
     }
 
     #[test]
