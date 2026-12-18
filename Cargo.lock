@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3"
-version = "0.30.0"
+version = "0.31.0-dev"
 dependencies = [
  "anyhow",
  "assert_approx_eq",

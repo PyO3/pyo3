@@ -260,7 +260,7 @@ macro_rules! create_exception_type_hint(
 #[macro_export]
 macro_rules! create_exception_type_hint(
     ($module: expr, $name: ident) => {
-        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::inspect::PyStaticExpr::PyClass($crate::inspect::PyClassNameStaticExpr::new(
+        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::inspect::PyStaticExpr::PyO3Type($crate::inspect::PyStaticPyO3TypeExpr::new(
             &$crate::type_hint_identifier!(stringify!($module), stringify!($name)),
             Self::_PYO3_INTROSPECTION_ID
         ));

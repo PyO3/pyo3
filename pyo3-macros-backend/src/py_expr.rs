@@ -54,6 +54,8 @@ pub enum PyExpr {
     Constant(PyConstant),
     /// The `typing` module, or `typing_extensions` when targeting a Python older than `3.{version_3_x}`
     TypingOrExtensionsIfLess { version_3_x: u8 },
+    /// A PyO3 type expression (`PyStaticExpr::PyO3Type`), `id` is its `&'static str` introspection id
+    PyO3Type { expr: Box<Self>, id: Expr },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,6 +234,13 @@ impl PyExpr {
         Self::TypingOrExtensionsIfLess { version_3_x }
     }
 
+    pub fn for_pyo3_type(expr: Self, id: Expr) -> Self {
+        Self::PyO3Type {
+            expr: Box::new(expr),
+            id,
+        }
+    }
+
     pub fn to_introspection_token_stream(&self, pyo3_crate_path: &PyO3CratePath) -> TokenStream {
         match self {
             Self::FromPyObjectType(t) => {
@@ -354,6 +363,17 @@ impl PyExpr {
             Self::TypingOrExtensionsIfLess { version_3_x } => {
                 let ident = format_ident!("typing_or_extensions_if_not_3_{version_3_x}");
                 quote! { #pyo3_crate_path::impl_::introspection::#ident() }
+            }
+            Self::PyO3Type { expr, id } => {
+                let expr = expr.to_introspection_token_stream(pyo3_crate_path);
+                quote! {
+                    #pyo3_crate_path::inspect::PyStaticExpr::PyO3Type(
+                        #pyo3_crate_path::inspect::PyStaticPyO3TypeExpr::new(
+                            &#expr,
+                            #id,
+                        )
+                    )
+                }
             }
         }
     }

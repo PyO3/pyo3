@@ -13,7 +13,9 @@ use quote::quote;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
-use syn::{Attribute, Ident, ReceiverKind, Result, Token, TraitItemFn, Visibility, braced};
+use syn::{
+    Attribute, Ident, ReceiverKind, Result, Token, TraitItemFn, Visibility, braced, parse_quote,
+};
 
 /// The input of `pyprotocol!`: `pub Name { fn method(&self, ...) -> ...; }`
 pub struct PyProtocol {
@@ -158,6 +160,11 @@ pub fn build_py_protocol(protocol: PyProtocol) -> Result<TokenStream> {
         get_doc(&attrs, None).as_ref(),
         &methods,
     );
+    let type_expr = PyExpr::for_pyo3_type(
+        PyExpr::builtin(python_name),
+        parse_quote!(Self::_PYO3_INTROSPECTION_ID),
+    )
+    .to_introspection_token_stream(pyo3_path);
 
     Ok(quote! {
         #(#attrs)*
@@ -174,13 +181,7 @@ pub fn build_py_protocol(protocol: PyProtocol) -> Result<TokenStream> {
                 #pyo3_path::impl_::pymodule::AddProtocolToModule;
 
             /// The protocol as a type hint, e.g. for `FromPyObject::INPUT_TYPE`
-            pub const TYPE_HINT: #pyo3_path::inspect::PyStaticExpr =
-                #pyo3_path::inspect::PyStaticExpr::PyClass(
-                    #pyo3_path::inspect::PyClassNameStaticExpr::new(
-                        &#pyo3_path::inspect::PyStaticExpr::Name { id: #python_name },
-                        Self::_PYO3_INTROSPECTION_ID,
-                    ),
-                );
+            pub const TYPE_HINT: #pyo3_path::inspect::PyStaticExpr = #type_expr;
         }
 
         #introspection
