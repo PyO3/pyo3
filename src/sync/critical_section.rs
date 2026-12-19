@@ -73,6 +73,24 @@ impl Drop for CS2Guard {
     }
 }
 
+/// Poisons the mutex a critical section is protecting when a panic unwinds out of the
+/// section's closure, mirroring std::sync::Mutex poisoning semantics: only a panic
+/// that begins inside the section taints.
+#[cfg(all(Py_3_14, not(Py_LIMITED_API), wip_feature_std, panic = "unwind"))]
+struct PoisonOnUnwind<'a> {
+    mark_poisoned: &'a dyn Fn(),
+    was_panicking: bool,
+}
+
+#[cfg(all(Py_3_14, not(Py_LIMITED_API), wip_feature_std, panic = "unwind"))]
+impl Drop for PoisonOnUnwind<'_> {
+    fn drop(&mut self) {
+        if !self.was_panicking && std::thread::panicking() {
+            (self.mark_poisoned)();
+        }
+    }
+}
+
 /// Allows access to data protected by a PyMutex in a critical section
 ///
 /// Used with the `with_critical_section_mutex` and
@@ -192,6 +210,12 @@ where
 /// safety notes in the documentation for
 /// [`pyo3::sync::critical_section::EnteredCriticalSection`](crate::sync::critical_section::EnteredCriticalSection)
 /// for more details.
+///
+/// # Poisoning
+///
+/// If `f` panics, the panic propagates and the mutex is poisoned, following [`std::sync::Mutex`]
+/// semantics: only a panic that begins inside this critical section taints the mutex. The
+/// nonpoisoning variant [`pyo3::sync::nonpoison::PyMutex`](crate::sync::nonpoison::PyMutex) never poisons.
 #[cfg(all(Py_3_14, not(Py_LIMITED_API)))]
 #[cfg_attr(not(Py_GIL_DISABLED), allow(unused_variables))]
 pub fn with_critical_section_mutex<'a, F, R, T, PyMutex>(
@@ -208,10 +232,23 @@ where
     {
         let mut guard = CSGuard(unsafe { core::mem::zeroed() });
         unsafe { crate::ffi::PyCriticalSection_BeginMutex(&raw mut guard.0, mutex.inner().get()) };
+        // declared after the critical-section guard so it drops first on unwind, still inside the section
+        #[cfg(wip_feature_std)]
+        #[cfg(panic = "unwind")]
+        let _poison_guard = PoisonOnUnwind {
+            mark_poisoned: &|| unsafe { mutex.poison_on_unwind() },
+            was_panicking: std::thread::panicking(),
+        };
         f(EnteredCriticalSection(unsafe { mutex.data() }))
     }
     #[cfg(not(Py_GIL_DISABLED))]
     {
+        #[cfg(wip_feature_std)]
+        #[cfg(panic = "unwind")]
+        let _poison_guard = PoisonOnUnwind {
+            mark_poisoned: &|| unsafe { mutex.poison_on_unwind() },
+            was_panicking: std::thread::panicking(),
+        };
         f(EnteredCriticalSection(unsafe { mutex.data() }))
     }
 }
@@ -237,6 +274,12 @@ where
 ///
 /// A no-op on GIL-enabled builds, where the critical section API is exposed as
 /// a no-op by the Python C API.
+///
+/// # Poisoning
+///
+/// If `f` panics, the panic propagates and both mutexes are poisoned, following [`std::sync::Mutex`]
+/// semantics: only a panic that begins inside this critical section taints them. The nonpoisoning
+/// variant [`pyo3::sync::nonpoison::PyMutex`](crate::sync::nonpoison::PyMutex) never poisons.
 ///
 /// # Safety
 ///
@@ -272,6 +315,19 @@ where
             m2.inner().get(),
         )
     };
+    // declared after the critical-section guard so both drop first on unwind, still inside the section
+    #[cfg(wip_feature_std)]
+    #[cfg(panic = "unwind")]
+    let _poison_m1 = PoisonOnUnwind {
+        mark_poisoned: &|| unsafe { m1.poison_on_unwind() },
+        was_panicking: std::thread::panicking(),
+    };
+    #[cfg(wip_feature_std)]
+    #[cfg(panic = "unwind")]
+    let _poison_m2 = PoisonOnUnwind {
+        mark_poisoned: &|| unsafe { m2.poison_on_unwind() },
+        was_panicking: std::thread::panicking(),
+    };
     f(
         EnteredCriticalSection(unsafe { m1.data() }),
         Some(EnteredCriticalSection(unsafe { m2.data() })),
@@ -291,10 +347,14 @@ mod tests {
     use super::{with_critical_section_mutex, with_critical_section_mutex2};
     #[allow(unused_imports, reason = "conditionally used")]
     use crate::platform::prelude::*;
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    use crate::sync::PyMutex as PoisoningPyMutex;
     #[cfg(all(not(Py_LIMITED_API), Py_3_14,))]
     use crate::sync::nonpoison::PyMutex;
     #[cfg(feature = "macros")]
     use core::sync::atomic::{AtomicBool, Ordering};
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     #[cfg(any(feature = "macros", all(not(Py_LIMITED_API), Py_3_14)))]
     use std::sync::Barrier;
 
@@ -649,5 +709,69 @@ mod tests {
             let mutex = alloc::sync::Arc::new(PyMutex::<i32>::new(0));
             with_critical_section_mutex(py, &mutex, |_| ());
         });
+    }
+
+    /// A panicking closure poisons the poisoning mutex, so later lockers observe the taint (#6460).
+    #[test]
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    fn test_critical_section_mutex_poisons_on_panic() {
+        let mutex = PoisoningPyMutex::new(false);
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            Python::attach(|py| {
+                with_critical_section_mutex(py, &mutex, |_| panic!("boom"));
+            })
+        }));
+        assert!(panicked.is_err(), "the panic must still propagate");
+        assert!(
+            mutex.lock().is_err(),
+            "later lockers must observe the poison"
+        );
+    }
+
+    /// In the two-mutex form the panic escapes while both mutexes are held, so both poison.
+    #[test]
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    fn test_critical_section_mutex2_poisons_both_on_panic() {
+        let m1 = PoisoningPyMutex::new(false);
+        let m2 = PoisoningPyMutex::new(false);
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            Python::attach(|py| {
+                with_critical_section_mutex2(py, &m1, &m2, |_, _| panic!("boom"));
+            })
+        }));
+        assert!(panicked.is_err(), "the panic must still propagate");
+        assert!(m1.lock().is_err(), "m1 must observe the poison");
+        assert!(m2.lock().is_err(), "m2 must observe the poison");
+    }
+
+    /// A closure that returns cleanly must not poison the mutex.
+    #[test]
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    fn test_critical_section_mutex_does_not_poison_clean_exit() {
+        let mutex = PoisoningPyMutex::new(true);
+        Python::attach(|py| {
+            with_critical_section_mutex(py, &mutex, |_| ());
+        });
+        assert!(mutex.lock().is_ok(), "a clean visit must not poison");
+    }
+
+    /// The nonpoisoning variant stays lockable after a panic; its contract is the absence of poison.
+    #[test]
+    #[cfg(all(not(Py_LIMITED_API), Py_3_14, panic = "unwind"))]
+    fn test_critical_section_nonpoison_mutex_survives_panic() {
+        let mutex = PyMutex::new(false);
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            Python::attach(|py| {
+                with_critical_section_mutex(py, &mutex, |_| panic!("boom"));
+            })
+        }));
+        assert!(panicked.is_err(), "the panic must still propagate");
+        Python::attach(|py| {
+            with_critical_section_mutex(py, &mutex, |mut b| {
+                // SAFETY: we never call back into the python interpreter inside this critical section
+                unsafe { *b.get_mut() = true };
+            });
+        });
+        assert!(*mutex.lock(), "the nonpoisoning mutex must remain usable");
     }
 }

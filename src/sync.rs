@@ -808,6 +808,13 @@ pub trait PyMutexTrait<'a, T: ?Sized + 'a>: mutex_trait_sealed::Sealed<'a, T> {
     /// This function may not be called from outside of PyO3
     #[doc(hidden)]
     unsafe fn inner(&'a self) -> &'a UnsafeCell<crate::ffi::PyMutex>;
+
+    /// Marks the mutex poisoned, for a panic unwinding out of a critical section holding it.
+    ///
+    /// # Safety
+    /// This function may not be called from outside of PyO3, and only while unwinding.
+    #[doc(hidden)]
+    unsafe fn poison_on_unwind(&self);
 }
 
 #[cfg(all(not(Py_LIMITED_API), Py_3_13))]
@@ -826,6 +833,11 @@ where
         // SAFETY: target upholds requirements
         unsafe { U::inner(self) }
     }
+
+    unsafe fn poison_on_unwind(&self) {
+        // SAFETY: target upholds requirements
+        unsafe { U::poison_on_unwind(self) }
+    }
 }
 
 #[cfg(all(not(Py_LIMITED_API), Py_3_13, wip_feature_std))]
@@ -837,6 +849,17 @@ impl<'a, T: ?Sized + 'a> PyMutexTrait<'a, T> for self::mutex::PyMutex<T> {
     unsafe fn inner(&self) -> &UnsafeCell<crate::ffi::PyMutex> {
         &self.mutex
     }
+
+    unsafe fn poison_on_unwind(&self) {
+        #[cfg(panic = "unwind")]
+        {
+            self.mark_poisoned();
+        }
+        #[cfg(not(panic = "unwind"))]
+        {
+            // a panic aborts the process, so there is no poison to record
+        }
+    }
 }
 
 #[cfg(all(not(Py_LIMITED_API), Py_3_13))]
@@ -847,6 +870,10 @@ impl<'a, T: ?Sized + 'a> PyMutexTrait<'a, T> for self::nonpoison::PyMutex<T> {
 
     unsafe fn inner(&self) -> &UnsafeCell<crate::ffi::PyMutex> {
         &self.mutex
+    }
+
+    unsafe fn poison_on_unwind(&self) {
+        // this variant deliberately does not poison
     }
 }
 

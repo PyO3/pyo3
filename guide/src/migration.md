@@ -5,6 +5,21 @@ For a detailed list of all changes, see the [CHANGELOG](changelog.md).
 
 ## from 0.30.* to 0.31
 
+### `with_critical_section_mutex` and `with_critical_section_mutex2` now poison on panic
+
+<details open>
+<summary><small>Click to expand</small></summary>
+
+Previously, a panic in the closure did not affect the mutex state. These functions now poison the
+poisoning variant of the mutex (`pyo3::sync::PyMutex`) when the closure panics, following
+`std::sync::Mutex` semantics: only a panic that begins inside the critical section taints the mutex.
+The nonpoisoning variant `pyo3::sync::nonpoison::PyMutex` is unchanged.
+
+If your code catches panics crossing this boundary, call `PyMutex::clear_poison` once the protected
+data is known to be consistent again, as with `std::sync::Mutex`.
+
+</details>
+
 ### Removed methods from `PyBuffer<T>`: `as_slice`, `as_mut_slice`, `as_fortran_slice`, and `as_fortran_mut_slice`
 
 <details open>
