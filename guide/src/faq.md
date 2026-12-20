@@ -224,6 +224,7 @@ Some ways to fix this are:
   ```
 
   Remember to also add `pyo3-build-config` to the `build-dependencies` section in `Cargo.toml`, using the same version as `pyo3`.
+
 - Add the directory containing the Python shared library to the `LD_LIBRARY_PATH` environment variable on Linux, or `DYLD_LIBRARY_PATH` on macOS.
   You can print this directory by running `python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))"` with the same Python interpreter that PyO3 builds against.
 
