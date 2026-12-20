@@ -506,7 +506,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.19
+      - uses: taiki-e/install-action@v2.91.3
         with:
           tool: valgrind
       - uses: astral-sh/setup-uv@v10.4.2
@@ -538,7 +538,7 @@ jobs:
         run: |
           rustup toolchain install nightly-2026-08-06 --profile minimal --no-self-update --component rust-src
           rustup default nightly-2026-08-06
-      - uses: taiki-e/install-action@v2.90.19
+      - uses: taiki-e/install-action@v2.91.3
         with:
           tool: cargo-careful
       - uses: astral-sh/setup-uv@v10.4.2
@@ -727,7 +727,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.19
+      - uses: taiki-e/install-action@v2.91.3
         with:
           tool: cargo-hack,cargo-minimal-versions
       - uses: astral-sh/setup-uv@v10.4.2
