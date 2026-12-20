@@ -344,6 +344,9 @@ This means that when the OS runs your Rust program it also needs to be able to f
 This mode of embedding works well for Rust tests which need access to the Python interpreter.
 It is also great for Rust software which is installed inside a Python virtualenv, because the virtualenv sets up appropriate environment variables to locate the correct Python shared library.
 
+If your program or tests fail to start because the Python shared library cannot be found (for example with a Python installed by `pyenv`), you can call [`pyo3_build_config::add_libpython_rpath_link_args`](https://docs.rs/pyo3-build-config/{{#PYO3_DOCS_VERSION}}/pyo3_build_config/fn.add_libpython_rpath_link_args.html) from your `build.rs` to record the library's location in your program.
+See [the FAQ](./faq.md#im-trying-to-call-python-from-rust-but-i-get-cannot-open-shared-object-file-for-libpython) for details and alternatives.
+
 For distributing your program to non-technical users, you will have to consider including the Python shared library in your distribution as well as setting up wrapper scripts to set the right environment variables (such as `LD_LIBRARY_PATH` on UNIX, or `PATH` on Windows).
 
 Note that PyPy cannot be embedded in Rust (or any other software).

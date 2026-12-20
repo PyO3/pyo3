@@ -198,3 +198,33 @@ Rearrange your `PATH` variables to give the correct DLL priority.
 > Restart it for changes to take effect.
 
 For advanced troubleshooting, [Dependency Walker](https://www.dependencywalker.com/) can be used to diagnose linking errors.
+
+## I'm trying to call Python from Rust but I get "cannot open shared object file" for libpython
+
+This happens when your program is linked to the Python shared library, but the operating system cannot find that library when the program starts.
+It is common with Python installations outside the system's usual library directories, for example those installed by `pyenv` or `uv`.
+On Linux the error looks like this:
+
+```text
+error while loading shared libraries: libpython3.12.so.1.0: cannot open shared object file: No such file or directory
+```
+
+On macOS the error says `Library not loaded` instead.
+
+Some ways to fix this are:
+
+- Add a [`build.rs`](https://doc.rust-lang.org/cargo/reference/build-scripts.html) which calls [`pyo3_build_config::add_libpython_rpath_link_args`](https://docs.rs/pyo3-build-config/{{#PYO3_DOCS_VERSION}}/pyo3_build_config/fn.add_libpython_rpath_link_args.html).
+  This records the directory containing the Python shared library in your program (as an "rpath") at link time, so `cargo run` and `cargo test` work without extra setup:
+
+  ```rust,ignore
+  fn main() {
+      pyo3_build_config::add_libpython_rpath_link_args();
+  }
+  ```
+
+  Remember to also add `pyo3-build-config` to the `build-dependencies` section in `Cargo.toml`.
+- Add the directory containing the Python shared library to the `LD_LIBRARY_PATH` environment variable on Linux, or `DYLD_LIBRARY_PATH` on macOS.
+  You can print this directory with `python3 -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))"`.
+
+The rpath points to the Python installation on the machine which built the program, so it is usually not suitable for programs you distribute to other machines.
+See [Dynamically embedding the Python interpreter](./building-and-distribution.md#dynamically-embedding-the-python-interpreter) for more about distributing such programs.
