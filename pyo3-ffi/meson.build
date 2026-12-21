@@ -2,7 +2,7 @@ project(
   'pyo3-ffi',
   'rust',
   meson_version : '>= 1.12',
-  version : '0.29.2',
+  version : '0.31.0-dev',
   license : 'MIT OR Apache-2.0'
 )
 
