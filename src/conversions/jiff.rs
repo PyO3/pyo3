@@ -46,14 +46,12 @@
 //! }
 //! ```
 use crate::exceptions::{PyTypeError, PyValueError};
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
 use crate::types::{PyAnyMethods, PyNone};
 use crate::types::{PyDate, PyDateTime, PyDelta, PyTime, PyTzInfo, PyTzInfoAccess};
 use crate::types::{PyDateAccess, PyDeltaAccess, PyTimeAccess};
 use crate::{Borrowed, Bound, FromPyObject, IntoPyObject, PyAny, PyErr, PyResult, Python, intern};
-#[cfg(feature = "experimental-inspect")]
 use crate::{PyTypeInfo, type_hint_identifier};
 use alloc::borrow::Cow;
 #[cfg(feature = "jiff")]
@@ -101,7 +99,6 @@ impl<'py> IntoPyObject<'py> for Timestamp {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = ZonedDateTime::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -118,7 +115,6 @@ impl<'py> IntoPyObject<'py> for &Timestamp {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Timestamp::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -129,7 +125,6 @@ impl<'py> IntoPyObject<'py> for &Timestamp {
 impl<'a, 'py> FromPyObject<'a, 'py> for Timestamp {
     type Error = <ZonedDateTime as FromPyObject<'a, 'py>>::Error;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = ZonedDateTime::INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -143,7 +138,6 @@ impl<'py> IntoPyObject<'py> for Date {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDate::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -161,7 +155,6 @@ impl<'py> IntoPyObject<'py> for &Date {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Date::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -172,7 +165,6 @@ impl<'py> IntoPyObject<'py> for &Date {
 impl<'py> FromPyObject<'_, 'py> for Date {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDate::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -191,7 +183,6 @@ impl<'py> IntoPyObject<'py> for Time {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyTime::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -211,7 +202,6 @@ impl<'py> IntoPyObject<'py> for &Time {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Time::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -222,7 +212,6 @@ impl<'py> IntoPyObject<'py> for &Time {
 impl<'py> FromPyObject<'_, 'py> for Time {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyTime::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -237,7 +226,6 @@ impl<'py> IntoPyObject<'py> for DateTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -250,7 +238,6 @@ impl<'py> IntoPyObject<'py> for &DateTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = DateTime::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -261,7 +248,6 @@ impl<'py> IntoPyObject<'py> for &DateTime {
 impl<'py> FromPyObject<'_, 'py> for DateTime {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn extract(dt: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -282,7 +268,6 @@ impl<'py> IntoPyObject<'py> for ZonedDateTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Self>::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -295,7 +280,6 @@ impl<'py> IntoPyObject<'py> for &ZonedDateTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -313,7 +297,6 @@ impl<'py> IntoPyObject<'py> for &ZonedDateTime {
 impl<'py> FromPyObject<'_, 'py> for ZonedDateTime {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn extract(dt: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -356,7 +339,6 @@ impl<'py> IntoPyObject<'py> for TimeZone {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Self>::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -369,7 +351,6 @@ impl<'py> IntoPyObject<'py> for &TimeZone {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyTzInfo::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -388,7 +369,6 @@ impl<'py> IntoPyObject<'py> for &TimeZone {
 impl<'py> FromPyObject<'_, 'py> for TimeZone {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyTzInfo::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -410,7 +390,6 @@ impl<'py> IntoPyObject<'py> for Offset {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("datetime", "timezone");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -427,7 +406,6 @@ impl<'py> IntoPyObject<'py> for &Offset {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Offset::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -438,7 +416,6 @@ impl<'py> IntoPyObject<'py> for &Offset {
 impl<'py> FromPyObject<'_, 'py> for Offset {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyTzInfo::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -468,7 +445,6 @@ impl<'py> IntoPyObject<'py> for SignedDuration {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDelta::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -486,7 +462,6 @@ impl<'py> IntoPyObject<'py> for &SignedDuration {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = SignedDuration::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -497,7 +472,6 @@ impl<'py> IntoPyObject<'py> for &SignedDuration {
 impl<'py> FromPyObject<'_, 'py> for SignedDuration {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDelta::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -517,7 +491,6 @@ impl<'py> FromPyObject<'_, 'py> for SignedDuration {
 impl<'py> FromPyObject<'_, 'py> for Span {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = SignedDuration::INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
@@ -531,7 +504,6 @@ impl<'py> IntoPyObject<'py> for ISOWeekDate {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Date::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -544,7 +516,6 @@ impl<'py> IntoPyObject<'py> for &ISOWeekDate {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = ISOWeekDate::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -555,7 +526,6 @@ impl<'py> IntoPyObject<'py> for &ISOWeekDate {
 impl FromPyObject<'_, '_> for ISOWeekDate {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = Date::INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, '_, PyAny>) -> PyResult<Self> {

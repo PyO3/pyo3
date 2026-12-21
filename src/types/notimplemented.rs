@@ -1,4 +1,3 @@
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::{
     Borrowed, Bound, PyAny, PyTypeInfo, Python, ffi, ffi_ptr_ext::FfiPtrExt,
@@ -28,7 +27,6 @@ impl PyNotImplemented {
 }
 
 unsafe impl PyTypeInfo for PyNotImplemented {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_identifier!("types", "NotImplementedType");
 
     fn type_object_raw(_py: Python<'_>) -> *mut ffi::PyTypeObject {

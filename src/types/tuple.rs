@@ -4,13 +4,11 @@
 use crate::BoundObject;
 use crate::ffi::{self, Py_ssize_t};
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_subscript};
 use crate::instance::Borrowed;
 use crate::internal_tricks::get_ssize_index;
 #[allow(unused_imports, reason = "used to build docs")]
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::{PyList, PySequence, sequence::PySequenceMethods};
 use crate::{
@@ -646,7 +644,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
         type Output = Bound<'py, Self::Target>;
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $($T::OUTPUT_TYPE),+
@@ -665,7 +662,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
         type Output = Bound<'py, Self::Target>;
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $(<&$T>::OUTPUT_TYPE ),+
@@ -931,7 +927,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
     impl<'a, 'py, $($T: FromPyObject<'a, 'py>),+> FromPyObject<'a, 'py> for ($($T,)+) {
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $($T::INPUT_TYPE ),+

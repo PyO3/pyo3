@@ -1,7 +1,5 @@
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::{
     Borrowed, FromPyObject, PyAny, PyErr, Python, conversion::IntoPyObject, instance::Bound,
@@ -15,7 +13,6 @@ impl<'py> IntoPyObject<'py> for &str {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -29,7 +26,6 @@ impl<'py> IntoPyObject<'py> for &&str {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -43,7 +39,6 @@ impl<'py> IntoPyObject<'py> for Cow<'_, str> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -57,7 +52,6 @@ impl<'py> IntoPyObject<'py> for &Cow<'_, str> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -71,7 +65,6 @@ impl<'py> IntoPyObject<'py> for char {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -85,7 +78,6 @@ impl<'py> IntoPyObject<'py> for &char {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -99,7 +91,6 @@ impl<'py> IntoPyObject<'py> for String {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -112,7 +103,6 @@ impl<'py> IntoPyObject<'py> for &String {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = String::OUTPUT_TYPE;
 
     #[inline]
@@ -125,7 +115,6 @@ impl<'py> IntoPyObject<'py> for &String {
 impl<'a> FromPyObject<'a, '_> for &'a str {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     #[inline]
@@ -137,7 +126,6 @@ impl<'a> FromPyObject<'a, '_> for &'a str {
 impl<'a> FromPyObject<'a, '_> for Cow<'a, str> {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn extract(ob: Borrowed<'a, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -150,7 +138,6 @@ impl<'a> FromPyObject<'a, '_> for Cow<'a, str> {
 impl FromPyObject<'_, '_> for String {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -161,7 +148,6 @@ impl FromPyObject<'_, '_> for String {
 impl FromPyObject<'_, '_> for char {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
