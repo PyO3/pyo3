@@ -78,6 +78,13 @@ impl Flag {
         #[cfg(panic = "unwind")]
         self.failed.store(false, Ordering::Relaxed)
     }
+
+    /// Marks the mutex poisoned; used when a critical section on this mutex unwinds in a panic.
+    #[inline]
+    #[cfg(panic = "unwind")]
+    fn poison(&self) {
+        self.failed.store(true, Ordering::Relaxed);
+    }
 }
 
 #[derive(Clone)]
@@ -216,6 +223,14 @@ impl<T> PyMutex<T> {
     /// consistent state, and if so the poison is removed.
     pub fn clear_poison(&self) {
         self.poison.clear();
+    }
+}
+
+impl<T: ?Sized> PyMutex<T> {
+    /// Marks the mutex as poisoned; called when a critical section on this mutex unwinds in a panic.
+    #[cfg(panic = "unwind")]
+    pub(crate) fn mark_poisoned(&self) {
+        self.poison.poison();
     }
 }
 
