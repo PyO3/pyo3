@@ -680,6 +680,10 @@ impl PyUntypedBuffer {
         } else {
             indices.as_ptr()
         };
+        // SAFETY: `PyBuffer_GetPointer` reads `ndim` indices. The pointer refers to either the
+        // validated full-length slice or `padded_indices`, which holds exactly `ndim` entries.
+        // `Py_ssize_t` has the same size as `usize`, and every supplied index is below a
+        // non-negative `Py_ssize_t` shape entry, so each value fits in a `Py_ssize_t`.
         unsafe {
             ffi::PyBuffer_GetPointer(
                 #[cfg(Py_3_11)]
