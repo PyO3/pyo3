@@ -645,12 +645,41 @@ impl PyUntypedBuffer {
 
     /// Gets a pointer to the specified item.
     ///
-    /// If `indices.len() < self.dimensions()`, returns the start address of the sub-array at the specified dimension.
+    /// If `indices.len() < self.dimensions()`, any missing trailing indices are treated as zero,
+    /// and this returns the start address of the sub-array selected by the supplied indices.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `indices` contains more entries than [`dimensions()`][Self::dimensions], or if
+    /// any supplied index is out of bounds for its corresponding dimension.
     pub fn get_ptr(&self, indices: &[usize]) -> *mut c_void {
-        let shape = &self.shape()[..indices.len()];
-        for i in 0..indices.len() {
-            assert!(indices[i] < shape[i]);
+        let dimensions = self.dimensions();
+        assert!(
+            indices.len() <= dimensions,
+            "expected at most {dimensions} indices, got {}",
+            indices.len()
+        );
+        if !indices.is_empty() {
+            let shape = self.shape();
+            for (dimension, (&index, &size)) in indices.iter().zip(shape).enumerate() {
+                assert!(
+                    index < size,
+                    "index {index} out of bounds for dimension {dimension} with size {size}"
+                );
+            }
         }
+
+        // `PyBuffer_GetPointer` reads exactly `ndim` indices. Zero-pad shorter slices so that it
+        // never reads past the supplied slice, and keep the padded storage alive across the call.
+        let mut padded_indices = Vec::new();
+        let indices_ptr = if indices.len() < dimensions {
+            padded_indices.reserve(dimensions);
+            padded_indices.extend_from_slice(indices);
+            padded_indices.resize(dimensions, 0);
+            padded_indices.as_ptr()
+        } else {
+            indices.as_ptr()
+        };
         unsafe {
             ffi::PyBuffer_GetPointer(
                 #[cfg(Py_3_11)]
@@ -658,9 +687,9 @@ impl PyUntypedBuffer {
                 #[cfg(not(Py_3_11))]
                 ptr::from_ref(self.raw()).cast_mut(),
                 #[cfg(Py_3_11)]
-                indices.as_ptr().cast(),
+                indices_ptr.cast(),
                 #[cfg(not(Py_3_11))]
-                indices.as_ptr().cast_mut().cast(),
+                indices_ptr.cast_mut().cast(),
             )
         }
     }

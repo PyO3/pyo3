@@ -141,3 +141,72 @@ fn test_get_buffer_errors() {
         );
     });
 }
+
+#[test]
+fn test_get_ptr_empty_indices() {
+    Python::attach(|py| {
+        let object = py.eval(c"bytearray(b'abcd')", None, None).unwrap();
+        let buffer = PyBuffer::<u8>::get(&object).unwrap();
+        let base = buffer.buf_ptr();
+
+        assert_eq!(buffer.get_ptr(&[]), base);
+        assert_eq!(unsafe { *buffer.get_ptr(&[]).cast::<u8>() }, b'a');
+        assert_eq!(
+            buffer.get_ptr(&[2]),
+            base.cast::<u8>().wrapping_add(2).cast()
+        );
+        assert_eq!(unsafe { *buffer.get_ptr(&[2]).cast::<u8>() }, b'c');
+    });
+}
+
+#[test]
+fn test_get_ptr_partial_indices() {
+    Python::attach(|py| {
+        let object = py
+            .eval(
+                c"memoryview(bytearray(b'abcdefghijklmnopqrstuvwx')).cast('B', [2, 3, 4])",
+                None,
+                None,
+            )
+            .unwrap();
+        let buffer = PyBuffer::<u8>::get(&object).unwrap();
+        let base = buffer.buf_ptr();
+
+        assert_eq!(buffer.shape(), [2, 3, 4]);
+        assert_eq!(buffer.get_ptr(&[]), base);
+        assert_eq!(
+            buffer.get_ptr(&[1]),
+            base.cast::<u8>().wrapping_add(12).cast()
+        );
+        assert_eq!(
+            buffer.get_ptr(&[1, 2]),
+            base.cast::<u8>().wrapping_add(20).cast()
+        );
+        assert_eq!(unsafe { *buffer.get_ptr(&[1, 2]).cast::<u8>() }, b'u');
+        assert_eq!(
+            buffer.get_ptr(&[1, 2, 3]),
+            base.cast::<u8>().wrapping_add(23).cast()
+        );
+        assert_eq!(unsafe { *buffer.get_ptr(&[1, 2, 3]).cast::<u8>() }, b'x');
+    });
+}
+
+#[test]
+#[should_panic(expected = "expected at most 1 indices, got 2")]
+fn test_get_ptr_rejects_too_many_indices() {
+    Python::attach(|py| {
+        let object = py.eval(c"memoryview(b'abcd')", None, None).unwrap();
+        let buffer = PyBuffer::<u8>::get(&object).unwrap();
+        let _ = buffer.get_ptr(&[0, 0]);
+    });
+}
+
+#[test]
+#[should_panic(expected = "index 4 out of bounds for dimension 0 with size 4")]
+fn test_get_ptr_rejects_out_of_bounds_index() {
+    Python::attach(|py| {
+        let object = py.eval(c"memoryview(b'abcd')", None, None).unwrap();
+        let buffer = PyBuffer::<u8>::get(&object).unwrap();
+        let _ = buffer.get_ptr(&[4]);
+    });
+}
