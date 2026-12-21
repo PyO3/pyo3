@@ -54,13 +54,13 @@ jobs:
           cache-all-crates: "true"
           cache-workspace-crates: "true"
 
-      - uses: taiki-e/install-action@v2.90.19
+      - uses: taiki-e/install-action@v2.91.3
         if: matrix.lang == 'rust'
         with:
           tool: cargo-codspeed
 
       - name: Run the benchmarks
-        uses: CodSpeedHQ/action@v5.8.1
+        uses: CodSpeedHQ/action@v5.8.2
         with:
           run: uv run --isolated --only-group nox nox -s codspeed-${{ matrix.lang }} ${{ matrix.abi == 'abi3t' && '-- --features=pyo3/abi3t' || '' }}
           token: ${{ secrets.CODSPEED_TOKEN }}
