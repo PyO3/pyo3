@@ -29,12 +29,20 @@ foreach i : range(MINIMUM_SUPPORTED_VERSION_MINOR, STABLE_ABI_MAX_MINOR + 2)
   extra_args += ['--check-cfg', f'cfg(Py_3_@i@)']
 endforeach
 
-# Allow 'PyPy_X_Y' cfgs for known PyPy versions
-KNOWN_PYPY_VERSIONS = [[8, 1]]
+# Allow 'PyPy_X_Y' (or 'PyPy_X_Y_Z' for a non-zero micro version) cfgs for
+# known PyPy versions; keep in sync with PYPY_VERSION_CFGS in pyo3-build-config.
+KNOWN_PYPY_VERSIONS = [[8, 1, 0], [8, 1, 2]]
+pypy_version_cfgs = []
 foreach v : KNOWN_PYPY_VERSIONS
   major = v[0]
   minor = v[1]
-  extra_args += ['--check-cfg', f'cfg(PyPy_@major@_@minor@)']
+  micro = v[2]
+  pypy_cfg = f'PyPy_@major@_@minor@'
+  if micro != 0
+    pypy_cfg += f'_@micro@'
+  endif
+  pypy_version_cfgs += [[f'@major@.@minor@.@micro@', pypy_cfg]]
+  extra_args += ['--check-cfg', f'cfg(@pypy_cfg@)']
 endforeach
 
 # Allow all possible 'pyo3_dll' cfg values for raw-dylib linking on Windows.
@@ -102,14 +110,12 @@ is_graalpy = implementation == 'graalpy'
 if is_pypy
   extra_args += ['--cfg', 'PyPy']
   pypy_version = run_command(
-    py, '-c', 'import sys; print("{}.{}".format(*sys.pypy_version_info[:2]))',
+    py, '-c', 'import sys; print("{}.{}.{}".format(*sys.pypy_version_info[:3]))',
     check : true,
   ).stdout().strip()
-  foreach v : KNOWN_PYPY_VERSIONS
-    major = v[0]
-    minor = v[1]
-    if pypy_version.version_compare(f'>=@major@.@minor@')
-      extra_args += ['--cfg', f'PyPy_@major@_@minor@']
+  foreach v : pypy_version_cfgs
+    if pypy_version.version_compare('>=' + v[0])
+      extra_args += ['--cfg', v[1]]
     endif
   endforeach
 elif is_graalpy
