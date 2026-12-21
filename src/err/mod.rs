@@ -3,7 +3,6 @@
 
 use crate::conversion::IntoPyObject;
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::instance::Bound;
 #[cfg(Py_3_11)]
@@ -697,7 +696,6 @@ impl<'py> IntoPyObject<'py> for PyErr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBaseException::TYPE_HINT;
 
     #[inline]
@@ -711,7 +709,6 @@ impl<'py> IntoPyObject<'py> for &PyErr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyErr::OUTPUT_TYPE;
 
     #[inline]

@@ -1,9 +1,7 @@
 use super::any::PyAnyMethods;
 use crate::PyErr;
 use crate::conversion::IntoPyObject;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::{
     Borrowed, FromPyObject, PyAny, Python, exceptions::PyTypeError, ffi, ffi_ptr_ext::FfiPtrExt,
@@ -160,7 +158,6 @@ impl<'py> IntoPyObject<'py> for bool {
     type Output = Borrowed<'py, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBool::TYPE_HINT;
 
     #[inline]
@@ -174,7 +171,6 @@ impl<'py> IntoPyObject<'py> for &bool {
     type Output = Borrowed<'py, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = bool::OUTPUT_TYPE;
 
     #[inline]
@@ -189,7 +185,6 @@ impl<'py> IntoPyObject<'py> for &bool {
 impl FromPyObject<'_, '_> for bool {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyBool::TYPE_HINT;
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {

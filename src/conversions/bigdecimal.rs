@@ -52,10 +52,8 @@
 
 use core::str::FromStr;
 
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::types::PyTuple;
 use crate::{
@@ -80,7 +78,6 @@ fn get_invalid_operation_error_cls(py: Python<'_>) -> PyResult<&Bound<'_, PyType
 impl FromPyObject<'_, '_> for BigDecimal {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> PyResult<Self> {
@@ -97,7 +94,6 @@ impl<'py> IntoPyObject<'py> for BigDecimal {
 
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {

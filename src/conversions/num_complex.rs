@@ -94,9 +94,7 @@
 //! result = get_eigenvalues(m11,m12,m21,m22)
 //! assert result == [complex(1,-1), complex(-2,0)]
 //! ```
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::{
     Borrowed, Bound, FromPyObject, PyAny, PyErr, Python, ffi, ffi_ptr_ext::FfiPtrExt,
@@ -128,7 +126,6 @@ macro_rules! complex_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = core::convert::Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("builtins", "complex");
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -150,7 +147,6 @@ macro_rules! complex_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = core::convert::Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <Complex<$float>>::OUTPUT_TYPE;
 
             #[inline]
@@ -163,7 +159,6 @@ macro_rules! complex_conversion {
         impl FromPyObject<'_, '_> for Complex<$float> {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("builtins", "complex");
 
             fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Complex<$float>, Self::Error> {

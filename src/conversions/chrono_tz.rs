@@ -36,10 +36,8 @@
 //! ```
 use crate::conversion::IntoPyObject;
 use crate::exceptions::PyValueError;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::types::{PyTzInfo, any::PyAnyMethods};
 use crate::{Borrowed, Bound, FromPyObject, PyAny, PyErr, Python, intern};
@@ -52,7 +50,6 @@ impl<'py> IntoPyObject<'py> for Tz {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("zoneinfo", "ZoneInfo");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -65,7 +62,6 @@ impl<'py> IntoPyObject<'py> for &Tz {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Tz::OUTPUT_TYPE;
 
     #[inline]
@@ -77,7 +73,6 @@ impl<'py> IntoPyObject<'py> for &Tz {
 impl FromPyObject<'_, '_> for Tz {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("zoneinfo", "ZoneInfo");
 
     fn extract(ob: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {

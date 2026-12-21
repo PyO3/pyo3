@@ -1,7 +1,6 @@
 use super::PyWeakrefMethods;
 use crate::err::PyResult;
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_union};
 use crate::py_result_ext::PyResultExt;
 use crate::sync::PyOnceLock;
@@ -23,7 +22,6 @@ pyobject_native_type_named!(PyWeakrefProxy);
 // pyobject_native_type_sized!(PyWeakrefProxy, ffi::PyWeakReference);
 
 unsafe impl PyTypeCheck for PyWeakrefProxy {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_union!(
         type_hint_identifier!("weakref", "ProxyType"),
         type_hint_identifier!("weakref", "CallableProxyType")

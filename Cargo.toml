@@ -104,8 +104,7 @@ default = ["macros"]
 # Enables support for `async fn` for `#[pyfunction]` and `#[pymethods]`.
 experimental-async = ["macros", "pyo3-macros/experimental-async"]
 
-# Enables pyo3::inspect module and additional type information on FromPyObject
-# and IntoPy traits
+# Embeds introspection data in the built binaries, used to generate type stubs
 experimental-inspect = ["pyo3-macros/experimental-inspect"]
 
 # Enables macros: #[pyclass], #[pymodule], #[pyfunction] etc.

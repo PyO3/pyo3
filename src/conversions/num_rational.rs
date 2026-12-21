@@ -46,10 +46,8 @@
 
 use crate::conversion::IntoPyObject;
 use crate::ffi;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::sync::PyOnceLock;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::types::PyType;
 use crate::types::any::PyAnyMethods;
@@ -69,7 +67,6 @@ macro_rules! rational_conversion {
         impl<'py> FromPyObject<'_, 'py> for Ratio<$int> {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("fractions", "Fraction");
 
             fn extract(obj: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -98,7 +95,6 @@ macro_rules! rational_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <&Ratio<$int>>::OUTPUT_TYPE;
 
             #[inline]
@@ -112,7 +108,6 @@ macro_rules! rational_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("fractions", "Fraction");
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {

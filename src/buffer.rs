@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 //! `PyBuffer` implementation
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::platform::prelude::*;
 use crate::{Borrowed, Bound, PyErr};
@@ -236,7 +235,6 @@ pub unsafe trait Element: Copy {
 impl<T: Element> FromPyObject<'_, '_> for PyBuffer<T> {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = if cfg!(Py_3_12) {
         type_hint_identifier!("collections.abc", "Buffer")
     } else {
@@ -1379,7 +1377,6 @@ mod tests {
     use crate::types::PyBytes;
     use crate::types::any::PyAnyMethods;
 
-    #[cfg(feature = "experimental-inspect")]
     #[test]
     fn collections_abc_is_only_chosen_when_it_has_buffer() {
         Python::attach(|py| {

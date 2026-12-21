@@ -478,7 +478,6 @@ pub use pyo3_macros::pyclass;
 #[macro_use]
 mod macros;
 
-#[cfg(feature = "experimental-inspect")]
 pub mod inspect;
 
 // Putting the declaration of prelude at the end seems to help encourage rustc and rustdoc to prefer using
