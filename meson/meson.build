@@ -1,4 +1,4 @@
-extra_args += cargo_ws.subproject('pyo3-ffi', pkg_obj.api(), native: false).dependency().get_variable('args').split('\0')
+extra_args += cargo_ws.subproject('pyo3-ffi', '=' + pkg_obj.version(), native: false).dependency().get_variable('args').split('\0')
 
 extra_args += ['--check-cfg', 'cfg(wip_feature_std)']
 wip_no_std = run_command(

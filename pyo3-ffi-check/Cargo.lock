@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3-ffi"
-version = "0.30.0"
+version = "0.31.0-dev"
 dependencies = [
  "libc",
  "pyo3-build-config",
