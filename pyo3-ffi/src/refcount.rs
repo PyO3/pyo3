@@ -225,11 +225,11 @@ pub unsafe fn Py_INCREF(op: *mut PyObject) {
     {
         #[cfg(all(Py_3_14, target_pointer_width = "64"))]
         {
-            let cur_refcnt = (*op).ob_refcnt.ob_refcnt;
-            if (cur_refcnt as i32) < 0 {
+            let cur_refcnt = (*op).ob_refcnt.refcnt_and_flags.ob_refcnt;
+            if cur_refcnt >= _Py_IMMORTAL_INITIAL_REFCNT as u32 {
                 return;
             }
-            (*op).ob_refcnt.ob_refcnt = cur_refcnt.wrapping_add(1);
+            (*op).ob_refcnt.refcnt_and_flags.ob_refcnt = cur_refcnt + 1;
         }
 
         #[cfg(all(Py_3_12, not(Py_3_14), target_pointer_width = "64"))]
