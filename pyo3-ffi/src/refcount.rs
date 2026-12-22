@@ -7,23 +7,23 @@ use core::ffi::c_char;
     all(py_sys_config = "Py_REF_DEBUG", not(Py_LIMITED_API))
 ))]
 use core::ffi::c_int;
-#[cfg(all(Py_3_14, any(not(Py_GIL_DISABLED), target_pointer_width = "32")))]
+#[cfg(Py_3_14)]
 use core::ffi::c_long;
-#[cfg(any(Py_GIL_DISABLED, all(Py_3_12, not(Py_3_14))))]
+#[cfg(all(Py_3_12, not(Py_3_14)))]
 use core::ffi::c_uint;
-#[cfg(all(Py_3_14, not(Py_GIL_DISABLED)))]
+#[cfg(Py_3_14)]
 use core::ffi::c_ulong;
 use core::ptr;
 #[cfg(all(Py_GIL_DISABLED, not(Py_LIMITED_API)))]
 use core::sync::atomic::Ordering::Relaxed;
 
-#[cfg(all(Py_3_14, not(Py_3_15)))]
-const _Py_STATICALLY_ALLOCATED_FLAG: c_int = 1 << 7;
-#[cfg(Py_3_15)]
+#[cfg(Py_3_14)]
+const _Py_IMMORTAL_FLAGS: c_int = 1;
+#[cfg(Py_3_14)]
 pub(crate) const _Py_STATICALLY_ALLOCATED_FLAG: c_int = 1 << 2;
 
 #[cfg(all(Py_3_12, not(Py_3_14)))]
-const _Py_IMMORTAL_REFCNT: Py_ssize_t = {
+pub(crate) const _Py_IMMORTAL_REFCNT: Py_ssize_t = {
     if cfg!(target_pointer_width = "64") {
         c_uint::MAX as Py_ssize_t
     } else {
@@ -34,7 +34,7 @@ const _Py_IMMORTAL_REFCNT: Py_ssize_t = {
 
 // comments in Python.h about the choices for these constants
 
-#[cfg(all(Py_3_14, not(Py_GIL_DISABLED)))]
+#[cfg(Py_3_14)]
 const _Py_IMMORTAL_INITIAL_REFCNT: Py_ssize_t = {
     if cfg!(target_pointer_width = "64") {
         ((3 as c_ulong) << (30 as c_ulong)) as Py_ssize_t
@@ -43,11 +43,14 @@ const _Py_IMMORTAL_INITIAL_REFCNT: Py_ssize_t = {
     }
 };
 
+#[cfg(Py_3_14)]
+const _Py_STATIC_FLAG_BITS: Py_ssize_t =
+    (_Py_STATICALLY_ALLOCATED_FLAG | _Py_IMMORTAL_FLAGS) as Py_ssize_t;
+
 #[cfg(all(Py_3_14, not(Py_GIL_DISABLED)))]
-const _Py_STATIC_IMMORTAL_INITIAL_REFCNT: Py_ssize_t = {
+pub(crate) const _Py_STATIC_IMMORTAL_INITIAL_REFCNT: Py_ssize_t = {
     if cfg!(target_pointer_width = "64") {
-        _Py_IMMORTAL_INITIAL_REFCNT
-            | ((_Py_STATICALLY_ALLOCATED_FLAG as Py_ssize_t) << (32 as Py_ssize_t))
+        _Py_IMMORTAL_INITIAL_REFCNT | (_Py_STATIC_FLAG_BITS << (48 as Py_ssize_t))
     } else {
         ((7 as c_long) << (28 as c_long)) as Py_ssize_t
     }
@@ -59,9 +62,6 @@ const _Py_IMMORTAL_MINIMUM_REFCNT: Py_ssize_t = ((1 as c_long) << (30 as c_long)
 #[cfg(all(Py_3_14, target_pointer_width = "32"))]
 const _Py_STATIC_IMMORTAL_MINIMUM_REFCNT: Py_ssize_t =
     ((6 as c_long) << (28 as c_long)) as Py_ssize_t;
-
-#[cfg(all(Py_3_14, Py_GIL_DISABLED))]
-const _Py_IMMORTAL_INITIAL_REFCNT: Py_ssize_t = c_uint::MAX as Py_ssize_t;
 
 #[cfg(Py_GIL_DISABLED)]
 pub(crate) const _Py_IMMORTAL_REFCNT_LOCAL: u32 = u32::MAX;
@@ -105,7 +105,12 @@ pub unsafe fn Py_REFCNT(ob: *mut PyObject) -> Py_ssize_t {
 
     #[cfg(all(not(Py_GIL_DISABLED), not(all(Py_LIMITED_API, Py_3_14)), Py_3_12))]
     {
-        #[cfg(not(PyPy))]
+        #[cfg(all(Py_3_14, target_pointer_width = "64"))]
+        {
+            (*ob).ob_refcnt.refcnt_and_flags.ob_refcnt as Py_ssize_t
+        }
+
+        #[cfg(not(any(PyPy, all(Py_3_14, target_pointer_width = "64"))))]
         {
             (*ob).ob_refcnt.ob_refcnt
         }

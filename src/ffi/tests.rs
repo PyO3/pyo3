@@ -303,6 +303,26 @@ fn test_get_tzinfo() {
 }
 
 #[test]
+#[cfg(all(Py_3_13, not(any(Py_LIMITED_API, PyPy, GraalPy))))]
+fn test_object_head_init() {
+    Python::attach(|_| {
+        // `None` is statically allocated, so CPython initializes it the same way
+        let none = unsafe { &*Py_None() };
+
+        #[cfg(Py_GIL_DISABLED)]
+        assert_eq!(PyObject_HEAD_INIT.ob_flags, none.ob_flags);
+
+        #[cfg(not(Py_GIL_DISABLED))]
+        unsafe {
+            assert_eq!(
+                PyObject_HEAD_INIT.ob_refcnt.ob_refcnt,
+                none.ob_refcnt.ob_refcnt
+            );
+        }
+    })
+}
+
+#[test]
 fn test_inc_dec_ref() {
     Python::attach(|py| {
         let obj = py.eval(c"object()", None, None).unwrap();
@@ -328,6 +348,12 @@ fn test_inc_dec_ref_immortal() {
 
         let ref_count = obj._get_refcnt(py);
         let ptr = obj.as_ptr();
+
+        #[cfg(not(any(Py_LIMITED_API, PyPy, GraalPy)))]
+        {
+            let expected = py.eval(c"__import__('sys').getrefcount(None)", None, None);
+            assert_eq!(ref_count, expected.unwrap().extract::<isize>().unwrap());
+        }
 
         unsafe { Py_INCREF(ptr) };
 
