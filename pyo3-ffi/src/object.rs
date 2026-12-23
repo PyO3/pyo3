@@ -145,14 +145,13 @@ pub const PyObject_HEAD_INIT: PyObject = PyObject {
     ob_ref_local: AtomicU32::new(refcount::_Py_IMMORTAL_REFCNT_LOCAL),
     #[cfg(Py_GIL_DISABLED)]
     ob_ref_shared: AtomicIsize::new(0),
-    #[cfg(all(not(Py_GIL_DISABLED), not(PyPy), Py_3_12, not(Py_3_13)))]
-    ob_refcnt: PyObjectObRefcnt { ob_refcnt: 1 },
-    #[cfg(all(not(Py_GIL_DISABLED), not(PyPy), Py_3_13, not(Py_3_14)))]
+    #[cfg(all(not(Py_GIL_DISABLED), not(PyPy), Py_3_12))]
     ob_refcnt: PyObjectObRefcnt {
+        #[cfg(not(Py_3_13))]
+        ob_refcnt: 1,
+        #[cfg(all(Py_3_13, not(Py_3_14)))]
         ob_refcnt: crate::refcount::_Py_IMMORTAL_REFCNT,
-    },
-    #[cfg(all(not(Py_GIL_DISABLED), not(PyPy), Py_3_14))]
-    ob_refcnt: PyObjectObRefcnt {
+        #[cfg(Py_3_14)]
         ob_refcnt: crate::refcount::_Py_STATIC_IMMORTAL_INITIAL_REFCNT,
     },
     #[cfg(any(not(Py_3_12), PyPy))]

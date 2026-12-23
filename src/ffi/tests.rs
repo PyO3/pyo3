@@ -351,8 +351,14 @@ fn test_inc_dec_ref_immortal() {
 
         #[cfg(not(any(Py_LIMITED_API, PyPy, GraalPy)))]
         {
-            let expected = py.eval(c"__import__('sys').getrefcount(None)", None, None);
-            assert_eq!(ref_count, expected.unwrap().extract::<isize>().unwrap());
+            let expected = py
+                .import("sys")
+                .unwrap()
+                .call_method1("getrefcount", (&obj,))
+                .unwrap()
+                .extract::<isize>()
+                .unwrap();
+            assert_eq!(ref_count, expected);
         }
 
         unsafe { Py_INCREF(ptr) };
