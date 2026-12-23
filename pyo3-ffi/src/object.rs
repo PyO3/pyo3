@@ -133,10 +133,8 @@ const _: () = assert!(core::mem::align_of::<PyObject>() >= _PyObject_MIN_ALIGNME
 pub const PyObject_HEAD_INIT: PyObject = PyObject {
     #[cfg(Py_GIL_DISABLED)]
     ob_tid: 0,
-    #[cfg(all(Py_GIL_DISABLED, Py_3_15))]
+    #[cfg(all(Py_GIL_DISABLED, Py_3_14))]
     ob_flags: refcount::_Py_STATICALLY_ALLOCATED_FLAG as u16,
-    #[cfg(all(Py_GIL_DISABLED, all(Py_3_14, not(Py_3_15))))]
-    ob_flags: 0,
     #[cfg(all(Py_GIL_DISABLED, not(Py_3_14)))]
     _padding: 0,
     #[cfg(Py_GIL_DISABLED)]
@@ -148,7 +146,14 @@ pub const PyObject_HEAD_INIT: PyObject = PyObject {
     #[cfg(Py_GIL_DISABLED)]
     ob_ref_shared: AtomicIsize::new(0),
     #[cfg(all(not(Py_GIL_DISABLED), not(PyPy), Py_3_12))]
-    ob_refcnt: PyObjectObRefcnt { ob_refcnt: 1 },
+    ob_refcnt: PyObjectObRefcnt {
+        #[cfg(not(Py_3_13))]
+        ob_refcnt: 1,
+        #[cfg(all(Py_3_13, not(Py_3_14)))]
+        ob_refcnt: crate::refcount::_Py_IMMORTAL_REFCNT,
+        #[cfg(Py_3_14)]
+        ob_refcnt: crate::refcount::_Py_STATIC_IMMORTAL_INITIAL_REFCNT,
+    },
     #[cfg(any(not(Py_3_12), PyPy))]
     ob_refcnt: 1,
     #[cfg(all(PyPy, not(Py_3_12)))]
