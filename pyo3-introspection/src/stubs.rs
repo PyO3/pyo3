@@ -468,7 +468,7 @@ struct Imports {
 impl Imports {
     /// This generates a map from the builtin or module name to the actual alias used in the file
     ///
-    /// For Python builtins and elements declared by the module the alias is always the actual name.
+    /// Local elements keep their names. Builtins may be qualified if shadowed.
     ///
     /// For other elements, we can alias them using the `from X import Y as Z` syntax.
     /// So, we first list all builtins and local elements, then iterate on imports
@@ -574,6 +574,32 @@ impl Imports {
                 .collect::<Vec<_>>();
             submodules.sort();
             imports.push(format!("from . import {}", submodules.join(", ")));
+        }
+
+        // Keep existing import aliases stable. Qualify shadowed builtins throughout
+        // the file so that all references to a type use the same spelling.
+        let mut builtins = "builtins".to_owned();
+        while local_name_to_module_and_attribute.contains_key(&builtins)
+            || referenced_names.class_members.contains(&builtins)
+        {
+            builtins.push('_');
+        }
+        let mut needs_builtins = false;
+        for ((module, name), alias) in &mut renaming {
+            let root = alias
+                .split_once('.')
+                .map_or(alias.as_str(), |(root, _)| root);
+            if module == "builtins" && referenced_names.class_members.contains(root) {
+                *alias = format!("{builtins}.{name}");
+                needs_builtins = true;
+            }
+        }
+        if needs_builtins {
+            imports.push(if builtins == "builtins" {
+                "import builtins".into()
+            } else {
+                format!("import builtins as {builtins}")
+            });
         }
 
         imports.sort(); // We make sure they are sorted
@@ -691,6 +717,7 @@ impl Imports {
 
 /// Collects the names referenced by the expressions emitted in a module's stub
 struct ReferencedNames {
+    class_members: HashSet<String>,
     /// module -> name where module is global (from the root of the interpreter).
     module_to_name: BTreeMap<String, BTreeSet<String>>,
 }
@@ -698,6 +725,7 @@ struct ReferencedNames {
 impl ReferencedNames {
     fn new() -> Self {
         Self {
+            class_members: HashSet::new(),
             module_to_name: BTreeMap::new(),
         }
     }
@@ -732,12 +760,15 @@ impl ReferencedNames {
             self.walk_expr(decorator);
         }
         for method in emitted_methods(class) {
+            self.class_members.insert(method.name.clone());
             self.walk_function(method);
         }
         for attr in &class.attributes {
+            self.class_members.insert(attr.name.clone());
             self.walk_attribute(attr);
         }
         for class in &class.inner_classes {
+            self.class_members.insert(class.name.clone());
             self.walk_class(class);
         }
     }
