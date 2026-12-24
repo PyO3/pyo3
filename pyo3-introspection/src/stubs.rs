@@ -576,8 +576,8 @@ impl Imports {
             imports.push(format!("from . import {}", submodules.join(", ")));
         }
 
-        // Keep existing import aliases stable. Qualify shadowed builtins throughout
-        // the file so that all references to a type use the same spelling.
+        // Qualify shadowed builtins after allocating imports to preserve existing
+        // aliases, which may be referenced by quoted annotations.
         let mut builtins = "builtins".to_owned();
         while local_name_to_module_and_attribute.contains_key(&builtins)
             || referenced_names.class_members.contains(&builtins)
@@ -586,10 +586,13 @@ impl Imports {
         }
         let mut needs_builtins = false;
         for ((module, name), alias) in &mut renaming {
+            if module != "builtins" {
+                continue;
+            }
             let root = alias
                 .split_once('.')
                 .map_or(alias.as_str(), |(root, _)| root);
-            if module == "builtins" && referenced_names.class_members.contains(root) {
+            if referenced_names.class_members.contains(root) {
                 *alias = format!("{builtins}.{name}");
                 needs_builtins = true;
             }
@@ -1515,6 +1518,37 @@ mod tests {
             module_stubs(&module, &[]),
             "from math import inf, nan\n\n__all__ = [\"X\", \"func\"]\n\nX = inf\ndef func(a=nan): ...\n"
         );
+    }
+
+    #[test]
+    fn class_members_shadowing_builtins() {
+        let mut module = populated_module();
+        module.functions[0].returns = Some(Expr::Name { id: "bytes".into() });
+        let mut method = module.functions[0].clone();
+        method.name = "bytes".into();
+        method.arguments.positional_only_arguments.push(Argument {
+            name: "self".into(),
+            annotation: None,
+            default_value: None,
+        });
+        module.classes[0].methods.push(method);
+
+        // Use the same spelling in the class and at module level.
+        let stub = module_stubs(&module, &[]);
+        assert!(stub.contains("import builtins\n"));
+        assert!(stub.contains("def bytes(self, /) -> builtins.bytes: ..."));
+        assert!(stub.contains("def func() -> builtins.bytes: ..."));
+
+        // The class can also shadow the module name itself.
+        module.classes[0].attributes.push(Attribute {
+            name: "builtins".into(),
+            annotation: Some(Expr::Name { id: "int".into() }),
+            value: None,
+            docstring: None,
+        });
+        let stub = module_stubs(&module, &[]);
+        assert!(stub.contains("import builtins as builtins_\n"));
+        assert!(stub.contains("def bytes(self, /) -> builtins_.bytes: ..."));
     }
 
     /// A class named like the root module used to be imported from itself and shadowed by builtins

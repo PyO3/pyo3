@@ -22,17 +22,6 @@ impl EmptyClass {
 
     fn method(&self) {}
 
-    // The method name shadows the builtin used in its return annotation.
-    fn bytes(&self) -> &[u8] {
-        b""
-    }
-
-    // The module name also needs an alias in this class.
-    fn builtins(&self) {}
-
-    // Only other classes refer to the builtin float.
-    fn float(&self) {}
-
     fn __len__(&self) -> usize {
         0
     }
