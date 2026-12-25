@@ -145,57 +145,33 @@ fn test_get_buffer_errors() {
 #[test]
 fn test_get_buffer_endianness() {
     Python::attach(|py| {
-        let ctypes = py.import("ctypes").unwrap();
-        let locals = pyo3::types::PyDict::new(py);
-        locals.set_item("ctypes", ctypes).unwrap();
+        let c_double = py.import("ctypes").unwrap().getattr("c_double").unwrap();
+        let memoryview = py
+            .import("builtins")
+            .unwrap()
+            .getattr("memoryview")
+            .unwrap();
 
-        let (native, swapped) = if cfg!(target_endian = "little") {
-            (
-                py.eval(
-                    c"memoryview((ctypes.c_double.__ctype_le__ * 2)(1.0, 2.0))",
-                    None,
-                    Some(&locals),
-                )
-                .unwrap(),
-                py.eval(
-                    c"memoryview((ctypes.c_double.__ctype_be__ * 2)(1.0, 2.0))",
-                    None,
-                    Some(&locals),
-                )
-                .unwrap(),
-            )
-        } else {
-            (
-                py.eval(
-                    c"memoryview((ctypes.c_double.__ctype_be__ * 2)(1.0, 2.0))",
-                    None,
-                    Some(&locals),
-                )
-                .unwrap(),
-                py.eval(
-                    c"memoryview((ctypes.c_double.__ctype_le__ * 2)(1.0, 2.0))",
-                    None,
-                    Some(&locals),
-                )
-                .unwrap(),
-            )
-        };
+        for (attr, native) in [
+            ("__ctype_le__", cfg!(target_endian = "little")),
+            ("__ctype_be__", cfg!(target_endian = "big")),
+        ] {
+            let array = c_double
+                .getattr(attr)
+                .unwrap()
+                .call_method1("__mul__", (2,))
+                .unwrap()
+                .call1((1.0, 2.0))
+                .unwrap();
+            let buffer = memoryview.call1((array,)).unwrap();
 
-        let mut failures = Vec::new();
-        match PyBuffer::<f64>::get(&native) {
-            Ok(buffer) if buffer.to_vec(py).unwrap() == vec![1.0, 2.0] => {}
-            Ok(buffer) => failures.push(format!(
-                "native-endian buffer produced {:?}",
-                buffer.to_vec(py).unwrap()
-            )),
-            Err(err) => failures.push(format!("native-endian buffer rejected: {err}")),
+            match (PyBuffer::<f64>::get(&buffer), native) {
+                (Ok(buffer), true) => {
+                    assert_eq!(buffer.to_vec(py).unwrap(), vec![1.0, 2.0]);
+                }
+                (Err(_), false) => {}
+                (result, _) => panic!("unexpected result for {attr}: {result:?}"),
+            }
         }
-        if let Ok(buffer) = PyBuffer::<f64>::get(&swapped) {
-            failures.push(format!(
-                "swapped-endian buffer accepted with values {:?}",
-                buffer.to_vec(py).unwrap()
-            ));
-        }
-        assert!(failures.is_empty(), "{}", failures.join("; "));
     });
 }
