@@ -1,7 +1,9 @@
 use crate::conversion::{FromPyObjectOwned, FromPyObjectSequence, IntoPyObject};
+use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_subscript};
-use crate::types::PySequence;
+use crate::sync::critical_section::with_critical_section;
 use crate::types::any::PyAnyMethods;
+use crate::types::{PyList, PyListMethods, PySequence, PyTuple, PyTupleMethods};
 use crate::{Borrowed, Bound, PyErr, exceptions};
 use crate::{FromPyObject, PyAny, PyResult, PyTypeInfo, Python, err::CastError, ffi};
 
@@ -67,6 +69,46 @@ fn create_array_from_obj<'py, T, const N: usize>(obj: Borrowed<'_, 'py, PyAny>) 
 where
     T: FromPyObjectOwned<'py>,
 {
+    if obj.is_exact_instance_of::<PyList>() {
+        // SAFETY: `is_exact_instance_of::<PyList>()` guarantees `obj` is an exact `list`.
+        let list = unsafe { obj.cast_unchecked::<PyList>() };
+        return with_critical_section(&list, || {
+            let seq_len = list.len();
+            if seq_len != N {
+                return Err(invalid_sequence_length(N, seq_len));
+            }
+            array_try_from_fn(|idx| {
+                #[cfg(not(any(Py_LIMITED_API, PyPy, GraalPy)))]
+                let item = if idx < list.len() {
+                    // SAFETY: `idx < list.len()` and either the GIL or the list's critical
+                    // section is held. `get_item_unchecked` increments the item's refcount
+                    // before `extract` runs so re-entrant list mutation cannot invalidate it.
+                    unsafe { list.get_item_unchecked(idx) }
+                } else {
+                    list.get_item(idx)?
+                };
+                #[cfg(any(Py_LIMITED_API, PyPy, GraalPy))]
+                let item = list.get_item(idx)?;
+                item.extract().map_err(Into::into)
+            })
+        });
+    }
+
+    if obj.is_exact_instance_of::<PyTuple>() {
+        // SAFETY: `is_exact_instance_of::<PyTuple>()` guarantees `obj` is an exact `tuple`.
+        let tuple = unsafe { obj.cast_unchecked::<PyTuple>() };
+        let seq_len = tuple.len();
+        if seq_len != N {
+            return Err(invalid_sequence_length(N, seq_len));
+        }
+        return array_try_from_fn(|idx| {
+            // SAFETY: `idx < N == tuple.len()` and tuples are immutable.
+            unsafe { tuple.get_borrowed_item_unchecked(idx) }
+                .extract()
+                .map_err(Into::into)
+        });
+    }
+
     // Types that pass `PySequence_Check` usually implement enough of the sequence protocol
     // to support this function and if not, we will only fail extraction safely.
     // SAFETY: passing valid pointer to python API
@@ -79,8 +121,12 @@ where
         return Err(invalid_sequence_length(N, seq_len));
     }
     array_try_from_fn(|idx| {
-        obj.get_item(idx)
-            .and_then(|any| any.extract().map_err(Into::into))
+        // SAFETY: `obj` passed `PySequence_Check` and `idx < N == seq_len <= Py_ssize_t::MAX`.
+        unsafe {
+            ffi::PySequence_GetItem(obj.as_ptr(), idx as ffi::Py_ssize_t)
+                .assume_owned_or_err(obj.py())
+        }
+        .and_then(|any| any.extract().map_err(Into::into))
     })
 }
 
@@ -329,6 +375,178 @@ mod tests {
             let v = py.eval(c"42", None, None).unwrap();
             v.extract::<i32>().unwrap();
             v.extract::<[i32; 1]>().unwrap_err();
+        });
+    }
+
+    #[test]
+    fn test_extract_list_and_tuple_to_array() {
+        use crate::types::PyTuple;
+
+        Python::attach(|py| {
+            let empty_list = PyList::empty(py);
+            assert_eq!(empty_list.extract::<[i32; 0]>().unwrap(), [0i32; 0]);
+            let empty_tuple = PyTuple::empty(py);
+            assert_eq!(empty_tuple.extract::<[i32; 0]>().unwrap(), [0i32; 0]);
+
+            let list = PyList::new(py, [10i64, 20, 30, 40]).unwrap();
+            assert_eq!(list.extract::<[i64; 4]>().unwrap(), [10, 20, 30, 40]);
+            assert_eq!(
+                list.extract::<[i64; 2]>().unwrap_err().to_string(),
+                "ValueError: expected a sequence of length 2 (got 4)"
+            );
+
+            let tuple = PyTuple::new(py, [10i64, 20, 30, 40]).unwrap();
+            assert_eq!(tuple.extract::<[i64; 4]>().unwrap(), [10, 20, 30, 40]);
+            assert_eq!(
+                tuple.extract::<[i64; 5]>().unwrap_err().to_string(),
+                "ValueError: expected a sequence of length 5 (got 4)"
+            );
+
+            let rng = py.eval(c"range(1, 5)", None, None).unwrap();
+            assert_eq!(rng.extract::<[i32; 4]>().unwrap(), [1, 2, 3, 4]);
+            let text = py.eval(c"'abc'", None, None).unwrap();
+            assert_eq!(text.extract::<[char; 3]>().unwrap(), ['a', 'b', 'c']);
+        });
+    }
+
+    #[test]
+    fn test_extract_list_and_tuple_subclasses_to_array_use_overrides() {
+        use crate::types::{PyDict, PyDictMethods};
+
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.run(
+                c"
+class SubList(list):
+    def __getitem__(self, idx):
+        return super().__getitem__(idx) * 10
+
+class SubTuple(tuple):
+    def __getitem__(self, idx):
+        return super().__getitem__(idx) + 100
+
+class BadLenList(list):
+    def __len__(self):
+        return 9
+
+sub_list = SubList([1, 2, 3])
+sub_tuple = SubTuple((1, 2, 3))
+bad_len_list = BadLenList([1, 2, 3])
+",
+                None,
+                Some(&locals),
+            )
+            .unwrap();
+
+            assert_eq!(
+                locals
+                    .get_item("sub_list")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<[i64; 3]>()
+                    .unwrap(),
+                [10, 20, 30]
+            );
+            assert_eq!(
+                locals
+                    .get_item("sub_tuple")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<[i64; 3]>()
+                    .unwrap(),
+                [101, 102, 103]
+            );
+            assert_eq!(
+                locals
+                    .get_item("bad_len_list")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<[i64; 3]>()
+                    .unwrap_err()
+                    .to_string(),
+                "ValueError: expected a sequence of length 3 (got 9)"
+            );
+        });
+    }
+
+    #[test]
+    fn test_extract_list_to_array_handles_reentrant_mutation() {
+        use crate::exceptions::PyIndexError;
+        use crate::types::{PyDict, PyDictMethods};
+
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.run(
+                c"
+class ClearingInt:
+    def __init__(self, target):
+        self.target = target
+    def __index__(self):
+        self.target.clear()
+        return 1
+
+class AppendingInt:
+    def __init__(self, target):
+        self.target = target
+    def __index__(self):
+        self.target.append(99)
+        return 5
+
+clear_list = []
+clear_list.extend([ClearingInt(clear_list), 2])
+
+append_list = []
+append_list.extend([AppendingInt(append_list), 6])
+",
+                None,
+                Some(&locals),
+            )
+            .unwrap();
+
+            let err = locals
+                .get_item("clear_list")
+                .unwrap()
+                .unwrap()
+                .extract::<[i64; 2]>()
+                .unwrap_err();
+            assert!(err.is_instance_of::<PyIndexError>(py));
+
+            assert_eq!(
+                locals
+                    .get_item("append_list")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<[i64; 2]>()
+                    .unwrap(),
+                [5, 6]
+            );
+        });
+    }
+
+    #[test]
+    fn test_extract_tuple_to_array_borrows_elements_without_refcnt_bump() {
+        use crate::{Borrowed, FromPyObject, PyAny, PyErr, types::PyTuple};
+
+        struct InspectRefcnt(isize);
+
+        impl<'py> FromPyObject<'_, 'py> for InspectRefcnt {
+            type Error = PyErr;
+
+            fn extract(obj: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(Self(obj._get_refcnt()))
+            }
+        }
+
+        Python::attach(|py| {
+            let elem = py.eval(c"object()", None, None).unwrap();
+            let tuple = PyTuple::new(py, [&elem]).unwrap();
+            let before = elem._get_refcnt();
+
+            let [observed]: [InspectRefcnt; 1] = tuple.extract().unwrap();
+            assert_eq!(
+                observed.0, before,
+                "tuple array extraction should borrow elements without incrementing refcounts"
+            );
         });
     }
 
