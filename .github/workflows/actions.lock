@@ -7,17 +7,17 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'codspeedhq/action@v5.8.2'
+        - 'codspeedhq/action@v5.8.3'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@v2.91.3'
+        - 'taiki-e/install-action@v2.91.8'
     '.github/workflows/build.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+        - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'dorny/paths-filter@v4.0.3'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c'
+        - 'taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87'
     '.github/workflows/cache-cleanup.yml': []
     '.github/workflows/changelog.yml':
         - 'actions/checkout@v7.0.1'
@@ -44,14 +44,14 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.2'
         - 'bytecodealliance/actions@9152e710e9f7182e4c29ad218e4f335a7b203613'
         - 'bytecodealliance/setup-wasi-sdk-action@77d09f3df1e8da344d8403cf8631af8977938b4c'
-        - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+        - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'emscripten-core/setup-emsdk@v16'
         - 'obi1kenobi/cargo-semver-checks-action@v2.10'
         - 'pyo3/maturin-action@v1.51.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c'
-        - 'taiki-e/install-action@v2.91.3'
+        - 'taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87'
+        - 'taiki-e/install-action@v2.91.8'
     '.github/workflows/coverage-pr-base.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
@@ -69,7 +69,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'peaceiris/actions-gh-pages@v4.1.0'
-        - 'taiki-e/install-action@v2.91.3'
+        - 'taiki-e/install-action@v2.91.8'
     '.github/workflows/netlify-deploy.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
@@ -163,16 +163,16 @@ dependencies:
         commit: 'sha1-77d09f3df1e8da344d8403cf8631af8977938b4c'
         owner_id: 54038801
         repo_id: 1113975359
-    'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5':
-        ref: 'v7.1.1'
-        commit: 'sha1-303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+    'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32':
+        ref: 'v7.2.0'
+        commit: 'sha1-84b928902c8a96b3233d9019a0c1384c2a593d32'
         owner_id: 8226205
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
-    'codspeedhq/action@v5.8.2':
-        ref: 'v5.8.2'
-        commit: 'sha1-3035313c2eadbc2a714709ef24bffd2f82b9c469'
+    'codspeedhq/action@v5.8.3':
+        ref: 'v5.8.3'
+        commit: 'sha1-01e9a8a1ba73bc29137fe35fcee980e6c565fe16'
         owner_id: 116658140
         repo_id: 561699778
         uses:
@@ -223,13 +223,13 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c':
-        ref: 'v2.91.3'
-        commit: 'sha1-501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c'
+    'taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87':
+        ref: 'v2.91.8'
+        commit: 'sha1-f3a5dec8ce3745cc672898b7480dc5425573cb87'
         owner_id: 43724913
         repo_id: 442947557
-    'taiki-e/install-action@v2.91.3':
-        ref: 'v2.91.3'
-        commit: 'sha1-501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c'
+    'taiki-e/install-action@v2.91.8':
+        ref: 'v2.91.8'
+        commit: 'sha1-f3a5dec8ce3745cc672898b7480dc5425573cb87'
         owner_id: 43724913
         repo_id: 442947557
