@@ -602,13 +602,6 @@ fn lhs_fellback_to_rhs() {
     });
 }
 
-// ============================================================================
-// Binary Operator Inheritance Tests
-// Tests super() delegation with parent classes and multiple inheritance
-// ============================================================================
-
-/// Test 1: Parent Forward → Child Reflected (Rust only)
-/// Parent implements __add__, child implements __radd__
 #[pyclass(subclass)]
 struct AddBase;
 
@@ -653,8 +646,6 @@ assert 5 + child == "AddChild.__radd__(5)", f"Reflected (5 + child): expected 'A
     });
 }
 
-/// Test 2: Parent Reflected → Child Forward (Rust only)
-/// Parent implements __radd__, child implements __add__
 #[pyclass(subclass)]
 struct RAddBase;
 
@@ -699,8 +690,6 @@ assert 5 + child == "RAddBase.__radd__(5)", f"Reflected (5 + child): expected 'R
     });
 }
 
-/// Test 3: Rust Child Forward + Pure Python Mixin Reflected
-/// Tests both MRO orders: (RustImpl, PyMixin) and (PyMixin, RustImpl)
 #[pyclass(subclass)]
 struct ForwardOnly;
 
@@ -723,7 +712,6 @@ impl ForwardOnly {
 #[test]
 fn binary_inheritance_rust_forward_py_reflected_mro_rust_first() {
     Python::attach(|py| {
-        // Create ForwardOnly instance to get its type, then use in Python inheritance
         let forward_only = Bound::new(py, ForwardOnly).unwrap();
         let forward_type = forward_only.get_type();
 
@@ -749,7 +737,6 @@ assert 5 + child == "PyReflectedMixin.__radd__(5)", f"Reflected (5 + child): exp
 #[test]
 fn binary_inheritance_rust_forward_py_reflected_mro_py_first() {
     Python::attach(|py| {
-        // Create ForwardOnly instance to get its type, then use in Python inheritance
         let forward_only = Bound::new(py, ForwardOnly).unwrap();
         let forward_type = forward_only.get_type();
 
@@ -772,8 +759,6 @@ assert 5 + child == "PyReflectedMixin.__radd__(5)", f"Reflected (5 + child): exp
     });
 }
 
-/// Test 4: Rust Child Reflected + Pure Python Mixin Forward
-/// Tests both MRO orders: (RustImpl, PyMixin) and (PyMixin, RustImpl)
 #[pyclass(subclass)]
 struct ReflectedOnly;
 
@@ -796,7 +781,6 @@ impl ReflectedOnly {
 #[test]
 fn binary_inheritance_rust_reflected_py_forward_mro_rust_first() {
     Python::attach(|py| {
-        // Create ReflectedOnly instance to get its type, then use in Python inheritance
         let reflected_only = Bound::new(py, ReflectedOnly).unwrap();
         let reflected_type = reflected_only.get_type();
 
@@ -822,7 +806,6 @@ assert 5 + child == "ReflectedOnly.__radd__(5)", f"Reflected (5 + child): expect
 #[test]
 fn binary_inheritance_rust_reflected_py_forward_mro_py_first() {
     Python::attach(|py| {
-        // Create ReflectedOnly instance to get its type, then use in Python inheritance
         let reflected_only = Bound::new(py, ReflectedOnly).unwrap();
         let reflected_type = reflected_only.get_type();
 

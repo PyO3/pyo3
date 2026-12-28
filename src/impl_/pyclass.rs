@@ -563,7 +563,6 @@ macro_rules! define_pyclass_binary_operator_slot {
         #[doc(hidden)]
         #[macro_export]
         macro_rules! $generate_macro {
-            // Both forward and reflected available
             ($cls:ty, true, true) => {{
                 unsafe fn slot_impl(
                     py: $crate::Python<'_>,
@@ -574,11 +573,20 @@ macro_rules! define_pyclass_binary_operator_slot {
                     use $crate::types::PyAnyMethods;
                     let collector = PyClassImplCollector::<$cls>::new();
 
+                    let lhs_type = unsafe { (*_slf).ob_type };
+                    let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+                    if lhs_type == cls_type {
+                        return unsafe { collector.$lhs(py, _slf, _other) };
+                    }
                     let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
                     if lhs_obj.is_instance_of::<$cls>() {
                         return unsafe { collector.$lhs(py, _slf, _other) };
                     }
 
+                    let rhs_type = unsafe { (*_other).ob_type };
+                    if rhs_type == cls_type {
+                        return unsafe { collector.$rhs(py, _other, _slf) };
+                    }
                     let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
                     if rhs_obj.is_instance_of::<$cls>() {
                         return unsafe { collector.$rhs(py, _other, _slf) };
@@ -595,7 +603,6 @@ macro_rules! define_pyclass_binary_operator_slot {
                 }
             }};
 
-            // Only forward available
             ($cls:ty, true, false) => {{
                 unsafe fn slot_impl(
                     py: $crate::Python<'_>,
@@ -604,29 +611,35 @@ macro_rules! define_pyclass_binary_operator_slot {
                 ) -> $crate::PyResult<*mut $crate::ffi::PyObject> {
                     use $crate::impl_::pyclass::*;
                     use $crate::types::PyAnyMethods;
+                    let collector = PyClassImplCollector::<$cls>::new();
+                    let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+                    if unsafe { (*_slf).ob_type } == cls_type {
+                        return unsafe { collector.$lhs(py, _slf, _other) };
+                    }
                     let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
-
                     if lhs_obj.is_instance_of::<$cls>() {
-                        let collector = PyClassImplCollector::<$cls>::new();
                         return unsafe { collector.$lhs(py, _slf, _other) };
                     }
 
                     let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
                     if rhs_obj.is_instance_of::<$cls>() {
-                        // RHS is our class, try parent's reflected method via super()
-                        // This ensures parent knows it's being called for reflection
                         let py_type = <$cls as $crate::PyTypeInfo>::type_object(py);
                         let reflected_name = $crate::intern!(py, concat!(stringify!($rhs)));
                         let super_obj = match $crate::types::PySuper::new(&py_type, &rhs_obj) {
                             ::core::result::Result::Ok(s) => s,
-                            ::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
+                            ::core::result::Result::Err(e) => {
+                                return ::core::result::Result::Err(e)
+                            }
                         };
                         match super_obj.call_method1(reflected_name, (&lhs_obj,)) {
-                            ::core::result::Result::Ok(result) => return ::core::result::Result::Ok(result.into_ptr()),
+                            ::core::result::Result::Ok(result) => {
+                                return ::core::result::Result::Ok(result.into_ptr())
+                            }
                             ::core::result::Result::Err(e) => {
-                                // If parent doesn't implement the method, return NotImplemented instead of AttributeError
                                 if e.is_instance_of::<$crate::exceptions::PyAttributeError>(py) {
-                                    return ::core::result::Result::Ok(py.NotImplemented().into_ptr());
+                                    return ::core::result::Result::Ok(
+                                        py.NotImplemented().into_ptr(),
+                                    );
                                 } else {
                                     return ::core::result::Result::Err(e);
                                 }
@@ -644,7 +657,6 @@ macro_rules! define_pyclass_binary_operator_slot {
                 }
             }};
 
-            // Only reflected available
             ($cls:ty, false, true) => {{
                 unsafe fn slot_impl(
                     py: $crate::Python<'_>,
@@ -656,21 +668,20 @@ macro_rules! define_pyclass_binary_operator_slot {
 
                     let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
                     if lhs_obj.is_instance_of::<$cls>() {
-                        // LHS is our class, try parent's forward method via super()
-                        // This ensures parent knows it's being called for forward dispatch
                         let py_type = <$cls as $crate::PyTypeInfo>::type_object(py);
                         let forward_name = $crate::intern!(py, concat!(stringify!($lhs)));
                         let other_bound = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
                         let super_obj = match $crate::types::PySuper::new(&py_type, &lhs_obj) {
                             ::core::result::Result::Ok(s) => s,
-                            ::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
+                            ::core::result::Result::Err(e) => {
+                                return ::core::result::Result::Err(e)
+                            }
                         };
                         match super_obj.call_method1(forward_name, (&other_bound,)) {
-                            ::core::result::Result::Ok(result) => return ::core::result::Result::Ok(result.into_ptr()),
+                            ::core::result::Result::Ok(result) => {
+                                return ::core::result::Result::Ok(result.into_ptr())
+                            }
                             ::core::result::Result::Err(e) => {
-                                // If parent doesn't implement the method,
-                                // try the reflected method on our class instead
-                                // of returning NotImplemented for AttributeError
                                 if !e.is_instance_of::<$crate::exceptions::PyAttributeError>(py) {
                                     return ::core::result::Result::Err(e);
                                 }
@@ -678,10 +689,13 @@ macro_rules! define_pyclass_binary_operator_slot {
                         }
                     }
 
+                    let collector = PyClassImplCollector::<$cls>::new();
+                    let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+                    if unsafe { (*_other).ob_type } == cls_type {
+                        return unsafe { collector.$rhs(py, _other, _slf) };
+                    }
                     let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
-                    let rhs_is_instance = rhs_obj.is_instance_of::<$cls>();
-                    if rhs_is_instance {
-                        let collector = PyClassImplCollector::<$cls>::new();
+                    if rhs_obj.is_instance_of::<$cls>() {
                         return unsafe { collector.$rhs(py, _other, _slf) };
                     }
 
@@ -852,7 +866,6 @@ slot_fragment_trait! {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! generate_pyclass_pow_slot {
-    // Both forward and reflected available
     ($cls:ty, true, true) => {{
         unsafe fn slot_impl(
             py: $crate::Python<'_>,
@@ -864,11 +877,18 @@ macro_rules! generate_pyclass_pow_slot {
             use $crate::types::PyAnyMethods;
             let collector = PyClassImplCollector::<$cls>::new();
 
+            let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+            if unsafe { (*_slf).ob_type } == cls_type {
+                return unsafe { collector.__pow__(py, _slf, _other, _mod) };
+            }
             let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
             if lhs_obj.is_instance_of::<$cls>() {
                 return unsafe { collector.__pow__(py, _slf, _other, _mod) };
             }
 
+            if unsafe { (*_other).ob_type } == cls_type {
+                return unsafe { collector.__rpow__(py, _other, _slf, _mod) };
+            }
             let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
             if rhs_obj.is_instance_of::<$cls>() {
                 return unsafe { collector.__rpow__(py, _other, _slf, _mod) };
@@ -884,7 +904,6 @@ macro_rules! generate_pyclass_pow_slot {
         }
     }};
 
-    // Only forward available
     ($cls:ty, true, false) => {{
         unsafe fn slot_impl(
             py: $crate::Python<'_>,
@@ -894,17 +913,19 @@ macro_rules! generate_pyclass_pow_slot {
         ) -> $crate::PyResult<*mut $crate::ffi::PyObject> {
             use $crate::impl_::pyclass::*;
             use $crate::types::PyAnyMethods;
+            let collector = PyClassImplCollector::<$cls>::new();
+            let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+            if unsafe { (*_slf).ob_type } == cls_type {
+                return unsafe { collector.__pow__(py, _slf, _other, _mod) };
+            }
             let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
 
             if lhs_obj.is_instance_of::<$cls>() {
-                let collector = PyClassImplCollector::<$cls>::new();
                 return unsafe { collector.__pow__(py, _slf, _other, _mod) };
             }
 
             let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
             if rhs_obj.is_instance_of::<$cls>() {
-                // RHS is our class, try parent's reflected method via super()
-                // This ensures parent knows it's being called for reflection
                 let py_type = <$cls as $crate::PyTypeInfo>::type_object(py);
                 let mod_obj = if _mod.is_null() {
                     py.None().into_bound(py)
@@ -916,9 +937,10 @@ macro_rules! generate_pyclass_pow_slot {
                     ::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
                 };
                 match super_obj.call_method1($crate::intern!(py, "__rpow__"), (&lhs_obj, mod_obj)) {
-                    ::core::result::Result::Ok(result) => return ::core::result::Result::Ok(result.into_ptr()),
+                    ::core::result::Result::Ok(result) => {
+                        return ::core::result::Result::Ok(result.into_ptr())
+                    }
                     ::core::result::Result::Err(e) => {
-                        // If parent doesn't implement the method, return NotImplemented instead of AttributeError
                         if e.is_instance_of::<$crate::exceptions::PyAttributeError>(py) {
                             return ::core::result::Result::Ok(py.NotImplemented().into_ptr());
                         } else {
@@ -937,7 +959,6 @@ macro_rules! generate_pyclass_pow_slot {
         }
     }};
 
-    // Only reflected available
     ($cls:ty, false, true) => {{
         unsafe fn slot_impl(
             py: $crate::Python<'_>,
@@ -950,8 +971,6 @@ macro_rules! generate_pyclass_pow_slot {
 
             let lhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _slf) };
             if lhs_obj.is_instance_of::<$cls>() {
-                // LHS is our class, try parent's forward method via super()
-                // This ensures parent knows it's being called for forward dispatch
                 let py_type = <$cls as $crate::PyTypeInfo>::type_object(py);
                 let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
                 let mod_obj = if _mod.is_null() {
@@ -964,11 +983,10 @@ macro_rules! generate_pyclass_pow_slot {
                     Err(e) => return Err(e),
                 };
                 match super_obj.call_method1($crate::intern!(py, "__pow__"), (&rhs_obj, mod_obj)) {
-                    ::core::result::Result::Ok(result) => return ::core::result::Result::Ok(result.into_ptr()),
+                    ::core::result::Result::Ok(result) => {
+                        return ::core::result::Result::Ok(result.into_ptr())
+                    }
                     ::core::result::Result::Err(e) => {
-                        // If parent doesn't implement the method,
-                        // try the reflected method on our class instead
-                        // of returning NotImplemented for AttributeError
                         if !e.is_instance_of::<$crate::exceptions::PyAttributeError>(py) {
                             return ::core::result::Result::Err(e);
                         }
@@ -976,10 +994,13 @@ macro_rules! generate_pyclass_pow_slot {
                 }
             }
 
+            let collector = PyClassImplCollector::<$cls>::new();
+            let cls_type = <$cls as $crate::PyTypeInfo>::type_object_raw(py);
+            if unsafe { (*_other).ob_type } == cls_type {
+                return unsafe { collector.__rpow__(py, _other, _slf, _mod) };
+            }
             let rhs_obj = unsafe { $crate::Bound::from_borrowed_ptr(py, _other) };
-            let rhs_is_instance = rhs_obj.is_instance_of::<$cls>();
-            if rhs_is_instance {
-                let collector = PyClassImplCollector::<$cls>::new();
+            if rhs_obj.is_instance_of::<$cls>() {
                 return unsafe { collector.__rpow__(py, _other, _slf, _mod) };
             }
 
