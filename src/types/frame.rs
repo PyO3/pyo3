@@ -1,12 +1,12 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #[cfg(not(any(Py_LIMITED_API, GraalPy, PyPy)))]
 use crate::Python;
-#[cfg(any(not(Py_LIMITED_API), Py_3_12, all(Py_3_10, not(PyPy))))]
+#[cfg(any(not(Py_LIMITED_API), Py_3_10))]
 use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::sealed::Sealed;
-#[cfg(all(any(Py_3_10, not(Py_LIMITED_API)), any(not(PyPy), Py_3_12)))]
+#[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
 use crate::types::PyCode;
-#[cfg(all(not(Py_LIMITED_API), any(Py_3_11, not(any(PyPy, GraalPy)))))]
+#[cfg(all(not(Py_LIMITED_API), any(Py_3_11, not(GraalPy))))]
 use crate::types::PyDict;
 use crate::{Bound, PyAny, ffi};
 #[cfg(Py_LIMITED_API)]
@@ -15,7 +15,7 @@ use crate::{
     sync::PyOnceLock,
     types::{PyType, PyTypeMethods},
 };
-#[cfg(all(not(Py_LIMITED_API), any(Py_3_12, not(any(PyPy, GraalPy)))))]
+#[cfg(all(not(Py_LIMITED_API), any(Py_3_12, not(GraalPy))))]
 use {crate::PyResult, core::ffi::CStr};
 
 /// Represents a Python frame.
@@ -94,7 +94,7 @@ pub trait PyFrameMethods<'py>: Sealed {
     fn outer(&self) -> Option<Bound<'py, PyFrame>>;
 
     /// Gets the frame code
-    #[cfg(all(any(Py_3_10, not(Py_LIMITED_API)), any(not(PyPy), Py_3_12)))]
+    #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
     fn code(&self) -> Bound<'py, PyCode>;
 
     /// Gets the variable `name` of this frame.
@@ -138,7 +138,7 @@ impl<'py> PyFrameMethods<'py> for Bound<'py, PyFrame> {
         }
     }
 
-    #[cfg(all(any(Py_3_10, not(Py_LIMITED_API)), any(not(PyPy), Py_3_12)))]
+    #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
     fn code(&self) -> Bound<'py, PyCode> {
         // SAFETY:
         // - we're attached to the interpreter
@@ -216,10 +216,10 @@ impl<'py> PyFrameMethods<'py> for Bound<'py, PyFrame> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(any(not(Py_LIMITED_API), all(Py_3_10, any(not(PyPy), Py_3_12))))]
+    #[cfg(any(not(Py_LIMITED_API), Py_3_10))]
     use {super::*, crate::Python};
 
-    #[cfg(any(not(Py_LIMITED_API), all(Py_3_10, any(not(PyPy), Py_3_12))))]
+    #[cfg(any(not(Py_LIMITED_API), Py_3_10))]
     fn get_frame(py: Python<'_>) -> Bound<'_, PyFrame> {
         use crate::types::PyAnyMethods as _;
 
@@ -291,7 +291,7 @@ def outer():
     }
 
     #[test]
-    #[cfg(all(any(Py_3_10, not(Py_LIMITED_API)), any(not(PyPy), Py_3_12)))]
+    #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
     fn test_frame_get_code() {
         Python::attach(|py| {
             use crate::types::PyAnyMethods as _;

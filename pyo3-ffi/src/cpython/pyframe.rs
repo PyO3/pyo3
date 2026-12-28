@@ -1,4 +1,3 @@
-#[cfg(any(Py_3_11, not(PyPy)))]
 use crate::PyFrameObject;
 use crate::{Py_IS_TYPE, PyObject, PyTypeObject};
 #[cfg(Py_3_12)]
@@ -20,7 +19,6 @@ pub const PyUnstable_EXECUTABLE_KIND_METHOD_DESCRIPTOR: c_int = 4;
 pub const PyUnstable_EXECUTABLE_KINDS: c_int = 5;
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyFrame_Type")]
     pub static mut PyFrame_Type: PyTypeObject;
 
     #[cfg(all(Py_3_13, not(GraalPy)))]
