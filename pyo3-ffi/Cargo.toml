@@ -54,7 +54,7 @@ min-version = "3.9"
 max-version = "3.15" # inclusive
 
 [package.metadata.pypy]
-min-version = "3.11"
+min-version = "3.12"
 max-version = "3.12" # inclusive
 
 [package.metadata.graalpy]

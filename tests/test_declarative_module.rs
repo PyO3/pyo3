@@ -2,9 +2,9 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
+use pyo3::{create_exception, wrap_pymodule};
 
 mod test_utils;
 
@@ -135,9 +135,6 @@ mod declarative_module {
         struct Struct;
     }
 
-    #[pyo3::prelude::pymodule]
-    mod full_path_inner {}
-
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add("double2", m.getattr("double")?)
@@ -161,14 +158,10 @@ mod declarative_module2 {
     use super::double;
 }
 
-fn declarative_module(py: Python<'_>) -> Bound<'_, PyModule> {
-    pyo3::wrap_pymodule!(declarative_module)(py).into_bound(py)
-}
-
 #[test]
 fn test_declarative_module() {
     Python::attach(|py| {
-        let m = declarative_module(py);
+        let m = pyo3::wrap_pymodule!(declarative_module)(py);
         py_assert!(
             py,
             m,
@@ -190,7 +183,17 @@ fn test_declarative_module() {
         #[cfg(not(Py_LIMITED_API))]
         py_assert!(py, m, "hasattr(m, 'LocatedClass')");
         py_assert!(py, m, "isinstance(m.inner.Struct(), m.inner.Struct)");
+        py_assert!(
+            py,
+            m,
+            "m.inner.Struct.__module__ == 'declarative_module.inner'"
+        );
         py_assert!(py, m, "isinstance(m.inner.Enum.A, m.inner.Enum)");
+        py_assert!(
+            py,
+            m,
+            "m.inner.Enum.__module__ == 'declarative_module.inner'"
+        );
         py_assert!(py, m, "hasattr(m, 'external_submodule')");
         py_assert!(py, m, "m.FOO == 42");
         #[cfg(Py_LIMITED_API)]
@@ -218,6 +221,13 @@ fn test_declarative_module() {
             m,
             "'declarative_module.declarative_submodule' not in m.__dict__"
         );
+        py_assert!(py, m, "m.inner.StructInCustomModule.__module__ == 'foo'");
+        py_assert!(py, m, "m.inner.EnumInCustomModule.__module__ == 'foo'");
+        py_assert!(
+            py,
+            m,
+            "m.inner_custom_root.Struct.__module__ == 'custom_root.inner_custom_root'"
+        );
     })
 }
 
@@ -236,33 +246,15 @@ fn test_raw_ident_module() {
 }
 
 #[test]
-fn test_module_names() {
-    Python::attach(|py| {
-        let m = declarative_module(py);
-        py_assert!(
-            py,
-            m,
-            "m.inner.Struct.__module__ == 'declarative_module.inner'"
-        );
-        py_assert!(py, m, "m.inner.StructInCustomModule.__module__ == 'foo'");
-        py_assert!(
-            py,
-            m,
-            "m.inner.Enum.__module__ == 'declarative_module.inner'"
-        );
-        py_assert!(py, m, "m.inner.EnumInCustomModule.__module__ == 'foo'");
-        py_assert!(
-            py,
-            m,
-            "m.inner_custom_root.Struct.__module__ == 'custom_root.inner_custom_root'"
-        );
-    })
-}
-
-#[test]
 fn test_inner_module_full_path() {
+    #[pymodule]
+    mod full_path_outer {
+        #[pyo3::prelude::pymodule]
+        mod full_path_inner {}
+    }
+
     Python::attach(|py| {
-        let m = declarative_module(py);
+        let m = wrap_pymodule!(full_path_outer)(py);
         py_assert!(py, m, "m.full_path_inner");
     })
 }
