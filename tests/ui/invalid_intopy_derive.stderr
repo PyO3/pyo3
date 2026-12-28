@@ -1,10 +1,10 @@
-error: cannot derive `IntoPyObject` for empty structs
+error: cannot derive `IntoPyObject` for empty struct
  --> tests/ui/invalid_intopy_derive.rs:4:11
   |
 4 | struct Foo();
   |           ^^
 
-error: cannot derive `IntoPyObject` for empty structs
+error: cannot derive `IntoPyObject` for empty struct
  --> tests/ui/invalid_intopy_derive.rs:8:13
   |
 8 | struct Foo2 {}
@@ -16,41 +16,41 @@ error: cannot derive `IntoPyObject` for empty enum
 12 | enum EmptyEnum {}
    |      ^^^^^^^^^
 
-error: cannot derive `IntoPyObject` for empty variants
-  --> tests/ui/invalid_intopy_derive.rs:17:5
+error: cannot derive `IntoPyObject` for `()` enum branch
+  --> tests/ui/invalid_intopy_derive.rs:17:15
    |
 17 |     EmptyTuple(),
-   |     ^^^^^^^^^^
+   |               ^^
 
-error: cannot derive `IntoPyObject` for empty variants
-  --> tests/ui/invalid_intopy_derive.rs:24:5
+error: cannot derive `IntoPyObject` for `{}` enum branch
+  --> tests/ui/invalid_intopy_derive.rs:24:17
    |
 24 |     EmptyStruct {},
-   |     ^^^^^^^^^^^
+   |                 ^^
 
-error: cannot derive `IntoPyObject` for empty structs
+error: cannot derive `IntoPyObject` for empty struct
   --> tests/ui/invalid_intopy_derive.rs:31:27
    |
 31 | struct EmptyTransparentTup();
    |                           ^^
 
-error: cannot derive `IntoPyObject` for empty structs
+error: cannot derive `IntoPyObject` for empty struct
   --> tests/ui/invalid_intopy_derive.rs:36:31
    |
 36 | struct EmptyTransparentStruct {}
    |                               ^^
 
-error: cannot derive `IntoPyObject` for empty variants
-  --> tests/ui/invalid_intopy_derive.rs:42:5
+error: cannot derive `IntoPyObject` for `()` enum branch
+  --> tests/ui/invalid_intopy_derive.rs:42:15
    |
 42 |     EmptyTuple(),
-   |     ^^^^^^^^^^
+   |               ^^
 
-error: cannot derive `IntoPyObject` for empty variants
-  --> tests/ui/invalid_intopy_derive.rs:50:5
+error: cannot derive `IntoPyObject` for `{}` enum branch
+  --> tests/ui/invalid_intopy_derive.rs:50:17
    |
 50 |     EmptyStruct {},
-   |     ^^^^^^^^^^^
+   |                 ^^
 
 error: transparent structs and variants can only have 1 field
   --> tests/ui/invalid_intopy_derive.rs:57:35
@@ -86,7 +86,7 @@ error: transparent structs and variants can only have 1 field
 83 | |     },
    | |_____^
 
-error: expected one of: `transparent`, `from_item_all`, `annotation`, `crate`, `rename_all`
+error: expected one of: `transparent`, `unit_as_str`, `from_item_all`, `annotation`, `crate`, `rename_all`
   --> tests/ui/invalid_intopy_derive.rs:88:8
    |
 88 | #[pyo3(unknown = "should not work")]
@@ -98,88 +98,92 @@ error: #[derive(`IntoPyObject`)] is not supported for unions
 95 | union Union {
    | ^^^^^
 
-error: cannot derive `IntoPyObject` for empty variants
-   --> tests/ui/invalid_intopy_derive.rs:102:5
+error: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to convert them to literal strings
+   --> tests/ui/invalid_intopy_derive.rs:100:10
     |
-102 |     Unit,
-    |     ^^^^
+100 | #[derive(IntoPyObject, IntoPyObjectRef)]
+    |          ^^^^^^^^^^^^
+    |
+    = note: this error originates in the derive macro `IntoPyObject` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to convert them to literal strings
+   --> tests/ui/invalid_intopy_derive.rs:100:24
+    |
+100 | #[derive(IntoPyObject, IntoPyObjectRef)]
+    |                        ^^^^^^^^^^^^^^^
+    |
+    = note: this error originates in the derive macro `IntoPyObjectRef` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: `item` and `attribute` are not permitted on tuple struct elements.
-   --> tests/ui/invalid_intopy_derive.rs:107:30
+   --> tests/ui/invalid_intopy_derive.rs:108:30
     |
-107 | struct TupleAttribute(#[pyo3(attribute)] String, usize);
+108 | struct TupleAttribute(#[pyo3(attribute)] String, usize);
     |                              ^^^^^^^^^
 
 error: `item` and `attribute` are not permitted on tuple struct elements.
-   --> tests/ui/invalid_intopy_derive.rs:111:25
+   --> tests/ui/invalid_intopy_derive.rs:112:25
     |
-111 | struct TupleItem(#[pyo3(item)] String, usize);
+112 | struct TupleItem(#[pyo3(item)] String, usize);
     |                         ^^^^
 
 error: `transparent` structs may not have `item` nor `attribute` for the inner field
-   --> tests/ui/invalid_intopy_derive.rs:123:12
+   --> tests/ui/invalid_intopy_derive.rs:124:12
     |
-123 |     #[pyo3(item)]
+124 |     #[pyo3(item)]
     |            ^^^^
 
 error: `into_py_with` is not permitted on `transparent` structs or variants
-   --> tests/ui/invalid_intopy_derive.rs:131:12
+   --> tests/ui/invalid_intopy_derive.rs:132:12
     |
-131 |     #[pyo3(into_py_with = into)]
+132 |     #[pyo3(into_py_with = into)]
     |            ^^^^^^^^^^^^
 
 error: `into_py_with` is not permitted on `transparent` structs or variants
-   --> tests/ui/invalid_intopy_derive.rs:139:12
+   --> tests/ui/invalid_intopy_derive.rs:140:12
     |
-139 |     #[pyo3(into_py_with = into_ref)]
+140 |     #[pyo3(into_py_with = into_ref)]
     |            ^^^^^^^^^^^^
 
 error: `into_py_with` is not permitted on `transparent` structs
-   --> tests/ui/invalid_intopy_derive.rs:146:42
+   --> tests/ui/invalid_intopy_derive.rs:147:42
     |
-146 | struct TupleTransparentIntoPyWith(#[pyo3(into_py_with = into)] String);
+147 | struct TupleTransparentIntoPyWith(#[pyo3(into_py_with = into)] String);
     |                                          ^^^^^^^^^^^^
 
 error: `into_py_with` is not permitted on `transparent` structs
-   --> tests/ui/invalid_intopy_derive.rs:151:29
+   --> tests/ui/invalid_intopy_derive.rs:152:29
     |
-151 |     TransparentTuple(#[pyo3(into_py_with = into)] usize),
+152 |     TransparentTuple(#[pyo3(into_py_with = into)] usize),
     |                             ^^^^^^^^^^^^
 
 error: `into_py_with` is not permitted on `transparent` structs or variants
-   --> tests/ui/invalid_intopy_derive.rs:159:16
+   --> tests/ui/invalid_intopy_derive.rs:160:16
     |
-159 |         #[pyo3(into_py_with = into)]
+160 |         #[pyo3(into_py_with = into)]
     |                ^^^^^^^^^^^^
 
 error: `rename_all` is not permitted on `transparent` structs and variants
-   --> tests/ui/invalid_intopy_derive.rs:166:21
+   --> tests/ui/invalid_intopy_derive.rs:167:21
     |
-166 | #[pyo3(transparent, rename_all = "camelCase")]
+167 | #[pyo3(transparent, rename_all = "camelCase")]
     |                     ^^^^^^^^^^
 
 error: `rename_all` is useless on tuple structs and variants.
-   --> tests/ui/invalid_intopy_derive.rs:173:8
+   --> tests/ui/invalid_intopy_derive.rs:174:8
     |
-173 | #[pyo3(rename_all = "camelCase")]
+174 | #[pyo3(rename_all = "camelCase")]
     |        ^^^^^^^^^^
 
 error: `rename_all` is not permitted on `transparent` structs and variants
-   --> tests/ui/invalid_intopy_derive.rs:179:12
+   --> tests/ui/invalid_intopy_derive.rs:180:12
     |
-179 |     #[pyo3(rename_all = "camelCase")]
+180 |     #[pyo3(rename_all = "camelCase")]
     |            ^^^^^^^^^^
 
 error: `rename_all` is useless on tuple structs and variants.
-   --> tests/ui/invalid_intopy_derive.rs:187:12
+   --> tests/ui/invalid_intopy_derive.rs:188:12
     |
-187 |     #[pyo3(rename_all = "camelCase")]
+188 |     #[pyo3(rename_all = "camelCase")]
     |            ^^^^^^^^^^
-
-error: `rename_all` is not supported at top level for enums
-   --> tests/ui/invalid_intopy_derive.rs:193:8
-    |
-193 | #[pyo3(rename_all = "camelCase")]
-    |        ^^^^^^^^^^
 
 error: aborting due to 29 previous errors

@@ -595,6 +595,69 @@ fn test_enum_catch_all() {
     });
 }
 
+#[derive(Debug, FromPyObject, PartialEq, Eq)]
+#[pyo3(unit_as_str)]
+pub enum FruitUnitEnum {
+    Apple,
+    Pear,
+    FooTheFruit,
+}
+
+#[test]
+fn test_unit_enum_variants() {
+    Python::attach(|py| {
+        for (value, expected) in [
+            ("Apple", FruitUnitEnum::Apple),
+            ("Pear", FruitUnitEnum::Pear),
+            ("FooTheFruit", FruitUnitEnum::FooTheFruit),
+        ] {
+            let obj = value.into_pyobject(py).unwrap();
+            assert_eq!(
+                obj.extract::<FruitUnitEnum>()
+                    .unwrap_or_else(|err| panic!("Failed to extract unit enum as str: {err}")),
+                expected
+            );
+        }
+        for value in ["apple", " Apple"] {
+            let obj = value.into_pyobject(py).unwrap();
+            assert!(obj.extract::<FruitUnitEnum>().is_err());
+        }
+    });
+}
+
+#[derive(Debug, FromPyObject, PartialEq, Eq)]
+pub enum MixedUnitEnum {
+    #[pyo3(unit_as_str, rename_all = "SCREAMING_SNAKE_CASE")]
+    ShapeOfUnn,
+    Number(usize),
+    Catched(String),
+    #[pyo3(unit_as_str)]
+    Fentanyl, // Infallible
+}
+
+#[test]
+fn test_unit_enum_variant_mixed_with_other_variants() {
+    Python::attach(|py| {
+        let charm = "SHAPE_OF_UNN".into_pyobject(py).unwrap();
+        assert_eq!(
+            charm.extract::<MixedUnitEnum>().unwrap(),
+            MixedUnitEnum::ShapeOfUnn
+        );
+
+        let pair = 1usize.into_pyobject(py).unwrap();
+        assert_eq!(
+            pair.extract::<MixedUnitEnum>().unwrap(),
+            MixedUnitEnum::Number(1)
+        );
+
+        let smuggler = "Fentanyl".into_pyobject(py).unwrap();
+        assert_eq!(
+            smuggler.extract::<MixedUnitEnum>().unwrap(),
+            MixedUnitEnum::Catched(String::from("Fentanyl"))
+        );
+    });
+}
+
 #[derive(Debug, FromPyObject)]
 pub enum Bar {
     #[pyo3(annotation = "str")]
@@ -959,5 +1022,16 @@ fn test_generic_input_type() {
     assert_eq!(
         <Enum<String> as FromPyObject<'_, '_>>::INPUT_TYPE.to_string(),
         "builtins.str | tuple[builtins.str, builtins.str]"
+    );
+
+    #[derive(FromPyObject)]
+    #[pyo3(unit_as_str, rename_all = "lowercase")]
+    enum Unit {
+        Foo,
+    }
+
+    assert_eq!(
+        <Unit as FromPyObject<'_, '_>>::INPUT_TYPE.to_string(),
+        "str"
     );
 }

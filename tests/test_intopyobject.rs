@@ -211,6 +211,48 @@ fn test_enum() {
     });
 }
 
+#[derive(Debug, IntoPyObject, IntoPyObjectRef, FromPyObject, PartialEq, Eq)]
+#[pyo3(unit_as_str)]
+pub enum FruitUnitEnum {
+    Apple,
+    Pear,
+}
+
+#[test]
+fn test_unit_enum_variants() {
+    Python::attach(|py| {
+        let apple = FruitUnitEnum::Apple.into_pyobject(py).unwrap();
+        assert_eq!(apple.extract::<String>().unwrap(), "Apple");
+
+        let pear_ref = (&FruitUnitEnum::Pear).into_pyobject(py).unwrap();
+        assert_eq!(pear_ref.extract::<String>().unwrap(), "Pear");
+    });
+}
+
+#[derive(Debug, IntoPyObject, IntoPyObjectRef, FromPyObject, PartialEq, Eq)]
+pub enum MixedUnitEnum {
+    #[pyo3(unit_as_str, rename_all = "SCREAMING_SNAKE_CASE")]
+    ShapeOfUnn,
+    Number(usize),
+    Catched(String),
+    #[pyo3(unit_as_str)]
+    Fentanyl, // Infallible
+}
+
+#[test]
+fn test_unit_enum_variant_mixed_with_other_variants() {
+    Python::attach(|py| {
+        let charm = MixedUnitEnum::ShapeOfUnn.into_pyobject(py).unwrap();
+        assert_eq!(charm.extract::<String>().unwrap(), "SHAPE_OF_UNN");
+
+        let number_ref = (&MixedUnitEnum::Number(1usize)).into_pyobject(py).unwrap();
+        assert_eq!(
+            number_ref.extract::<MixedUnitEnum>().unwrap(),
+            MixedUnitEnum::Number(1usize)
+        );
+    });
+}
+
 #[derive(Debug, IntoPyObject, IntoPyObjectRef)]
 pub struct Zap {
     #[pyo3(item)]

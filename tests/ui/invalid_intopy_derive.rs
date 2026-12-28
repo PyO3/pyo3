@@ -2,11 +2,11 @@ use pyo3::{IntoPyObject, IntoPyObjectRef};
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 struct Foo();
-//~^ ERROR: cannot derive `IntoPyObject` for empty structs
+//~^ ERROR: cannot derive `IntoPyObject` for empty struct
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 struct Foo2 {}
-//~^ ERROR: cannot derive `IntoPyObject` for empty structs
+//~^ ERROR: cannot derive `IntoPyObject` for empty struct
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 enum EmptyEnum {}
@@ -15,32 +15,32 @@ enum EmptyEnum {}
 #[derive(IntoPyObject, IntoPyObjectRef)]
 enum EnumWithEmptyTupleVar {
     EmptyTuple(),
-//~^ ERROR: cannot derive `IntoPyObject` for empty variants
+//~^ ERROR: cannot derive `IntoPyObject` for `()` enum branch
     Valid(String),
 }
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 enum EnumWithEmptyStructVar {
     EmptyStruct {},
-//~^ ERROR: cannot derive `IntoPyObject` for empty variants
+//~^ ERROR: cannot derive `IntoPyObject` for `{}` enum branch
     Valid(String),
 }
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 #[pyo3(transparent)]
 struct EmptyTransparentTup();
-//~^ ERROR: cannot derive `IntoPyObject` for empty structs
+//~^ ERROR: cannot derive `IntoPyObject` for empty struct
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 #[pyo3(transparent)]
 struct EmptyTransparentStruct {}
-//~^ ERROR: cannot derive `IntoPyObject` for empty structs
+//~^ ERROR: cannot derive `IntoPyObject` for empty struct
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 enum EnumWithTransparentEmptyTupleVar {
     #[pyo3(transparent)]
     EmptyTuple(),
-//~^ ERROR: cannot derive `IntoPyObject` for empty variants
+//~^ ERROR: cannot derive `IntoPyObject` for `()` enum branch
     Valid(String),
 }
 
@@ -48,7 +48,7 @@ enum EnumWithTransparentEmptyTupleVar {
 enum EnumWithTransparentEmptyStructVar {
     #[pyo3(transparent)]
     EmptyStruct {},
-//~^ ERROR: cannot derive `IntoPyObject` for empty variants
+//~^ ERROR: cannot derive `IntoPyObject` for `{}` enum branch
     Valid(String),
 }
 
@@ -86,7 +86,7 @@ enum EnumWithTransparentStructTooMany {
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 #[pyo3(unknown = "should not work")]
-//~^ ERROR: expected one of: `transparent`, `from_item_all`, `annotation`, `crate`, `rename_all`
+//~^ ERROR: expected one of: `transparent`, `unit_as_str`, `from_item_all`, `annotation`, `crate`, `rename_all`
 struct UnknownContainerAttr {
     a: String,
 }
@@ -98,9 +98,10 @@ union Union {
 }
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
+//~^ ERROR: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to convert them to literal strings
+//~| ERROR: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to convert them to literal strings
 enum UnitEnum {
     Unit,
-//~^ ERROR: cannot derive `IntoPyObject` for empty variants
 }
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
@@ -191,7 +192,6 @@ enum EnumTupleVariantRenameAll {
 
 #[derive(IntoPyObject, IntoPyObjectRef)]
 #[pyo3(rename_all = "camelCase")]
-//~^ ERROR: `rename_all` is not supported at top level for enums
 enum EnumTopRenameAll {
     Variant { foo: String },
 }

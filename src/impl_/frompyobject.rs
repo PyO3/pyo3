@@ -1,7 +1,10 @@
 use crate::Bound;
 use crate::platform::prelude::*;
 use crate::types::any::PyAnyMethods;
-use crate::{FromPyObject, PyAny, PyErr, PyResult, Python, exceptions::PyTypeError};
+use crate::{
+    FromPyObject, PyAny, PyErr, PyResult, Python,
+    exceptions::{PyTypeError, PyValueError},
+};
 
 #[cold]
 pub fn failed_to_extract_enum(
@@ -137,6 +140,59 @@ fn failed_to_extract_tuple_struct_field(
     index: usize,
 ) -> PyErr {
     let new_err = PyTypeError::new_err(format!("failed to extract field {struct_name}.{index}"));
+    new_err.set_cause(py, ::core::option::Option::Some(inner_err));
+    new_err
+}
+
+pub fn extract_unit_enum_variant<'a, 'py>(
+    obj: &'a Bound<'py, PyAny>,
+    qualified_name: &str,
+    variant_name: &str,
+) -> PyResult<()> {
+    match obj.extract::<String>() {
+        Ok(value) => {
+            if value == variant_name {
+                Ok(())
+            } else {
+                Err(failed_to_extract_unit_enum_variant_value(
+                    obj.py(),
+                    PyValueError::new_err(format!(
+                        "str \"{value}\" does not match variant literal value \"{variant_name}\""
+                    )),
+                    qualified_name,
+                ))
+            }
+        }
+        Err(err) => Err(failed_to_extract_unit_enum_variant_type(
+            obj.py(),
+            err,
+            qualified_name,
+        )),
+    }
+}
+
+#[cold]
+fn failed_to_extract_unit_enum_variant_type(
+    py: Python<'_>,
+    inner_err: PyErr,
+    qualified_name: &str,
+) -> PyErr {
+    let new_err = PyTypeError::new_err(format!(
+        "failed to extract unit enum variant {qualified_name}"
+    ));
+    new_err.set_cause(py, ::core::option::Option::Some(inner_err));
+    new_err
+}
+
+#[cold]
+fn failed_to_extract_unit_enum_variant_value(
+    py: Python<'_>,
+    inner_err: PyErr,
+    qualified_name: &str,
+) -> PyErr {
+    let new_err = PyValueError::new_err(format!(
+        "failed to extract unit enum variant {qualified_name}"
+    ));
     new_err.set_cause(py, ::core::option::Option::Some(inner_err));
     new_err
 }

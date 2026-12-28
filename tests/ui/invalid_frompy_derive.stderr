@@ -1,10 +1,10 @@
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for empty struct
  --> tests/ui/invalid_frompy_derive.rs:4:11
   |
 4 | struct Foo();
   |           ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for empty struct
  --> tests/ui/invalid_frompy_derive.rs:8:13
   |
 8 | struct Foo2 {}
@@ -16,37 +16,37 @@ error: cannot derive FromPyObject for empty enum
 12 | enum EmptyEnum {}
    |      ^^^^^^^^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for `()` enum branch
   --> tests/ui/invalid_frompy_derive.rs:17:15
    |
 17 |     EmptyTuple(),
    |               ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for `{}` enum branch
   --> tests/ui/invalid_frompy_derive.rs:24:17
    |
 24 |     EmptyStruct {},
    |                 ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for empty struct
   --> tests/ui/invalid_frompy_derive.rs:31:27
    |
 31 | struct EmptyTransparentTup();
    |                           ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for empty struct
   --> tests/ui/invalid_frompy_derive.rs:36:31
    |
 36 | struct EmptyTransparentStruct {}
    |                               ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for `()` enum branch
   --> tests/ui/invalid_frompy_derive.rs:42:15
    |
 42 |     EmptyTuple(),
    |               ^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: cannot derive `FromPyObject` for `{}` enum branch
   --> tests/ui/invalid_frompy_derive.rs:50:17
    |
 50 |     EmptyStruct {},
@@ -134,7 +134,7 @@ error: only one of `attribute` or `item` can be provided
 138 |     #[pyo3(item, attribute)]
     |                  ^^^^^^^^^
 
-error: expected one of: `transparent`, `from_item_all`, `annotation`, `crate`, `rename_all`
+error: expected one of: `transparent`, `unit_as_str`, `from_item_all`, `annotation`, `crate`, `rename_all`
    --> tests/ui/invalid_frompy_derive.rs:144:8
     |
 144 | #[pyo3(unknown = "should not work")]
@@ -164,7 +164,7 @@ error: #[derive(FromPyObject)] is not supported for unions
 172 | union Union {
     | ^^^^^
 
-error: cannot derive FromPyObject for empty structs and variants
+error: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to extract them from literal strings
    --> tests/ui/invalid_frompy_derive.rs:177:10
     |
 177 | #[derive(FromPyObject)]
@@ -272,7 +272,7 @@ error: `rename_all` is not permitted on `transparent` structs and variants
 291 | #[pyo3(transparent, rename_all = "camelCase")]
     |                     ^^^^^^^^^^
 
-error: Useless variant `rename_all` - enum is already annotated with `rename_all
+error: Useless variant `rename_all` - enum is already annotated with `rename_all`
    --> tests/ui/invalid_frompy_derive.rs:300:12
     |
 300 |     #[pyo3(rename_all = "camelCase")]

@@ -2,11 +2,11 @@ use pyo3::FromPyObject;
 
 #[derive(FromPyObject)]
 struct Foo();
-//~^ ERROR: cannot derive FromPyObject for empty structs and variants
+//~^ ERROR: cannot derive `FromPyObject` for empty struct
 
 #[derive(FromPyObject)]
 struct Foo2 {}
-//~^ ERROR: cannot derive FromPyObject for empty structs and variants
+//~^ ERROR: cannot derive `FromPyObject` for empty struct
 
 #[derive(FromPyObject)]
 enum EmptyEnum {}
@@ -15,32 +15,32 @@ enum EmptyEnum {}
 #[derive(FromPyObject)]
 enum EnumWithEmptyTupleVar {
     EmptyTuple(),
-    //~^ ERROR: cannot derive FromPyObject for empty structs and variants
+    //~^ ERROR: cannot derive `FromPyObject` for `()` enum branch
     Valid(String),
 }
 
 #[derive(FromPyObject)]
 enum EnumWithEmptyStructVar {
     EmptyStruct {},
-    //~^ ERROR: cannot derive FromPyObject for empty structs and variants
+    //~^ ERROR: cannot derive `FromPyObject` for `{}` enum branch
     Valid(String),
 }
 
 #[derive(FromPyObject)]
 #[pyo3(transparent)]
 struct EmptyTransparentTup();
-//~^ ERROR: cannot derive FromPyObject for empty structs and variants
+//~^ ERROR: cannot derive `FromPyObject` for empty struct
 
 #[derive(FromPyObject)]
 #[pyo3(transparent)]
 struct EmptyTransparentStruct {}
-//~^ ERROR: cannot derive FromPyObject for empty structs and variants
+//~^ ERROR: cannot derive `FromPyObject` for empty struct
 
 #[derive(FromPyObject)]
 enum EnumWithTransparentEmptyTupleVar {
     #[pyo3(transparent)]
     EmptyTuple(),
-    //~^ ERROR: cannot derive FromPyObject for empty structs and variants
+    //~^ ERROR: cannot derive `FromPyObject` for `()` enum branch
     Valid(String),
 }
 
@@ -48,7 +48,7 @@ enum EnumWithTransparentEmptyTupleVar {
 enum EnumWithTransparentEmptyStructVar {
     #[pyo3(transparent)]
     EmptyStruct {},
-    //~^ ERROR: cannot derive FromPyObject for empty structs and variants
+    //~^ ERROR: cannot derive `FromPyObject` for `{}` enum branch
     Valid(String),
 }
 
@@ -142,7 +142,7 @@ struct ItemAndAttribute {
 
 #[derive(FromPyObject)]
 #[pyo3(unknown = "should not work")]
-//~^ ERROR: expected one of: `transparent`, `from_item_all`, `annotation`, `crate`, `rename_all`
+//~^ ERROR: expected one of: `transparent`, `unit_as_str`, `from_item_all`, `annotation`, `crate`, `rename_all`
 struct UnknownContainerAttr {
     a: String,
 }
@@ -175,7 +175,7 @@ union Union {
 }
 
 #[derive(FromPyObject)]
-//~^ ERROR: cannot derive FromPyObject for empty structs and variants
+//~^ ERROR: Unit enum variants are not derivable as empty structs; Use `#[pyo3(unit_as_str)]` to extract them from literal strings
 enum UnitEnum {
     Unit,
 }
