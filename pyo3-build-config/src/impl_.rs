@@ -2519,7 +2519,7 @@ fn default_lib_name_for_target(abi: PythonAbi, target: &Triple) -> String {
 
 fn default_lib_name_windows(abi: PythonAbi, mingw: bool) -> String {
     if abi.implementation.is_pypy() {
-        // PyPy on Windows ships `libpypy3.X-c.dll` (e.g. `libpypy3.11-c.dll`),
+        // PyPy on Windows ships `libpypy3.X-c.dll` (e.g. `libpypy3.12-c.dll`),
         // not CPython's `pythonXY.dll`. With raw-dylib linking we need the real
         // DLL name rather than the import-library alias.
         return format!("libpypy{}.{}-c", abi.version.major, abi.version.minor);
@@ -3424,7 +3424,7 @@ mod tests {
             pyo3_cross: None,
             pyo3_cross_lib_dir: None,
             pyo3_cross_python_implementation: Some("PyPy".into()),
-            pyo3_cross_python_version: Some("3.11".into()),
+            pyo3_cross_python_version: Some("3.12".into()),
         };
 
         let triple = triple!("x86_64-unknown-linux-gnu");
@@ -3434,9 +3434,9 @@ mod tests {
                 .unwrap();
 
         let implementation = PythonImplementation::PyPy;
-        let version = PythonVersion::PY311;
+        let version = PythonVersion::PY312;
         let config = InterpreterConfigBuilder::new(implementation, version)
-            .lib_name("pypy3.11-c".to_string())
+            .lib_name("pypy3.12-c".to_string())
             .finalize()
             .unwrap();
         assert_eq!(default_cross_compile(&cross_config).unwrap(), config);
@@ -3547,10 +3547,10 @@ mod tests {
     fn default_lib_name_windows() {
         for mingw in [false, true] {
             for (implementation, expected) in [
-                (PythonImplementation::PyPy, "libpypy3.11-c"),
+                (PythonImplementation::PyPy, "libpypy3.12-c"),
                 (PythonImplementation::GraalPy, "python-native"),
             ] {
-                let abi = PythonAbiBuilder::new(implementation, PythonVersion::PY311)
+                let abi = PythonAbiBuilder::new(implementation, PythonVersion::PY312)
                     .finalize()
                     .unwrap();
                 assert_eq!(super::default_lib_name_windows(abi, mingw), expected);
@@ -3613,13 +3613,13 @@ mod tests {
         );
         assert_eq!(
             super::default_lib_name_windows(
-                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY311)
+                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY312)
                     .stable_abi(StableAbi::Abi3)
                     .finalize()
                     .unwrap(),
                 false,
             ),
-            "libpypy3.11-c",
+            "libpypy3.12-c",
         );
         assert_eq!(
             super::default_lib_name_windows(
@@ -3734,7 +3734,7 @@ mod tests {
                 false,
                 None,
             ),
-            "pypy3.11-c",
+            "pypy3.12-c",
         );
 
         assert_eq!(
@@ -3743,9 +3743,9 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                Some("3.11d"),
+                Some("3.12d"),
             ),
-            "pypy3.11d-c",
+            "pypy3.12d-c",
         );
 
         // free-threading adds a t suffix
@@ -4720,16 +4720,16 @@ mod tests {
         let cpython = PythonImplementation::CPython;
         let pypy = PythonImplementation::PyPy;
         let py39 = PythonVersion::PY39;
-        let py311 = PythonVersion {
+        let py312 = PythonVersion {
             major: 3,
-            minor: 11,
+            minor: 12,
         };
         let py313 = PythonVersion {
             major: 3,
             minor: 13,
         };
         let cpy39 = PythonAbiBuilder::new(cpython, py39).finalize().unwrap();
-        let pypy311 = PythonAbiBuilder::new(pypy, py311).finalize().unwrap();
+        let pypy312 = PythonAbiBuilder::new(pypy, py312).finalize().unwrap();
         let cpy313t = PythonAbiBuilder::new(cpython, py313)
             .free_threaded()
             .finalize()
@@ -4753,11 +4753,11 @@ mod tests {
         assert_eq!(lib_name, "python39");
 
         // PyPy
-        let lib_name = default_lib_name_for_target(pypy311, &unix);
-        assert_eq!(lib_name, "pypy3.11-c");
+        let lib_name = default_lib_name_for_target(pypy312, &unix);
+        assert_eq!(lib_name, "pypy3.12-c");
 
-        let lib_name = default_lib_name_for_target(pypy311, &win_x64);
-        assert_eq!(lib_name, "libpypy3.11-c");
+        let lib_name = default_lib_name_for_target(pypy312, &win_x64);
+        assert_eq!(lib_name, "libpypy3.12-c");
 
         // Free-threaded
         let lib_name = default_lib_name_for_target(cpy313t, &unix);

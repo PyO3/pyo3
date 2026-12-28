@@ -19,10 +19,6 @@ const PY_3_10: PythonVersion = PythonVersion {
     major: 3,
     minor: 10,
 };
-const PY_3_11: PythonVersion = PythonVersion {
-    major: 3,
-    minor: 11,
-};
 const PY_3_12: PythonVersion = PythonVersion {
     major: 3,
     minor: 12,
@@ -42,7 +38,7 @@ const SUPPORTED_VERSIONS_CPYTHON: SupportedVersions = SupportedVersions {
 };
 
 const SUPPORTED_VERSIONS_PYPY: SupportedVersions = SupportedVersions {
-    min: PY_3_11,
+    min: PY_3_12,
     max: SUPPORTED_VERSIONS_CPYTHON.max,
 };
 
