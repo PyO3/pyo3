@@ -171,9 +171,7 @@ extern_libpython! {
     #[cfg_attr(PyPy, link_name = "_PyPy_Dealloc")]
     fn _Py_Dealloc(arg1: *mut PyObject);
 
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPy_IncRef")]
     pub fn Py_IncRef(o: *mut PyObject);
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPy_DecRef")]
     pub fn Py_DecRef(o: *mut PyObject);
 
     #[cfg(all(Py_3_10, not(PyPy)))]

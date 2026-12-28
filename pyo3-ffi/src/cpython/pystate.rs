@@ -14,7 +14,7 @@ pub type Py_tracefunc = unsafe extern "C" fn(
     arg: *mut PyObject,
 ) -> c_int;
 
-#[cfg(all(not(Py_3_11), not(PyPy)))]
+#[cfg(not(Py_3_11))]
 pub type _PyFrameEvalFunction = unsafe extern "C" fn(
     tstate: *mut PyThreadState,
     frame: *mut PyFrameObject,
@@ -96,13 +96,10 @@ extern_libpython! {
     pub fn PyThreadState_Next(tstate: *mut PyThreadState) -> *mut PyThreadState;
 
     // PyPy 8.0 exported this unprefixed as part of abi3 by mistake; 8.1 restored the prefix.
-    #[cfg_attr(
-        all(PyPy, any(not(Py_3_12), PyPy_8_1)),
-        link_name = "PyPyThreadState_DeleteCurrent"
-    )]
+    #[cfg_attr(PyPy_8_1, link_name = "PyPyThreadState_DeleteCurrent")]
     pub fn PyThreadState_DeleteCurrent();
 
-    #[cfg(all(not(Py_3_11), not(PyPy)))]
+    #[cfg(not(Py_3_11))]
     pub fn _PyInterpreterState_GetEvalFrameFunc(
         interp: *mut PyInterpreterState,
     ) -> Option<_PyFrameEvalFunction>;

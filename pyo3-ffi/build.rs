@@ -135,29 +135,18 @@ fn ensure_python_version(interpreter_config: &InterpreterConfig) -> Result<()> {
     }
 
     if let PythonAbiKind::Stable(abi) = interpreter_config.target_abi().kind() {
-        match implementation {
-            PythonImplementation::CPython | PythonImplementation::PyPy => match abi {
-                StableAbi::Abi3t => {
-                    ensure!(
-                        interpreter_config.target_abi().version() >= PY_3_15,
-                        "Abi3t builds are not supported on CPython targets before Python 3.15"
-                    )
-                }
-                StableAbi::Abi3 => {
-                    if implementation == PythonImplementation::PyPy
-                        && interpreter_config.target_abi().version() < PY_3_12
-                    {
-                        warn!(
-                            "PyPy does not support abi3 before PyPy 3.12 so the build artifacts will be version-specific."
-                        )
-                    }
-                }
-            },
-            PythonImplementation::GraalPy => warn!(
+        match (implementation, abi) {
+            (PythonImplementation::CPython | PythonImplementation::PyPy, StableAbi::Abi3t) => {
+                ensure!(
+                    interp_version >= PY_3_15,
+                    "Abi3t builds are not supported on CPython targets before Python 3.15"
+                )
+            }
+            (PythonImplementation::GraalPy, _) => warn!(
                 "GraalPy does not support {abi} so the build artifacts will be version-specific."
             ),
             // NB RustPython likely to support abi3t, but no checking here yet.
-            PythonImplementation::RustPython => {}
+            (_, StableAbi::Abi3) | (PythonImplementation::RustPython, _) => {}
         }
     }
 

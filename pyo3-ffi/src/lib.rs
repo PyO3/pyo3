@@ -471,7 +471,7 @@ pub use self::moduleobject::*;
 pub use self::object::*;
 pub use self::objimpl::*;
 pub use self::osmodule::*;
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 pub use self::pyarena::*;
 #[cfg(Py_3_11)]
 pub use self::pybuffer::*;
@@ -553,7 +553,7 @@ mod osmodule;
 // skipped picklebufobject.h
 // skipped pyctype.h
 // skipped py_curses.h
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 mod pyarena;
 #[cfg(Py_3_11)]
 mod pybuffer;
