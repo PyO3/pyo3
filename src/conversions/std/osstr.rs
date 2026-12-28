@@ -3,12 +3,10 @@ use crate::conversion::IntoPyObject;
 use crate::ffi;
 #[cfg(not(target_os = "wasi"))]
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::instance::Bound;
 #[allow(unused_imports, reason = "conditionally used")]
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::PyString;
 #[cfg(any(unix, target_os = "emscripten"))]
@@ -27,7 +25,6 @@ impl<'py> IntoPyObject<'py> for &OsStr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -78,7 +75,6 @@ impl<'py> IntoPyObject<'py> for &&OsStr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&OsStr>::OUTPUT_TYPE;
 
     #[inline]
@@ -90,7 +86,6 @@ impl<'py> IntoPyObject<'py> for &&OsStr {
 impl FromPyObject<'_, '_> for OsString {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     fn extract(ob: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -154,7 +149,6 @@ impl<'py> IntoPyObject<'py> for Cow<'_, OsStr> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&OsStr>::OUTPUT_TYPE;
 
     #[inline]
@@ -168,7 +162,6 @@ impl<'py> IntoPyObject<'py> for &Cow<'_, OsStr> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&OsStr>::OUTPUT_TYPE;
 
     #[inline]
@@ -180,7 +173,6 @@ impl<'py> IntoPyObject<'py> for &Cow<'_, OsStr> {
 impl<'a> FromPyObject<'a, '_> for Cow<'a, OsStr> {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = OsString::INPUT_TYPE;
 
     fn extract(obj: Borrowed<'a, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -198,7 +190,6 @@ impl<'py> IntoPyObject<'py> for OsString {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&OsStr>::OUTPUT_TYPE;
 
     #[inline]
@@ -212,7 +203,6 @@ impl<'py> IntoPyObject<'py> for &OsString {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&OsStr>::OUTPUT_TYPE;
 
     #[inline]

@@ -1,4 +1,3 @@
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_subscript};
 use crate::platform::prelude::*;
 use crate::{
@@ -18,7 +17,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::SEQUENCE_OUTPUT_TYPE;
 
     /// Turns [`Vec<u8>`] into [`PyBytes`], all other `T`s will be turned into a [`PyList`]
@@ -39,7 +37,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&[T]>::OUTPUT_TYPE;
 
     #[inline]
@@ -60,7 +57,6 @@ where
     // `SupportsGetItem` is the closest static approximation of `PySequence_Check`, and unlike
     // `collections.abc.Sequence` it also accepts e.g. NumPy arrays. Type checkers therefore also
     // accept `dict` and `str`, which extraction rejects at runtime.
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(
         type_hint_identifier!("_typeshed", "SupportsGetItem"),
         type_hint_identifier!("builtins", "int"),

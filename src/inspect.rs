@@ -107,6 +107,7 @@ pub(crate) use type_hint_subscript;
 ///     "typing.Literal[\"USD\", 1, True, None, mypkg.Color.RED]"
 /// );
 /// ```
+#[cfg(feature = "experimental-inspect")]
 #[macro_export]
 macro_rules! type_hint_literal {
     (@finish [$first:expr $(, $rest:expr)* $(,)?]) => {
@@ -216,6 +217,7 @@ pub enum PyStaticExpr {
         slice: &'static Self,
     },
     /// A type defined with PyO3 (`#[pyclass]`, `pyprotocol!`, exceptions...).
+    #[cfg(feature = "experimental-inspect")]
     PyO3Type(PyStaticPyO3TypeExpr),
 }
 
@@ -311,6 +313,7 @@ pub const fn serialize_for_introspection(expr: &PyStaticExpr, mut output: &mut [
             output = write_expr_and_move_forward(slice, output);
             output = write_slice_and_move_forward(b"}", output);
         }
+        #[cfg(feature = "experimental-inspect")]
         PyStaticExpr::PyO3Type(expr) => {
             output = write_slice_and_move_forward(b"{\"type\":\"id\",\"id\":\"", output);
             output = write_slice_and_move_forward(expr.introspection_id.as_bytes(), output);
@@ -348,6 +351,7 @@ pub const fn serialized_len_for_introspection(expr: &PyStaticExpr) -> usize {
         PyStaticExpr::Subscript { value, slice } => {
             38 + serialized_len_for_introspection(value) + serialized_len_for_introspection(slice)
         }
+        #[cfg(feature = "experimental-inspect")]
         PyStaticExpr::PyO3Type(expr) => 21 + expr.introspection_id.len(),
     }
 }
@@ -429,6 +433,7 @@ impl fmt::Display for PyStaticExpr {
                 }
                 f.write_char(']')
             }
+            #[cfg(feature = "experimental-inspect")]
             Self::PyO3Type(expr) => expr.expr.fmt(f),
         }
     }
@@ -533,12 +538,14 @@ fn fmt_elements(elts: &[PyStaticExpr], f: &mut fmt::Formatter<'_>) -> fmt::Resul
 /// A [`PyStaticExpr`] of a type alongside a stable identifier used for introspection.
 ///
 /// To get the underlying [`PyStaticExpr`] use [`expr`](PyStaticPyO3TypeExpr::expr).
+#[cfg(feature = "experimental-inspect")]
 #[derive(Clone, Copy)]
 pub struct PyStaticPyO3TypeExpr {
     expr: &'static PyStaticExpr,
     introspection_id: &'static str,
 }
 
+#[cfg(feature = "experimental-inspect")]
 impl PyStaticPyO3TypeExpr {
     #[doc(hidden)]
     #[inline]
@@ -559,6 +566,7 @@ impl PyStaticPyO3TypeExpr {
     }
 }
 
+#[cfg(feature = "experimental-inspect")]
 impl AsRef<PyStaticExpr> for PyStaticPyO3TypeExpr {
     #[inline]
     fn as_ref(&self) -> &PyStaticExpr {
@@ -592,6 +600,7 @@ mod tests {
         )
     }
 
+    #[cfg(all(feature = "macros", feature = "experimental-inspect"))]
     #[test]
     fn test_type_hint_literal_macro() {
         const COLOR: PyStaticExpr = type_hint_identifier!("mypkg", "Color");
@@ -695,6 +704,7 @@ mod tests {
             ),
             r#"{"type":"subscript","value":{"type":"name","id":"list"},"slice":{"type":"name","id":"int"}}"#,
         );
+        #[cfg(feature = "experimental-inspect")]
         check_serialization(
             PyStaticExpr::PyO3Type(PyStaticPyO3TypeExpr::new(
                 &type_hint_identifier!("builtins", "foo"),

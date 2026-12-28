@@ -247,12 +247,14 @@ macro_rules! create_exception_type_object {
     };
 }
 
-/// Adds a TYPE_HINT constant if the `experimental-inspect`  feature is enabled.
+/// Adds a TYPE_HINT constant, carrying the introspection id if the `experimental-inspect` feature is enabled.
 #[cfg(not(feature = "experimental-inspect"))]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! create_exception_type_hint(
-    ($module: expr, $name: ident) => {};
+    ($module: expr, $name: ident) => {
+        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::type_hint_identifier!(stringify!($module), stringify!($name));
+    };
 );
 
 #[cfg(feature = "experimental-inspect")]
