@@ -630,7 +630,7 @@ pub enum MixedUnitEnum {
     #[pyo3(unit_as_str, rename_all = "SCREAMING_SNAKE_CASE")]
     ShapeOfUnn,
     Number(usize),
-    Catched(String),
+    Caught(String),
     #[pyo3(unit_as_str)]
     Fentanyl, // Infallible
 }
@@ -653,7 +653,7 @@ fn test_unit_enum_variant_mixed_with_other_variants() {
         let smuggler = "Fentanyl".into_pyobject(py).unwrap();
         assert_eq!(
             smuggler.extract::<MixedUnitEnum>().unwrap(),
-            MixedUnitEnum::Catched(String::from("Fentanyl"))
+            MixedUnitEnum::Caught(String::from("Fentanyl"))
         );
     });
 }

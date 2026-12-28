@@ -234,7 +234,7 @@ pub enum MixedUnitEnum {
     #[pyo3(unit_as_str, rename_all = "SCREAMING_SNAKE_CASE")]
     ShapeOfUnn,
     Number(usize),
-    Catched(String),
+    Caught(String),
     #[pyo3(unit_as_str)]
     Fentanyl, // Infallible
 }
