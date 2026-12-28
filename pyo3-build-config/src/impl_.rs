@@ -3725,7 +3725,7 @@ mod tests {
             "python3.9d",
         );
 
-        // PyPy 3.11 includes ldversion
+        // PyPy includes ldversion
         assert_eq!(
             super::default_lib_name_unix(
                 PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY312)
