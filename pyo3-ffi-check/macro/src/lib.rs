@@ -199,11 +199,9 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             &BINDGEN_STATIC_NAMES,
         );
         let static_ident = Ident::new(static_name, Span::call_site());
-        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
-            if is_pypy {
-                // As with functions, PyPy may not yet offer all of the declared symbols.
-                continue;
-            }
+        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) && is_pypy {
+            // As with functions, PyPy may not yet offer all of the declared symbols.
+            continue;
         }
 
         if implementation == PythonImplementation::GraalPy

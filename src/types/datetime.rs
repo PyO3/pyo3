@@ -44,6 +44,7 @@ fn ensure_datetime_api(py: Python<'_>) -> PyResult<&'static PyDateTime_CAPI> {
     match unsafe { PyDateTime_IMPORT().as_ref() } {
         Some(api) => Ok(api),
         None => {
+            #[allow(clippy::incompatible_msrv, reason = "gated by `cfg`")]
             #[cfg(cold_path)]
             core::hint::cold_path();
             Err(PyErr::fetch(py))
@@ -163,7 +164,7 @@ macro_rules! type_check_with_autoinit {
                     return 0;
                 };
                 // SAFETY: the argument is valid and the API is initialized.
-                unsafe { ffi::PyObject_TypeCheck(obj, (*api).$api_type) as c_int }
+                unsafe { ffi::PyObject_TypeCheck(obj, api.$api_type) as c_int }
             }
         )*
     };
@@ -324,7 +325,7 @@ impl PyDate {
             let api = ensure_datetime_api(py)?;
 
             unsafe {
-                ((*api).Date_FromTimestamp)((*api).DateType.cast(), time_tuple.as_ptr())
+                (api.Date_FromTimestamp)(api.DateType.cast(), time_tuple.as_ptr())
                     .assume_owned_or_err(py)
                     .cast_into_unchecked()
             }
@@ -516,8 +517,8 @@ impl PyDateTime {
             let api = ensure_datetime_api(py)?;
 
             unsafe {
-                ((*api).DateTime_FromTimestamp)(
-                    (*api).DateTimeType.cast(),
+                (api.DateTime_FromTimestamp)(
+                    api.DateTimeType.cast(),
                     args.as_ptr(),
                     core::ptr::null_mut(),
                 )
