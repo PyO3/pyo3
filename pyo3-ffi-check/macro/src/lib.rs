@@ -599,12 +599,25 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("Py_None", ""),
     ("Py_NotImplemented", ""),
     ("Py_REFCNT", "all(not(Py_3_14), not(GraalPy))"),
+    ("Py_RETURN_NONE", ""),
+    ("Py_RETURN_NOTIMPLEMENTED", ""),
+    ("Py_RETURN_RICHCOMPARE", ""),
+    ("Py_SETREF", "not(Py_LIMITED_API)"),
+    (
+        "Py_SET_TYPE",
+        "all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15)))",
+    ),
+    (
+        "Py_SET_SIZE",
+        "all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15)))",
+    ),
     ("Py_SIZE", "not(Py_3_15)"), // symbol added for stable abi on 3.15
     ("Py_True", ""),
     ("Py_TYPE", "not(Py_3_14)"),
     ("Py_UNICODE_TODECIMAL", ""),
     ("Py_XDECREF", ""),
     ("Py_XINCREF", ""),
+    ("Py_XSETREF", "not(Py_LIMITED_API)"),
     // These functions were only added in 3.10, but pyo3-ffi defines them for
     // all versions. Technically not macros but the machinery happens to work
     // the same way.
