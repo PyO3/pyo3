@@ -1043,9 +1043,9 @@ def check_guide(session: nox.Session):
 
     if toml is None:
         session.error("requires Python 3.11 or `toml` to be installed")
-    pyo3_version = toml.loads((PYO3_DIR / "Cargo.toml").read_text())["package"][
-        "version"
-    ]
+    pyo3_version = toml.loads((PYO3_DIR / "Cargo.toml").read_text())["workspace"][
+        "package"
+    ]["version"]
 
     remaps = {
         f"file://{PYO3_GUIDE_TARGET}/doc/": f"file://{PYO3_DOCS_TARGET}/",
