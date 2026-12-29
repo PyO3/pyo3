@@ -8,7 +8,7 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'codspeedhq/action@v5.8.3'
-        - 'swatinem/rust-cache@v2.9.3'
+        - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         - 'taiki-e/install-action@v2.91.9'
     '.github/workflows/build.yml':
         - 'actions/checkout@v7.0.1'
@@ -16,7 +16,7 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.2'
         - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'dorny/paths-filter@v4.0.3'
-        - 'swatinem/rust-cache@v2.9.3'
+        - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         - 'taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e'
     '.github/workflows/cache-cleanup.yml': []
     '.github/workflows/changelog.yml':
@@ -49,7 +49,6 @@ workflows:
         - 'obi1kenobi/cargo-semver-checks-action@v2.10'
         - 'pyo3/maturin-action@v1.51.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'swatinem/rust-cache@v2.9.3'
         - 'taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e'
         - 'taiki-e/install-action@v2.91.9'
     '.github/workflows/coverage-pr-base.yml':
@@ -69,6 +68,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'peaceiris/actions-gh-pages@v4.1.0'
+        - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         - 'taiki-e/install-action@v2.91.9'
     '.github/workflows/netlify-deploy.yml':
         - 'actions/checkout@v7.0.1'
@@ -214,11 +214,6 @@ dependencies:
         owner_id: 5430905
         repo_id: 1008931044
     'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0':
-        ref: 'v2.9.3'
-        commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        owner_id: 580492
-        repo_id: 298565987
-    'swatinem/rust-cache@v2.9.3':
         ref: 'v2.9.3'
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492

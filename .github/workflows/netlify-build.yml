@@ -36,10 +36,10 @@ jobs:
           enable-cache: ${{ github.event_name != 'release' }} # zizmor: ignore[cache-poisoning] Release runs never restore caches.
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
 
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install nightly --profile minimal --no-self-update
-          rustup default nightly
+      - uses: $/.github/actions/setup-rust
+        with:
+          toolchain: nightly
+          cache: false
 
       - name: Setup mdBook
         uses: taiki-e/install-action@v2.91.9
