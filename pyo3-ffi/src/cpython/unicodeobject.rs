@@ -826,7 +826,10 @@ extern_libpython! {
     #[cfg(all(Py_3_14, not(Py_LIMITED_API)))]
     pub fn PyUnicodeWriter_WriteUCS4(
         writer: *mut PyUnicodeWriter,
+        #[cfg(not(Py_3_15))]
         str: *mut Py_UCS4,
+        #[cfg(Py_3_15)]
+        str: *const Py_UCS4,
         size: Py_ssize_t,
     ) -> c_int;
     #[cfg(all(Py_3_14, not(Py_LIMITED_API)))]
