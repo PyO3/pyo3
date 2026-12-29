@@ -33,7 +33,10 @@ def test(session: nox.Session):
     # hypothesis itself depends on PyO3 so newer Python versions may fail
     # to build
     try_install_binary("hypothesis", ">=6.156.1")
-    ignored_paths = []
+    # The stubs are generated from a build with `experimental-async,experimental-inspect`,
+    # so only such a build exports the members they declare. The `test-introspection`
+    # session runs this test against one.
+    ignored_paths = ["tests/test_stubs.py"]
     if sys.version_info < (3, 10):
         # Match syntax is only available in Python >= 3.10
         ignored_paths.append("tests/test_enums_match.py")
@@ -53,7 +56,7 @@ def bench(session: nox.Session):
     session.run("pytest", "--benchmark-enable", "--benchmark-only", *session.posargs)
 
 
-@nox.session
+@nox.session(python="3.15")
 def mypy(session: nox.Session):
     type_checker(
         session,
@@ -62,11 +65,19 @@ def mypy(session: nox.Session):
     # TODO: enable stubtest session.run_always("python", "-m", "mypy.stubtest", "pyo3_pytests")
 
 
-@nox.session
+@nox.session(python="3.15")
 def pyrefly(session: nox.Session):
     type_checker(
         session,
         ("python", "-m", "pyrefly", "check", "tests"),
+    )
+
+
+@nox.session(python="3.15")
+def ty(session: nox.Session):
+    type_checker(
+        session,
+        ("python", "-m", "ty", "check", "tests"),
     )
 
 

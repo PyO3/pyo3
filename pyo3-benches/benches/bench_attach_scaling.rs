@@ -1,9 +1,14 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Criterion};
+#[cfg(all(Py_GIL_DISABLED, not(codspeed)))]
+#[allow(dead_code, reason = "grouped benchmarks only need the naming helper")]
+mod bench_utils;
+
+use codspeed_criterion_compat::{Criterion, criterion_group, criterion_main};
 
 // Attaching drains the deferred-decref pool behind a process-global mutex, which serializes
 // attaches across threads.
-#[cfg(Py_GIL_DISABLED)]
+#[cfg(all(Py_GIL_DISABLED, not(codspeed)))]
 mod scaling {
+    use super::bench_utils::bench_name;
     use codspeed_criterion_compat::{BenchmarkId, Criterion, Throughput};
 
     use std::sync::{
@@ -24,7 +29,8 @@ mod scaling {
 
         for threads in THREADS {
             group.throughput(Throughput::Elements(threads as u64));
-            group.bench_function(BenchmarkId::from_parameter(threads), |b| {
+            let id = BenchmarkId::from_parameter(bench_name(&threads.to_string()));
+            group.bench_function(id, |b| {
                 let (done, finished) = channel();
 
                 let senders = (0..threads)
@@ -101,8 +107,7 @@ mod scaling {
 }
 
 fn criterion_benchmark(_c: &mut Criterion) {
-    #[cfg(Py_GIL_DISABLED)]
-    #[cfg(not(codspeed))]
+    #[cfg(all(Py_GIL_DISABLED, not(codspeed)))]
     scaling::benchmarks(_c);
 }
 

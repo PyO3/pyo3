@@ -1678,7 +1678,8 @@ fn generate_method_body(
                     .wrap(r)
                     .map_err(::core::convert::Into::<#pyo3_path::PyErr>::into)?
             }};
-            let output = quote_spanned! { *output_span => result.convert(py) };
+            let span = Span::call_site().located_at(*output_span);
+            let output = quote_spanned! { span => result.convert(py) };
 
             let body = quote! {
                 use #pyo3_path::impl_::callback::IntoPyCallbackOutput;
@@ -1855,7 +1856,7 @@ impl SlotFragmentDef {
                     py: #pyo3_path::Python,
                     #(#arg_idents: #arg_types),*
                 ) -> #pyo3_path::PyResult<#ret_ty> {
-                    #cls::#wrapper_ident(py, #(#arg_idents),*)
+                    unsafe { #cls::#wrapper_ident(py, #(#arg_idents),*) }
                 }
             }
         })

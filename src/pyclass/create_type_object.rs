@@ -1,9 +1,10 @@
 // TODO https://github.com/PyO3/pyo3/issues/5487
 #![allow(clippy::undocumented_unsafe_blocks)]
 
+use crate::Borrowed;
 use crate::exceptions::PyAttributeError;
 use crate::impl_::pymethods::{Deleter, PyDeleterDef};
-use crate::internal::get_slot::{TP_CLEAR, get_slot};
+use crate::internal::get_slot::TP_CLEAR;
 use crate::platform::collections::HashMap;
 use crate::platform::prelude::*;
 #[cfg(not(Py_3_10))]
@@ -48,14 +49,25 @@ pub(crate) fn create_type_object<T>(py: Python<'_>) -> PyResult<PyClassTypeObjec
 where
     T: PyClass,
 {
-    // Written this way to monomorphize the majority of the logic.
+    /// Slots which are implemented by PyO3 in all cases because the inherited implementations
+    /// are not suitable for `#[pyclass]` internals.
+    struct FixedSlots {
+        // See https://github.com/python/cpython/issues/160749 - explicitly set tp_alloc in all cases
+        // to ensure that the allocator is suitable for the type. We pair it with `tp_free`.
+        alloc: ffi::allocfunc,
+        free: ffi::freefunc,
+        // tp_dealloc, tp_traverse and tp_clear need to ensure correct handling of the GC
+        dealloc: ffi::destructor,
+        traverse: ffi::traverseproc,
+        synthesized_clear: ffi::inquiry,
+    }
+
+    // Written this way to avoid monomorphizing the majority of the logic.
     #[expect(clippy::too_many_arguments)]
     unsafe fn inner(
         py: Python<'_>,
         base: *mut ffi::PyTypeObject,
-        tp_dealloc: ffi::destructor,
-        tp_traverse: ffi::traverseproc,
-        synthesized_clear: ffi::inquiry,
+        fixed_slots: &FixedSlots,
         is_mapping: bool,
         is_sequence: bool,
         is_immutable_type: bool,
@@ -70,16 +82,32 @@ where
     ) -> PyResult<PyClassTypeObject> {
         unsafe {
             PyTypeBuilder {
-                slots: Vec::new(),
+                slots: vec![
+                    ffi::PyType_Slot {
+                        slot: ffi::Py_tp_alloc,
+                        pfunc: fixed_slots.alloc as *mut c_void,
+                    },
+                    ffi::PyType_Slot {
+                        slot: ffi::Py_tp_free,
+                        pfunc: fixed_slots.free as *mut c_void,
+                    },
+                    ffi::PyType_Slot {
+                        slot: ffi::Py_tp_dealloc,
+                        pfunc: fixed_slots.dealloc as *mut c_void,
+                    },
+                    ffi::PyType_Slot {
+                        slot: ffi::Py_tp_traverse,
+                        pfunc: fixed_slots.traverse as *mut c_void,
+                    },
+                    // NB there is logic inside `PyTypeBuilder::build` to install a `tp_clear` only when necessary
+                ],
                 method_defs: Vec::new(),
                 member_defs: Vec::new(),
                 getset_builders: HashMap::new(),
                 #[cfg(all(not(Py_LIMITED_API), not(Py_3_10)))]
                 cleanup: Vec::new(),
                 tp_base: base,
-                tp_dealloc,
-                tp_traverse,
-                synthesized_clear,
+                synthesized_clear: fixed_slots.synthesized_clear,
                 is_mapping,
                 is_sequence,
                 is_immutable_type,
@@ -102,9 +130,13 @@ where
         inner(
             py,
             T::BaseType::type_object_raw(py),
-            tp_dealloc::<T>,
-            tp_traverse::<T>,
-            synthesized_clear::<T>,
+            &FixedSlots {
+                alloc: T::TP_ALLOC,
+                free: T::TP_FREE,
+                dealloc: tp_dealloc::<T>,
+                traverse: tp_traverse::<T>,
+                synthesized_clear: synthesized_clear::<T>,
+            },
             T::IS_MAPPING,
             T::IS_SEQUENCE,
             T::IS_IMMUTABLE_TYPE,
@@ -134,8 +166,6 @@ struct PyTypeBuilder {
     #[cfg(all(not(Py_LIMITED_API), not(Py_3_10)))]
     cleanup: Vec<PyTypeBuilderCleanup>,
     tp_base: *mut ffi::PyTypeObject,
-    tp_dealloc: ffi::destructor,
-    tp_traverse: ffi::traverseproc,
     /// `tp_clear` to install when the class defines no `__clear__` of its own
     synthesized_clear: ffi::inquiry,
     is_mapping: bool,
@@ -420,9 +450,6 @@ impl PyTypeBuilder {
             }
         }
 
-        unsafe { self.push_slot(ffi::Py_tp_dealloc, self.tp_dealloc as *mut c_void) }
-        unsafe { self.push_slot(ffi::Py_tp_traverse, self.tp_traverse as *mut c_void) }
-
         // We may need to install a `tp_clear` if this type didn't define one:
         if !self.has_clear {
             if self.dict_offset.is_some() {
@@ -431,7 +458,12 @@ impl PyTypeBuilder {
                 unsafe { self.push_slot(ffi::Py_tp_clear, self.synthesized_clear as *mut c_void) }
             } else if let Some(base_clear) =
                 // SAFETY: `self.tp_base` is known to be a valid pointer to a PyTypeObject
-                unsafe { get_slot(self.tp_base, TP_CLEAR) }
+                {
+                    let base = unsafe {
+                        Borrowed::from_ptr_unchecked(py, self.tp_base.cast()).cast_unchecked()
+                    };
+                    base.get_slot(TP_CLEAR)
+                }
             {
                 // (2) if the base has a tp_clear, to support clearing the base's fields.
                 //
@@ -509,7 +541,7 @@ impl PyTypeBuilder {
         };
 
         #[cfg(not(Py_3_11))]
-        bpo_45315_workaround(py, class_name);
+        bpo_45315_workaround(class_name);
 
         #[cfg(all(not(Py_LIMITED_API), not(Py_3_10)))]
         for cleanup in core::mem::take(&mut self.cleanup) {
@@ -535,25 +567,19 @@ fn py_class_qualified_name(module_name: Option<&str>, class_name: &str) -> PyRes
 /// Workaround for Python issue 45315; no longer necessary in Python 3.11
 #[inline]
 #[cfg(not(Py_3_11))]
-fn bpo_45315_workaround(py: Python<'_>, class_name: CString) {
+fn bpo_45315_workaround(class_name: CString) {
     #[cfg(Py_LIMITED_API)]
     {
         // Must check version at runtime for abi3 wheels - they could run against a higher version
         // than the build config suggests.
-        use crate::sync::PyOnceLock;
-        static IS_PYTHON_3_11: PyOnceLock<bool> = PyOnceLock::new();
+        use once_cell::sync::OnceCell;
+        static IS_PYTHON_3_11: OnceCell<bool> = OnceCell::new();
 
-        if *IS_PYTHON_3_11.get_or_init(py, || py.version_info() >= (3, 11)) {
+        if *IS_PYTHON_3_11.get_or_init(|| Python::version_info() >= (3, 11)) {
             // No fix needed - the wheel is running on a sufficiently new interpreter.
             return;
         }
     }
-    #[cfg(not(Py_LIMITED_API))]
-    {
-        // suppress unused variable warning
-        let _ = py;
-    }
-
     core::mem::forget(class_name);
 }
 

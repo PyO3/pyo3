@@ -18,7 +18,7 @@ use crate::{
     },
     internal::pyclass_init::PyObjectInit,
     pycell::{PyBorrowError, impl_::PyClassObjectLayout},
-    pyclass::PyClassGuardError,
+    pyclass::{CompareOp, PyClassGuardError},
     types::{PyBool, any::PyAnyMethods},
 };
 
@@ -62,6 +62,37 @@ pub fn extract_pyclass_with_clone<'a, 'py, T: PyClass + Clone>(
 ) -> Result<T, PyClassGuardError<'a, 'py>> {
     let guard = <PyClassGuard<'a, T> as FromPyObject<'a, 'py>>::extract(obj)?;
     Ok(T::clone(&guard))
+}
+
+/// Tests equality or inequality, returning `NotImplemented` if missing
+#[inline]
+pub fn compare_eq<T: PartialEq>(py: Python<'_>, left: &T, right: &T, op: CompareOp) -> Py<PyAny> {
+    let compares_true = match op {
+        CompareOp::Eq => left == right,
+        CompareOp::Ne => left != right,
+        _ => return py.NotImplemented(),
+    };
+    PyBool::new(py, compares_true).to_owned().into()
+}
+
+/// Similar to [`compare_eq`], but for full ordering comparisons.
+/// (`PartialOrd` implies `PartialEq`.)
+#[inline]
+pub fn compare_eq_ord<T: PartialOrd>(
+    py: Python<'_>,
+    left: &T,
+    right: &T,
+    op: CompareOp,
+) -> Py<PyAny> {
+    let compares_true = match op {
+        CompareOp::Eq => left == right,
+        CompareOp::Ne => left != right,
+        CompareOp::Lt => left < right,
+        CompareOp::Le => left <= right,
+        CompareOp::Gt => left > right,
+        CompareOp::Ge => left >= right,
+    };
+    PyBool::new(py, compares_true).to_owned().into()
 }
 
 mod sealed {
@@ -219,6 +250,9 @@ pub trait PyClassImpl: Sized + 'static {
     /// #[pyclass(extends=...)]
     const IS_SUBCLASS: bool = false;
 
+    /// #[pyclass(freelist = N)]
+    const HAS_FREELIST: bool = false;
+
     /// #[pyclass(mapping)]
     const IS_MAPPING: bool = false;
 
@@ -227,6 +261,12 @@ pub trait PyClassImpl: Sized + 'static {
 
     /// #[pyclass(immutable_type)]
     const IS_IMMUTABLE_TYPE: bool = false;
+
+    /// Implementation of `tp_alloc`. Must pair with `TP_FREE`.
+    const TP_ALLOC: ffi::allocfunc = ffi::PyType_GenericAlloc;
+
+    /// Implementation of `tp_free`. Must pair with `TP_ALLOC`.
+    const TP_FREE: ffi::freefunc = ffi::PyObject_GC_Del;
 
     /// Description of how this class is laid out in memory
     type Layout: PyClassObjectLayout<Self>;
@@ -994,17 +1034,22 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
     subtype: *mut ffi::PyTypeObject,
     nitems: ffi::Py_ssize_t,
 ) -> *mut ffi::PyObject {
-    let py = unsafe { Python::assume_attached() };
-
-    let self_type = T::type_object_raw(py);
-    // If this type is a variable type or the subtype is not equal to this type, we cannot use the
-    // freelist
-    if nitems == 0 && ptr::eq(subtype, self_type) {
-        let mut free_list = T::get_free_list(py);
-        if let Some(obj) = free_list.pop() {
-            drop(free_list);
-            unsafe { ffi::PyObject_Init(obj.as_ptr(), subtype) };
-            return obj.as_ptr() as _;
+    // Python 3.9's python3.dll does not export PyObject_GC_IsTracked, which is needed
+    // to safely restore GC tracking after reuse.
+    #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
+    {
+        // SAFETY: lifetime of `py` here does not escape this function, and the
+        // thread is attached to the interpreter.
+        let py = unsafe { Python::assume_attached() };
+        // If this type is a variable type or the subtype is not equal to this type, we cannot use the
+        // freelist. IS_BASETYPE false implies no subclassing allowed so can skip the check.
+        if nitems == 0 && (!T::IS_BASETYPE || ptr::eq(subtype, T::type_object_raw(py))) {
+            let mut free_list = T::get_free_list(py);
+            if let Some(obj) = free_list.pop() {
+                drop(free_list);
+                unsafe { ffi::PyObject_Init(obj.as_ptr(), subtype) };
+                return obj.as_ptr() as _;
+            }
         }
     }
 
@@ -1014,31 +1059,29 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
 /// Implementation of tp_free for `freelist` classes.
 ///
 /// # Safety
-/// - `obj` must be a valid pointer to an instance of T (not a subclass).
+/// - `obj` must be a valid (non-null) pointer to an instance of T
 /// - The calling thread must be attached to the interpreter
 pub unsafe extern "C" fn free_with_freelist<T: PyClassWithFreeList>(obj: *mut c_void) {
-    let Some(obj) = NonNull::new(obj.cast()) else {
-        return;
-    };
-    unsafe {
-        debug_assert_eq!(
-            T::type_object_raw(Python::assume_attached()),
-            ffi::Py_TYPE(obj.as_ptr())
-        );
-        let mut free_list = T::get_free_list(Python::assume_attached());
-        if let Some(obj) = free_list.insert(obj) {
-            drop(free_list);
-            let ty = ffi::Py_TYPE(obj.as_ptr());
+    // SAFETY: lifetime of `py` here does not escape this function, and the
+    // thread is attached to the interpreter.
+    let py = unsafe { Python::assume_attached() };
+    // SAFETY: `obj` is guaranteed to be a valid pointer to an instance of T
+    let obj = unsafe { Borrowed::from_ptr_unchecked(py, obj.cast()) };
 
-            // Deduce appropriate inverse of PyType_GenericAlloc
-            let free = if ffi::PyType_IS_GC(ty) != 0 {
-                ffi::PyObject_GC_Del
-            } else {
-                ffi::PyObject_Free
-            };
-            free(obj.as_ptr().cast());
-        }
+    // Can only use the freelist for exact instances, not subclasses.
+    // IS_BASETYPE false implies no subclassing allowed so can skip the check.
+    // See alloc_with_freelist for the `cfg` rationale.
+    #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
+    if (!T::IS_BASETYPE || obj.is_exact_instance_of::<T>())
+        && T::get_free_list(py).insert(obj.as_unbound().as_non_null())
+    {
+        // Successfully inserted into the freelist
+        return;
     }
+
+    // SAFETY: `PyObject_GC_Del` is inverse of `PyType_GenericAlloc` for
+    // GC types (which all PyO3 types are)
+    unsafe { ffi::PyObject_GC_Del(obj.as_ptr().cast()) }
 }
 
 /// Method storage for `#[pyclass]`.

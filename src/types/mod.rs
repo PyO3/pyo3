@@ -33,7 +33,6 @@ pub use self::dict::{items::PyDictItems, keys::PyDictKeys, values::PyDictValues}
 pub use self::ellipsis::PyEllipsis;
 #[doc(inline)]
 pub use self::float::{PyFloat, PyFloatMethods};
-#[cfg(all(not(Py_LIMITED_API), not(PyPy), not(GraalPy)))]
 #[doc(inline)]
 pub use self::frame::{PyFrame, PyFrameMethods};
 #[cfg(Py_3_15)]
@@ -226,23 +225,6 @@ macro_rules! pyobject_native_static_type_object(
     };
 );
 
-/// Adds a TYPE_HINT constant if the `experimental-inspect`  feature is enabled.
-#[cfg(not(feature = "experimental-inspect"))]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! pyobject_type_info_type_hint(
-    ($module:expr, $name:expr) => {};
-);
-
-#[cfg(feature = "experimental-inspect")]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! pyobject_type_info_type_hint(
-    ($module:expr, $name:expr) => {
-        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::type_hint_identifier!($module, $name);
-    };
-);
-
 /// Implements the `PyTypeInfo` trait for a native Python type.
 ///
 /// # Safety
@@ -256,9 +238,7 @@ macro_rules! pyobject_native_type_info(
     ($name:ty, $typeobject:expr, $type_hint_module:expr, $type_hint_name:expr, $module:expr $(, #checkfunction=$checkfunction:path)? $(;$generics:ident)*) => {
         // SAFETY: macro caller has upheld the safety contracts
         unsafe impl<$($generics,)*> $crate::type_object::PyTypeInfo for $name {
-            const NAME: &'static str = stringify!($name);
-            const MODULE: ::core::option::Option<&'static str> = $module;
-            $crate::pyobject_type_info_type_hint!($type_hint_module, $type_hint_name);
+            const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::type_hint_identifier!($type_hint_module, $type_hint_name);
 
             #[inline]
             #[allow(clippy::redundant_closure_call)]
@@ -363,7 +343,6 @@ pub mod datetime;
 pub mod dict;
 mod ellipsis;
 pub(crate) mod float;
-#[cfg(all(not(Py_LIMITED_API), not(PyPy), not(GraalPy)))]
 mod frame;
 #[cfg(Py_3_15)]
 pub mod frozendict;

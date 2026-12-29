@@ -77,7 +77,7 @@ def test_option_iter(cls):
 )
 def test_option_async_iter():
     async def collect():
-        return [value async for value in pyclasses.PyClassOptionAsyncIter()]
+        return [value async for value in pyclasses.PyClassOptionAsyncIter()]  # type: ignore[ty:not-iterable]
 
     assert asyncio.run(collect()) == [1, 2, 3, 4, 5]
 
@@ -150,10 +150,6 @@ class ClassWithoutConstructor:
         )
 
 
-@pytest.mark.xfail(
-    platform.python_implementation() == "PyPy" and sys.version_info[:2] == (3, 11),
-    reason="broken on PyPy 3.11 due to https://github.com/pypy/pypy/issues/5319, waiting for next release",
-)
 @pytest.mark.parametrize(
     "cls, exc_message",
     [
@@ -188,7 +184,7 @@ def test_dict():
     d = ClassWithDict()
     assert d.__dict__ == {}
 
-    d.foo = 42  # type: ignore[missing-attribute]
+    d.foo = 42  # type: ignore[missing-attribute, ty:missing-attribute]
     assert d.__dict__ == {"foo": 42}
 
 

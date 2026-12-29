@@ -501,9 +501,13 @@ pub fn method_introspection_code(
         }
     }
     let return_type = if spec.python_name == "__new__" {
-        // Hack to return Self while implementing IntoPyObject
-        // TODO: use typing.Self?
-        PyExpr::from_return_type(parse_quote!(#pyo3_path::PyClassGuard<Self>), Some(parent))
+        match spec.output.clone() {
+            ReturnType::Type(_, t) => PyExpr::from_new_return_type(*t, parent),
+            // e.g. the constructors PyO3 generates for the variants of complex enums
+            ReturnType::Default => {
+                PyExpr::attribute(PyExpr::typing_or_extensions_if_less(11), "Self")
+            }
+        }
     } else {
         match spec.output.clone() {
             // `__next__` and `__anext__` may say "iteration is over" with `None`, in which case

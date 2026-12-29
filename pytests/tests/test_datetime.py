@@ -3,6 +3,12 @@ import re
 
 import pyo3_pytests.datetime as rdt
 import pytest
+from pyo3_pytests import STABLE_ABI
+
+requires_tz_subclassing = pytest.mark.skipif(
+    STABLE_ABI == "abi3" and not hasattr(rdt, "TzClass"),
+    reason="subclassing native types with abi3 requires targeting Python 3.12 or newer",
+)
 
 
 # Constants
@@ -116,7 +122,7 @@ def test_time_typeerror(args):
 )
 def test_datetime(args, kwargs):
     act = rdt.make_datetime(*args, **kwargs)
-    exp = pdt.datetime(*args, **kwargs)  # noqa: DTZ001
+    exp = pdt.datetime(*args, **kwargs)
 
     assert act == exp
     assert act.tzinfo is exp.tzinfo
@@ -130,7 +136,7 @@ def test_invalid_datetime_fails():
 
 def test_datetime_typeerror():
     with pytest.raises(TypeError):
-        rdt.make_datetime("2011", 1, 1, 0, 0, 0, 0)  # type: ignore[bad-argument-type]
+        rdt.make_datetime("2011", 1, 1, 0, 0, 0, 0)  # type: ignore[bad-argument-type, ty:invalid-argument-type]
 
 
 def test_datetime_from_timestamp_tzinfo():
@@ -181,6 +187,7 @@ def test_delta_err(args, err_type):
         rdt.make_delta(*args)
 
 
+@requires_tz_subclassing
 def test_tz_class():
     tzi = rdt.TzClass()
 
@@ -191,6 +198,7 @@ def test_tz_class():
     assert dt.dst() is None
 
 
+@requires_tz_subclassing
 def test_tz_class_introspection():
     tzi = rdt.TzClass()
 

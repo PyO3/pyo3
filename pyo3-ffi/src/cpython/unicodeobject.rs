@@ -1,4 +1,3 @@
-#[cfg(any(Py_3_11, not(PyPy)))]
 use crate::Py_hash_t;
 use crate::{Py_UCS1, Py_UCS2, Py_UCS4, Py_ssize_t, PyObject};
 use core::ffi::{c_char, c_int, c_uint, c_void};
@@ -271,7 +270,6 @@ impl From<PyASCIIObjectState> for u32 {
 pub struct PyASCIIObject {
     pub ob_base: PyObject,
     pub length: Py_ssize_t,
-    #[cfg(any(Py_3_11, not(PyPy)))]
     pub hash: Py_hash_t,
     /// A bit field with various properties.
     ///

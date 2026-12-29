@@ -14,9 +14,9 @@ use std::{env, process::Command, str::FromStr, sync::LazyLock};
 
 pub use impl_::{
     BuildFlag, BuildFlags, CrossCompileConfig, GilUsed, InterpreterConfig,
-    InterpreterConfigBuilder, PythonAbi, PythonAbiBuilder, PythonAbiKind, PythonImplementation,
-    PythonVersion, StableAbi, Triple, cross_compiling_from_to, find_all_sysconfigdata,
-    parse_sysconfigdata,
+    InterpreterConfigBuilder, PyPyVersion, PythonAbi, PythonAbiBuilder, PythonAbiKind,
+    PythonImplementation, PythonVersion, StableAbi, Triple, cross_compiling_from_to,
+    find_all_sysconfigdata, parse_sysconfigdata,
 };
 
 use target_lexicon::{Architecture, OperatingSystem};
@@ -33,6 +33,8 @@ use target_lexicon::{Architecture, OperatingSystem};
 /// | `#[cfg(Py_LIMITED_API)]` | This marks code which is run when compiling with PyO3's `abi3` or abi3t feature enabled. |
 /// | `#[cfg(Py_GIL_DISABLED)]` | This marks code which is run on the free-threaded interpreter. |
 /// | `#[cfg(PyPy)]` | This marks code which is run when compiling for PyPy. |
+/// | `#[cfg(PyPy_8_1)]` | This marks code which is run when compiling for PyPy 8.1 **and newer**. |
+/// | `#[cfg(PyPy_8_1_2)]` | This marks code which is run when compiling for PyPy 8.1.2 **and newer**. |
 /// | `#[cfg(GraalPy)]` | This marks code which is run when compiling for GraalPy. |
 /// | `#[cfg(RustPython)]` | This marks code which is run when compiling for RustPython. |
 ///
@@ -157,6 +159,9 @@ pub fn print_expected_cfgs() {
     println!("cargo:rustc-check-cfg=cfg(Py_LIMITED_API)");
     println!("cargo:rustc-check-cfg=cfg(Py_GIL_DISABLED)");
     println!("cargo:rustc-check-cfg=cfg(PyPy)");
+    for version in impl_::PYPY_VERSION_CFGS {
+        println!("cargo:rustc-check-cfg=cfg({})", version.cfg_name());
+    }
     println!("cargo:rustc-check-cfg=cfg(GraalPy)");
     println!("cargo:rustc-check-cfg=cfg(RustPython)");
     println!(
@@ -327,7 +332,6 @@ fn rustc_minor_version() -> Option<u32> {
 }
 
 #[cfg(test)]
-#[expect(deprecated, reason = "accessing config directly")]
 mod tests {
     use crate::impl_::escape;
 

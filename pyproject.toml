@@ -9,7 +9,7 @@ dynamic = ["version"]
 
 [tool.towncrier]
 filename = "CHANGELOG.md"
-version = "0.29.3"
+version = "0.30.0"
 start_string = "<!-- towncrier release notes start -->\n"
 template = ".towncrier.template.md"
 title_format = "## [{version}] - {project_date}"
@@ -72,7 +72,7 @@ codecov = { requires-python = ">=3.14" }
 dev = { requires-python = ">=3.14" }
 
 [dependency-groups]
-codecov = ["codecov-cli==11.3.1"]
+codecov = ["codecov-cli"]
 nox = ["nox"]
 dev = [
   "ruff",

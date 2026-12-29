@@ -205,9 +205,6 @@ macro_rules! create_exception_type_object {
 
         // SAFETY: macro caller has upheld the safety contracts
         unsafe impl $crate::type_object::PyTypeInfo for $name {
-            const NAME: &'static str = stringify!($name);
-            const MODULE: ::core::option::Option<&'static str> =
-                ::core::option::Option::Some(stringify!($module));
             $crate::create_exception_type_hint!($module, $name);
 
             #[inline]
@@ -250,12 +247,14 @@ macro_rules! create_exception_type_object {
     };
 }
 
-/// Adds a TYPE_HINT constant if the `experimental-inspect`  feature is enabled.
+/// Adds a TYPE_HINT constant, carrying the introspection id if the `experimental-inspect` feature is enabled.
 #[cfg(not(feature = "experimental-inspect"))]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! create_exception_type_hint(
-    ($module: expr, $name: ident) => {};
+    ($module: expr, $name: ident) => {
+        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::type_hint_identifier!(stringify!($module), stringify!($name));
+    };
 );
 
 #[cfg(feature = "experimental-inspect")]
@@ -263,7 +262,7 @@ macro_rules! create_exception_type_hint(
 #[macro_export]
 macro_rules! create_exception_type_hint(
     ($module: expr, $name: ident) => {
-        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::inspect::PyStaticExpr::PyClass($crate::inspect::PyClassNameStaticExpr::new(
+        const TYPE_HINT: $crate::inspect::PyStaticExpr = $crate::inspect::PyStaticExpr::PyO3Type($crate::inspect::PyStaticPyO3TypeExpr::new(
             &$crate::type_hint_identifier!(stringify!($module), stringify!($name)),
             Self::_PYO3_INTROSPECTION_ID
         ));

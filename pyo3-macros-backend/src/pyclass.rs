@@ -19,7 +19,7 @@ use crate::combine_errors::CombineErrors;
 #[cfg(feature = "experimental-inspect")]
 use crate::introspection::{
     attribute_introspection_code, class_introspection_code, function_introspection_code,
-    introspection_id_const,
+    introspection_id_const, new_introspection_id,
 };
 use crate::konst::{ConstAttributes, ConstSpec};
 use crate::method::{FnArg, FnSpec, PyArg, RegularArg};
@@ -428,32 +428,16 @@ fn get_class_python_name<'a>(cls: &'a Ident, args: &'a PyClassArgs) -> Cow<'a, I
 }
 
 #[cfg(feature = "experimental-inspect")]
-fn get_class_type_hint(cls: &Ident, args: &PyClassArgs, ctx: &Ctx) -> TokenStream {
-    let pyo3_path = &ctx.pyo3_path;
+fn get_class_type_hint(cls: &Ident, args: &PyClassArgs) -> PyExpr {
     let name = get_class_python_name(cls, args).to_string();
-    if let Some(module) = &args.options.module {
-        let module = module.value.value();
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Attribute {
-                    value: &#pyo3_path::inspect::PyStaticExpr::Name {
-                        id: #module
-                    },
-                    attr: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    } else {
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Name {
-                    id: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    }
+    PyExpr::for_pyo3_type(
+        if let Some(module) = &args.options.module {
+            PyExpr::module_attr(module.value.value(), name)
+        } else {
+            PyExpr::builtin(name)
+        },
+        parse_quote!(Self::_PYO3_INTROSPECTION_ID),
+    )
 }
 
 fn impl_class(
@@ -2289,7 +2273,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 
     #[cfg(feature = "experimental-inspect")]
     let type_hint = {
-        let type_hint = get_class_type_hint(cls, attr, ctx);
+        let type_hint = get_class_type_hint(cls, attr).to_introspection_token_stream(pyo3_path);
         quote! { const TYPE_HINT: #pyo3_path::inspect::PyStaticExpr = #type_hint; }
     };
     #[cfg(not(feature = "experimental-inspect"))]
@@ -2299,9 +2283,6 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 
     quote! {
         unsafe impl #pyo3_path::type_object::PyTypeInfo for #cls {
-
-            const NAME: &str = <Self as #pyo3_path::PyClass>::NAME;
-            const MODULE: ::core::option::Option<&str> = <Self as #pyo3_path::impl_::pyclass::PyClassImpl>::MODULE;
 
             #type_hint
 
@@ -2313,56 +2294,24 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
     }
 }
 
-fn pyclass_richcmp_arms(
-    options: &PyClassPyO3Options,
-    ctx: &Ctx,
-) -> std::result::Result<TokenStream, syn::Error> {
+fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Option<TokenStream>> {
     let Ctx { pyo3_path, .. } = ctx;
 
-    let eq_arms = options
-        .eq
-        .map(|eq| eq.span)
-        .or(options.eq_int.map(|eq_int| eq_int.span))
-        .map(|span| {
-            quote_spanned! { span =>
-                #pyo3_path::pyclass::CompareOp::Eq => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val == other, py)
-                },
-                #pyo3_path::pyclass::CompareOp::Ne => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val != other, py)
-                },
-            }
-        })
-        .unwrap_or_default();
-
-    if let Some(ord) = options.ord {
-        ensure_spanned!(options.eq.is_some(), ord.span() => "The `ord` option requires the `eq` option.");
+    if options.eq.is_none() {
+        if let Some(eq_int) = options.eq_int {
+            bail_spanned!(eq_int.span() => "The `eq_int` option requires the `eq` option.");
+        }
+        if let Some(ord) = options.ord {
+            bail_spanned!(ord.span() => "The `ord` option requires the `eq` option.");
+        }
+        return Ok(None);
     }
 
-    let ord_arms = options
-        .ord
-        .map(|ord| {
-            quote_spanned! { ord.span() =>
-                #pyo3_path::pyclass::CompareOp::Gt => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val > other, py)
-                },
-                #pyo3_path::pyclass::CompareOp::Lt => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val < other, py)
-                 },
-                #pyo3_path::pyclass::CompareOp::Le => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val <= other, py)
-                 },
-                #pyo3_path::pyclass::CompareOp::Ge => {
-                    #pyo3_path::IntoPyObjectExt::into_py_any(self_val >= other, py)
-                 },
-            }
-        })
-        .unwrap_or_else(|| quote! { _ => ::core::result::Result::Ok(py.NotImplemented()) });
-
-    Ok(quote! {
-        #eq_arms
-        #ord_arms
-    })
+    Ok(Some(if options.ord.is_some() {
+        quote! { #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op) }
+    } else {
+        quote! { #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op) }
+    }))
 }
 
 fn pyclass_richcmp_simple_enum(
@@ -2372,37 +2321,27 @@ fn pyclass_richcmp_simple_enum(
     ctx: &Ctx,
 ) -> Result<(Option<syn::ImplItemFn>, Option<MethodAndSlotDef>)> {
     let Ctx { pyo3_path, .. } = ctx;
-    if let Some(eq_int) = options.eq_int {
-        ensure_spanned!(options.eq.is_some(), eq_int.span() => "The `eq_int` option requires the `eq` option.");
-    }
 
-    if options.eq.is_none() && options.eq_int.is_none() {
+    let Some(comparison) = pyclass_richcmp_expr(options, ctx)? else {
         return Ok((None, None));
-    }
+    };
 
-    let arms = pyclass_richcmp_arms(options, ctx)?;
-
-    let eq = options.eq.map(|eq| {
-        quote_spanned! { eq.span() =>
+    let eq = options.eq.map(|_| {
+        quote! {
             let self_val = self;
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
                 let other = &*other;
-                return match op {
-                    #arms
-                }
+                return #comparison;
             }
         }
     });
 
-    let eq_int = options.eq_int.map(|eq_int| {
-        quote_spanned! { eq_int.span() =>
-            let self_val = self.__pyo3__int__();
-            if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#repr_type>(other).or_else(|_| {
-                #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other).map(|o| o.__pyo3__int__())
-            }) {
-                return match op {
-                    #arms
-                }
+    let eq_int = options.eq_int.map(|_| {
+        quote! {
+            if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#repr_type>(other) {
+                let self_val = &self.__pyo3__int__();
+                let other = &other;
+                return #comparison;
             }
         }
     });
@@ -2413,12 +2352,12 @@ fn pyclass_richcmp_simple_enum(
             py: #pyo3_path::Python,
             other: &#pyo3_path::Bound<'_, #pyo3_path::PyAny>,
             op: #pyo3_path::pyclass::CompareOp
-        ) -> #pyo3_path::PyResult<#pyo3_path::Py<#pyo3_path::PyAny>> {
+        ) -> #pyo3_path::Py<#pyo3_path::PyAny> {
             #eq
 
             #eq_int
 
-            ::core::result::Result::Ok(py.NotImplemented())
+            py.NotImplemented()
         }
     };
     #[cfg(feature = "experimental-inspect")]
@@ -2471,56 +2410,53 @@ fn pyclass_richcmp(
         bail_spanned!(eq_int.span() => "`eq_int` can only be used on simple enums.")
     }
 
-    let arms = pyclass_richcmp_arms(options, ctx)?;
-    if options.eq.is_some() {
-        let mut richcmp_impl = parse_quote! {
-            fn __pyo3__generated____richcmp__(
-                &self,
-                py: #pyo3_path::Python,
-                other: &#pyo3_path::Bound<'_, #pyo3_path::PyAny>,
-                op: #pyo3_path::pyclass::CompareOp
-            ) -> #pyo3_path::PyResult<#pyo3_path::Py<#pyo3_path::PyAny>> {
-                let self_val = self;
-                if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
-                    let other = &*other;
-                    match op {
-                        #arms
-                    }
-                } else {
-                    ::core::result::Result::Ok(py.NotImplemented())
-                }
+    let Some(comparison) = pyclass_richcmp_expr(options, ctx)? else {
+        return Ok((None, None));
+    };
+
+    let mut richcmp_impl = parse_quote! {
+        fn __pyo3__generated____richcmp__(
+            &self,
+            py: #pyo3_path::Python,
+            other: &#pyo3_path::Bound<'_, #pyo3_path::PyAny>,
+            op: #pyo3_path::pyclass::CompareOp
+        ) -> #pyo3_path::Py<#pyo3_path::PyAny> {
+            let self_val = self;
+            if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
+                let other = &*other;
+                #comparison
+            } else {
+                py.NotImplemented()
             }
-        };
-        let richcmp_slot = generate_protocol_slot(
-            cls,
-            &mut richcmp_impl,
-            &__RICHCMP__,
-            "__richcmp__",
-            #[cfg(feature = "experimental-inspect")]
-            FunctionIntrospectionData {
-                names: if options.ord.is_some() {
-                    &["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"]
-                } else {
-                    &["__eq__", "__ne__"]
-                },
-                // `value` is the parameter name CPython uses in the `tp_richcompare` slot wrappers
-                arguments: vec![FnArg::Regular(RegularArg {
-                    name: Cow::Owned(format_ident!("value")),
-                    ty: &parse_quote!(&#cls),
-                    from_py_with: None,
-                    default_value: None,
-                    option_wrapped_type: None,
-                    annotation: None,
-                })],
-                returns: parse_quote! { ::core::primitive::bool },
-                is_returning_not_implemented_on_extraction_error: true,
+        }
+    };
+    let richcmp_slot = generate_protocol_slot(
+        cls,
+        &mut richcmp_impl,
+        &__RICHCMP__,
+        "__richcmp__",
+        #[cfg(feature = "experimental-inspect")]
+        FunctionIntrospectionData {
+            names: if options.ord.is_some() {
+                &["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"]
+            } else {
+                &["__eq__", "__ne__"]
             },
-            ctx,
-        )?;
-        Ok((Some(richcmp_impl), Some(richcmp_slot)))
-    } else {
-        Ok((None, None))
-    }
+            // `value` is the parameter name CPython uses in the `tp_richcompare` slot wrappers
+            arguments: vec![FnArg::Regular(RegularArg {
+                name: Cow::Owned(format_ident!("value")),
+                ty: &parse_quote!(&#cls),
+                from_py_with: None,
+                default_value: None,
+                option_wrapped_type: None,
+                annotation: None,
+            })],
+            returns: parse_quote! { ::core::primitive::bool },
+            is_returning_not_implemented_on_extraction_error: true,
+        },
+        ctx,
+    )?;
+    Ok((Some(richcmp_impl), Some(richcmp_slot)))
 }
 
 fn pyclass_hash(
@@ -2539,7 +2475,7 @@ fn pyclass_hash(
             #[cfg(wip_feature_std)]
             let mut hash_impl = parse_quote_spanned! { opt.span() =>
                 fn __pyo3__generated____hash__(&self) -> u64 {
-                    let mut s = std::collections::hash_map::DefaultHasher::new();
+                    let mut s = ::std::collections::hash_map::DefaultHasher::new();
                     ::core::hash::Hash::hash(self, &mut s);
                     ::core::hash::Hasher::finish(&s)
                 }
@@ -2827,10 +2763,20 @@ impl<'a> PyClassImplsBuilder<'a> {
 
         let is_basetype = is_basetype.then(|| quote! { const IS_BASETYPE: bool = true; });
         let is_subclass_const = is_subclass.then(|| quote! { const IS_SUBCLASS: bool = true; });
+        let has_freelist = self.attr.options.freelist.is_some().then(|| {
+            quote! { const HAS_FREELIST: bool = true; }
+        });
         let is_mapping = is_mapping.then(|| quote! { const IS_MAPPING: bool = true; });
         let is_sequence = is_sequence.then(|| quote! { const IS_SEQUENCE: bool = true; });
         let is_immutable_type =
             is_immutable_type.then(|| quote! { const IS_IMMUTABLE_TYPE: bool = true; });
+
+        let allocators = self.attr.options.freelist.is_some().then(|| {
+            quote! {
+                const TP_ALLOC: #pyo3_path::ffi::allocfunc = #pyo3_path::impl_::pyclass::alloc_with_freelist::<Self> as _;
+                const TP_FREE: #pyo3_path::ffi::freefunc = #pyo3_path::impl_::pyclass::free_with_freelist::<Self> as _;
+            }
+        });
 
         let dict_offset = if self.attr.options.dict.is_some() {
             quote! {
@@ -2919,14 +2865,10 @@ impl<'a> PyClassImplsBuilder<'a> {
             .iter()
             .map(|slot| &slot.slot_def)
             .collect::<Vec<_>>();
-        let freelist_slots = self.freelist_slots(ctx);
 
         // When there are no intrinsic items, point at a shared empty `PyClassItems` to keep the
         // generated code small.
-        let items_iter = if default_method_defs.is_empty()
-            && default_slot_defs.is_empty()
-            && freelist_slots.is_empty()
-        {
+        let items_iter = if default_method_defs.is_empty() && default_slot_defs.is_empty() {
             quote! {
                 fn items_iter() -> #pyo3_path::impl_::pyclass::PyClassItemsIter {
                     #pyo3_path::impl_::pyclass::PyClassItemsIter::new(
@@ -2940,7 +2882,7 @@ impl<'a> PyClassImplsBuilder<'a> {
                 fn items_iter() -> #pyo3_path::impl_::pyclass::PyClassItemsIter {
                     static INTRINSIC_ITEMS: #pyo3_path::impl_::pyclass::PyClassItems = #pyo3_path::impl_::pyclass::PyClassItems {
                         methods: &[#(#default_method_defs),*],
-                        slots: &[#(#default_slot_defs),* #(#freelist_slots),*],
+                        slots: &[#(#default_slot_defs),*],
                     };
                     #pyo3_path::impl_::pyclass::PyClassItemsIter::new(&INTRINSIC_ITEMS, #pymethods_items)
                 }
@@ -3058,9 +3000,12 @@ impl<'a> PyClassImplsBuilder<'a> {
                 #module
                 #is_basetype
                 #is_subclass_const
+                #has_freelist
                 #is_mapping
                 #is_sequence
                 #is_immutable_type
+
+                #allocators
 
                 type Layout = <Self::BaseNativeType as #pyo3_path::impl_::pyclass::PyClassBaseType>::Layout<Self>;
                 type BaseType = #base;
@@ -3139,38 +3084,16 @@ impl<'a> PyClassImplsBuilder<'a> {
         })
     }
 
-    fn freelist_slots(&self, ctx: &Ctx) -> Vec<TokenStream> {
-        let Ctx { pyo3_path, .. } = ctx;
-        let cls = self.cls_ident;
-
-        if self.attr.options.freelist.is_some() {
-            vec![
-                quote! {
-                    #pyo3_path::ffi::PyType_Slot {
-                        slot: #pyo3_path::ffi::Py_tp_alloc,
-                        pfunc: #pyo3_path::impl_::pyclass::alloc_with_freelist::<#cls> as *mut _,
-                    }
-                },
-                quote! {
-                    #pyo3_path::ffi::PyType_Slot {
-                        slot: #pyo3_path::ffi::Py_tp_free,
-                        pfunc: #pyo3_path::impl_::pyclass::free_with_freelist::<#cls> as *mut _,
-                    }
-                },
-            ]
-        } else {
-            Vec::new()
-        }
-    }
-
     #[cfg(feature = "experimental-inspect")]
     fn impl_introspection(&self, ctx: &Ctx, parent: Option<&Ident>) -> TokenStream {
         let Ctx { pyo3_path, .. } = ctx;
         let name = get_class_python_name(self.cls_name, self.attr).to_string();
         let ident = self.cls_ident;
+        let id = new_introspection_id();
         let static_introspection = class_introspection_code(
             pyo3_path,
             ident,
+            &id,
             &name,
             self.attr.options.extends.as_ref().map(|attr| {
                 PyExpr::from_type(
@@ -3186,7 +3109,7 @@ impl<'a> PyClassImplsBuilder<'a> {
             parent.map(|p| parse_quote!(#p)).as_ref(),
             self.doc.as_ref(),
         );
-        let introspection_id = introspection_id_const();
+        let introspection_id = introspection_id_const(&id);
         quote! {
             #static_introspection
             impl #ident {

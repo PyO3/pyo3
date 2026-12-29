@@ -11,9 +11,11 @@ from . import (
     comparisons as comparisons,
     consts as consts,
     datetime as datetime,
+    decorator as decorator,
     dict_iter as dict_iter,
     enums as enums,
     exception as exception,
+    getitem as getitem,
     misc as misc,
     objstore as objstore,
     othermod as othermod,
@@ -22,10 +24,12 @@ from . import (
     pyfunctions as pyfunctions,
     sequence as sequence,
     subclassing as subclassing,
+    word_count as word_count,
 )
 from _typeshed import Incomplete
 from typing import Final
 
 NO_STD: Final[bool]
+STABLE_ABI: Final[str | None]
 
 def __getattr__(name: str) -> Incomplete: ...

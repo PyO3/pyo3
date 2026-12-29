@@ -287,8 +287,8 @@ macro_rules! extern_libpython {
             "python315t", "python315t_d",
             "python316t", "python316t_d",
             // PyPy (DLL is libpypy3.X-c.dll, not pythonXY.dll)
-            "libpypy3.11-c",
             "libpypy3.12-c",
+            "libpypy3.13-c",
             // GraalPy DLL
             "python-native",
         );
