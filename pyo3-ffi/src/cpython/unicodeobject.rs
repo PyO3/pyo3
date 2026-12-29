@@ -839,7 +839,11 @@ extern_libpython! {
         end: Py_ssize_t,
     ) -> c_int;
     #[cfg(all(Py_3_14, not(Py_LIMITED_API)))]
-    pub fn PyUnicodeWriter_Format(writer: *mut PyUnicodeWriter, format: *const c_char, ...) -> c_int;
+    pub fn PyUnicodeWriter_Format(
+        writer: *mut PyUnicodeWriter,
+        format: *const c_char,
+        ...
+    ) -> c_int;
     #[cfg(all(Py_3_14, not(Py_LIMITED_API)))]
     pub fn PyUnicodeWriter_DecodeUTF8Stateful(
         writer: *mut PyUnicodeWriter,
