@@ -30,5 +30,6 @@ from _typeshed import Incomplete
 from typing import Final
 
 NO_STD: Final[bool]
+STABLE_ABI: Final[str | None]
 
 def __getattr__(name: str) -> Incomplete: ...

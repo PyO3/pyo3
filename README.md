@@ -20,7 +20,7 @@ Requires Rust 1.85 or greater.
 
 PyO3 supports the following Python distributions:
   - CPython 3.9 or greater
-  - PyPy 7.3 (Python 3.11+)
+  - PyPy 7.3 (Python 3.12+)
   - GraalPy 25.4 or greater (Python 3.13+)
 
 You can use PyO3 to write a native Python module in Rust, or to embed Python in a Rust binary. The following sections explain each of these in turn.
@@ -206,7 +206,6 @@ about this topic.
 - [fastuuid](https://github.com/thedrow/fastuuid/) _Python bindings to Rust's UUID library._
 - [fast-paseto](https://github.com/CodingCogs-OSS/Fast-Paseto) _High-performance PASETO (Platform-Agnostic Security Tokens) implementation with Python bindings._
 - [feos](https://github.com/feos-org/feos) _Lightning fast thermodynamic modeling in Rust with fully developed Python interface._
-- [fin-primitives](https://github.com/Mattbusel/fin-primitives/tree/main/python) _743 trading indicators (RSI, EMA, MACD, ATR, Bollinger) in exact decimal arithmetic, with numpy, pandas and Polars support._
 - [finalytics](https://github.com/Nnamdi-sys/finalytics) _Investment Analysis library in Rust | Python._
 - [forust](https://github.com/jinlow/forust) _A lightweight gradient boosted decision tree library written in Rust._
 - [geo-index](https://github.com/kylebarron/geo-index) _A Rust crate and [Python library](https://github.com/kylebarron/geo-index/tree/main/python) for packed, immutable, zero-copy spatial indexes._
@@ -220,7 +219,6 @@ about this topic.
 - [inline-python](https://github.com/m-ou-se/inline-python) _Inline Python code directly in your Rust code._
 - [johnnycanencrypt](https://github.com/kushaldas/johnnycanencrypt) OpenPGP library with Yubikey support.
 - [jsonschema](https://github.com/Stranger6667/jsonschema/tree/master/crates/jsonschema-py) _A high-performance JSON Schema validator for Python._
-- [llm-token-visualizer](https://github.com/Mattbusel/LLM-Hallucination-Detection-Script/tree/main/python) _Flags the words of an LLM answer the model was unsure about, from OpenAI or vLLM token logprobs._
 - [mocpy](https://github.com/cds-astro/mocpy) _Astronomical Python library offering data structures for describing any arbitrary coverage regions on the unit sphere._
 - [obstore](https://github.com/developmentseed/obstore) _The simplest, highest-throughput Python interface to Amazon S3, Google Cloud Storage, Azure Storage, & other S3-compliant APIs, powered by Rust._
 - [opendal](https://github.com/apache/opendal/tree/main/bindings/python) _A data access layer that allows users to easily and efficiently retrieve data from various storage services in a unified way._

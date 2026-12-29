@@ -1,5 +1,4 @@
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticConstant, PyStaticExpr};
 use crate::{Borrowed, Bound, PyAny, PyTypeInfo, Python, ffi, types::any::PyAnyMethods};
 
@@ -26,7 +25,6 @@ impl PyNone {
 }
 
 unsafe impl PyTypeInfo for PyNone {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = PyStaticExpr::Constant {
         value: PyStaticConstant::None,
     };

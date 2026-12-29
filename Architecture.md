@@ -181,7 +181,6 @@ Some of the functionality of `pyo3-build-config`:
 
 <!-- Directories -->
 
-[`src/class`]: https://github.com/PyO3/pyo3/tree/main/src/class
 [`src/ffi`]: https://github.com/PyO3/pyo3/tree/main/src/ffi
 [`src/types`]: https://github.com/PyO3/pyo3/tree/main/src/types
 
@@ -192,9 +191,6 @@ Some of the functionality of `pyo3-build-config`:
 [`src/pycell.rs`]: https://github.com/PyO3/pyo3/tree/main/src/pycell.rs
 [`src/pyclass.rs`]: https://github.com/PyO3/pyo3/tree/main/src/pyclass.rs
 [`src/pyclass_init.rs`]: https://github.com/PyO3/pyo3/tree/main/src/pyclass_init.rs
-[`src/pyclass_slot.rs`]: https://github.com/PyO3/pyo3/tree/main/src/pyclass_slot.rs
 [`src/type_object.rs`]: https://github.com/PyO3/pyo3/tree/main/src/type_object.rs
-[`src/class/methods.rs`]: https://github.com/PyO3/pyo3/tree/main/src/class/methods.rs
-[`src/class/impl_.rs`]: https://github.com/PyO3/pyo3/tree/main/src/class/impl_.rs
 [`src/types/any.rs`]: https://github.com/PyO3/pyo3/tree/main/src/types/any.rs
 [`src/types/mod.rs`]: https://github.com/PyO3/pyo3/tree/main/src/types/mod.rs

@@ -1,7 +1,6 @@
 use crate::conversion::IntoPyObject;
 use crate::err::PyResult;
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::instance::Bound;
 use crate::py_result_ext::PyResultExt;
@@ -24,7 +23,6 @@ pub struct PyMapping(PyAny);
 pyobject_native_type_named!(PyMapping);
 
 unsafe impl PyTypeInfo for PyMapping {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_identifier!("collections.abc", "Mapping");
 
     #[inline]
