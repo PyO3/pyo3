@@ -91,9 +91,7 @@ where
     A::Item: FromPyObjectOwned<'py>,
 {
     #[cfg(not(any(Py_LIMITED_API, PyPy, GraalPy)))]
-    if obj.is_exact_instance_of::<PyList>() {
-        // SAFETY: `is_exact_instance_of::<PyList>()` guarantees `obj` is an exact `list`.
-        let list = unsafe { obj.cast_unchecked::<PyList>() };
+    if let Ok(list) = obj.cast_exact::<PyList>() {
         return with_critical_section(&list, || {
             let mut sv = SmallVec::with_capacity(list.len());
             let mut idx = 0;
@@ -109,9 +107,7 @@ where
         });
     }
 
-    if obj.is_exact_instance_of::<PyTuple>() {
-        // SAFETY: `is_exact_instance_of::<PyTuple>()` guarantees `obj` is an exact `tuple`.
-        let tuple = unsafe { obj.cast_unchecked::<PyTuple>() };
+    if let Ok(tuple) = obj.cast_exact::<PyTuple>() {
         let mut sv = SmallVec::with_capacity(tuple.len());
         for item in tuple.iter_borrowed() {
             sv.push(item.extract::<A::Item>().map_err(Into::into)?);

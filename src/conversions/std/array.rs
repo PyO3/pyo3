@@ -1,5 +1,4 @@
 use crate::conversion::{FromPyObjectOwned, FromPyObjectSequence, IntoPyObject};
-use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_subscript};
 use crate::sync::critical_section::with_critical_section;
 use crate::types::any::PyAnyMethods;
@@ -69,9 +68,7 @@ fn create_array_from_obj<'py, T, const N: usize>(obj: Borrowed<'_, 'py, PyAny>) 
 where
     T: FromPyObjectOwned<'py>,
 {
-    if obj.is_exact_instance_of::<PyList>() {
-        // SAFETY: `is_exact_instance_of::<PyList>()` guarantees `obj` is an exact `list`.
-        let list = unsafe { obj.cast_unchecked::<PyList>() };
+    if let Ok(list) = obj.cast_exact::<PyList>() {
         return with_critical_section(&list, || {
             let seq_len = list.len();
             if seq_len != N {
@@ -94,9 +91,7 @@ where
         });
     }
 
-    if obj.is_exact_instance_of::<PyTuple>() {
-        // SAFETY: `is_exact_instance_of::<PyTuple>()` guarantees `obj` is an exact `tuple`.
-        let tuple = unsafe { obj.cast_unchecked::<PyTuple>() };
+    if let Ok(tuple) = obj.cast_exact::<PyTuple>() {
         let seq_len = tuple.len();
         if seq_len != N {
             return Err(invalid_sequence_length(N, seq_len));
@@ -121,12 +116,8 @@ where
         return Err(invalid_sequence_length(N, seq_len));
     }
     array_try_from_fn(|idx| {
-        // SAFETY: `obj` passed `PySequence_Check` and `idx < N == seq_len <= Py_ssize_t::MAX`.
-        unsafe {
-            ffi::PySequence_GetItem(obj.as_ptr(), idx as ffi::Py_ssize_t)
-                .assume_owned_or_err(obj.py())
-        }
-        .and_then(|any| any.extract().map_err(Into::into))
+        obj.get_item(idx)
+            .and_then(|any| any.extract().map_err(Into::into))
     })
 }
 
