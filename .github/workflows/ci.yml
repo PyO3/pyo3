@@ -346,7 +346,6 @@ jobs:
             "3.15t",
             "3.16-dev",
             "3.16t-dev",
-            "pypy3.11",
             "pypy3.12",
             "graalpy25.4", # 3.13
           ]
@@ -506,7 +505,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: taiki-e/install-action@v2.91.3
+      - uses: taiki-e/install-action@v2.91.9
         with:
           tool: valgrind
       - uses: astral-sh/setup-uv@v10.4.2
@@ -538,7 +537,7 @@ jobs:
         run: |
           rustup toolchain install nightly-2026-08-06 --profile minimal --no-self-update --component rust-src
           rustup default nightly-2026-08-06
-      - uses: taiki-e/install-action@v2.91.3
+      - uses: taiki-e/install-action@v2.91.9
         with:
           tool: cargo-careful
       - uses: astral-sh/setup-uv@v10.4.2
@@ -727,7 +726,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: taiki-e/install-action@v2.91.3
+      - uses: taiki-e/install-action@v2.91.9
         with:
           tool: cargo-hack,cargo-minimal-versions
       - uses: astral-sh/setup-uv@v10.4.2

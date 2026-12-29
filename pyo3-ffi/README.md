@@ -17,7 +17,7 @@ Requires Rust 1.85 or greater.
 `pyo3-ffi` supports the following Python distributions:
   - CPython 3.9 or greater
   - PyPy 7.3 (Python 3.9+)
-  - GraalPy 24.0 or greater (Python 3.10+)
+  - GraalPy 25.4 or greater (Python 3.13+)
 
 # Example: Building Python Native modules
 
