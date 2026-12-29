@@ -348,8 +348,23 @@ extern_libpython! {
     // skipped private _PyObject_FunctionStr
 }
 
-// skipped Py_SETREF
-// skipped Py_XSETREF
+#[inline]
+#[cfg(not(Py_LIMITED_API))]
+pub unsafe fn Py_SETREF<T>(dst: *mut *mut T, src: *mut T) {
+    // SAFETY: The caller guarantees `dst` is valid and owns the reference in it.
+    unsafe {
+        crate::Py_DECREF(core::ptr::replace(dst, src).cast());
+    }
+}
+
+#[inline]
+#[cfg(not(Py_LIMITED_API))]
+pub unsafe fn Py_XSETREF<T>(dst: *mut *mut T, src: *mut T) {
+    // SAFETY: The caller guarantees `dst` is valid and owns any reference in it.
+    unsafe {
+        crate::Py_XDECREF(core::ptr::replace(dst, src).cast());
+    }
+}
 
 // skipped private _PyObject_ASSERT_FROM
 // skipped private _PyObject_ASSERT_WITH_MSG
@@ -363,31 +378,63 @@ extern_libpython! {
 // skipped _PyTrash_thread_deposit_object
 // skipped _PyTrash_thread_destroy_chain
 
-// skipped Py_TRASHCAN_BEGIN
-// skipped Py_TRASHCAN_END
+// Py_TRASHCAN_BEGIN/END are paired C control-flow macros. Before Python 3.14,
+// they rely on private PyThreadState fields that have no Rust API equivalent.
 
-// skipped PyObject_GetItemData
-// skipped PyObject_GetItemData_DuringGC
+#[cfg(all(Py_3_12, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn PyObject_GetItemData(obj: *mut PyObject) -> *mut c_void;
 
-// skipped PyObject_VisitManagedDict
+    #[cfg(Py_3_15)]
+    pub fn PyObject_GetItemData_DuringGC(obj: *mut PyObject) -> *mut c_void;
+}
+
+#[cfg(all(Py_3_13, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn PyObject_VisitManagedDict(
+        obj: *mut PyObject,
+        visit: object::visitproc,
+        arg: *mut c_void,
+    ) -> c_int;
+
+    pub fn PyObject_ClearManagedDict(obj: *mut PyObject);
+}
+
 // skipped _PyObject_SetManagedDict
-// skipped PyObject_ClearManagedDict
 
 // skipped TYPE_MAX_WATCHERS
 
-// skipped PyType_WatchCallback
-// skipped PyType_AddWatcher
-// skipped PyType_ClearWatcher
-// skipped PyType_Watch
-// skipped PyType_Unwatch
+#[cfg(all(Py_3_12, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+pub type PyType_WatchCallback = unsafe extern "C" fn(*mut PyTypeObject) -> c_int;
+
+#[cfg(all(Py_3_12, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn PyType_AddWatcher(callback: PyType_WatchCallback) -> c_int;
+    pub fn PyType_ClearWatcher(watcher_id: c_int) -> c_int;
+    pub fn PyType_Watch(watcher_id: c_int, type_: *mut PyObject) -> c_int;
+    pub fn PyType_Unwatch(watcher_id: c_int, type_: *mut PyObject) -> c_int;
+}
 
 // skipped PyUnstable_Type_AssignVersionTag
 
-// skipped PyRefTracerEvent
+#[cfg(all(Py_3_13, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+#[repr(C)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PyRefTracerEvent {
+    PyRefTracer_CREATE = 0,
+    PyRefTracer_DESTROY = 1,
+    #[cfg(Py_3_15)]
+    PyRefTracer_TRACKER_REMOVED = 2,
+}
 
-// skipped PyRefTracer
-// skipped PyRefTracer_SetTracer
-// skipped PyRefTracer_GetTracer
+#[cfg(all(Py_3_13, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+pub type PyRefTracer = unsafe extern "C" fn(*mut PyObject, PyRefTracerEvent, *mut c_void) -> c_int;
+
+#[cfg(all(Py_3_13, not(Py_LIMITED_API), not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn PyRefTracer_SetTracer(tracer: Option<PyRefTracer>, data: *mut c_void) -> c_int;
+    pub fn PyRefTracer_GetTracer(data: *mut *mut c_void) -> Option<PyRefTracer>;
+}
 
 #[cfg(Py_3_14)]
 extern_libpython! {

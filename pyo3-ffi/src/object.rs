@@ -256,9 +256,42 @@ pub unsafe fn Py_IS_TYPE(ob: *mut PyObject, tp: *mut PyTypeObject) -> c_int {
     (Py_TYPE(ob) == tp) as c_int
 }
 
-// skipped Py_SET_TYPE
+#[inline]
+#[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
+pub unsafe fn Py_SET_TYPE(ob: *mut PyObject, ty: *mut PyTypeObject) {
+    // SAFETY: The caller guarantees that `ob` points to a valid Python object.
+    unsafe {
+        (*ob).ob_type = ty;
+    }
+}
 
-// skipped Py_SET_SIZE
+#[cfg(all(Py_LIMITED_API, Py_3_15, not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn Py_SET_SIZE(ob: *mut PyVarObject, size: Py_ssize_t);
+}
+
+#[inline]
+#[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
+pub unsafe fn Py_SET_SIZE(ob: *mut PyVarObject, size: Py_ssize_t) {
+    let py_object = ob.cast::<PyObject>();
+    // SAFETY: The caller guarantees that `ob` points to a valid Python object.
+    unsafe {
+        debug_assert_ne!(Py_TYPE(py_object), &raw mut PyLong_Type);
+        debug_assert_ne!(Py_TYPE(py_object), &raw mut PyBool_Type);
+    }
+
+    // SAFETY: The caller guarantees that `ob` remains valid for the size update.
+    unsafe {
+        #[cfg(Py_GIL_DISABLED)]
+        (&*core::ptr::addr_of_mut!((*ob).ob_size).cast::<AtomicIsize>())
+            .store(size, core::sync::atomic::Ordering::Relaxed);
+
+        #[cfg(not(Py_GIL_DISABLED))]
+        {
+            (*ob).ob_size = size;
+        }
+    }
+}
 
 pub type unaryfunc = unsafe extern "C" fn(*mut PyObject) -> *mut PyObject;
 pub type binaryfunc = unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject;
@@ -629,7 +662,15 @@ pub unsafe fn Py_IsNone(x: *mut PyObject) -> c_int {
     Py_Is(x, Py_None())
 }
 
-// skipped Py_RETURN_NONE
+#[inline]
+pub unsafe fn Py_RETURN_NONE() -> *mut PyObject {
+    // SAFETY: The caller guarantees an attached thread state.
+    unsafe {
+        let object = Py_None();
+        crate::Py_INCREF(object);
+        object
+    }
+}
 
 extern_libpython! {
     #[cfg(all(not(GraalPy), not(all(Py_3_13, Py_LIMITED_API))))]
@@ -651,7 +692,15 @@ pub unsafe fn Py_NotImplemented() -> *mut PyObject {
     return _Py_NotImplementedStructReference;
 }
 
-// skipped Py_RETURN_NOTIMPLEMENTED
+#[inline]
+pub unsafe fn Py_RETURN_NOTIMPLEMENTED() -> *mut PyObject {
+    // SAFETY: The caller guarantees an attached thread state.
+    unsafe {
+        let object = Py_NotImplemented();
+        crate::Py_INCREF(object);
+        object
+    }
+}
 
 /* Rich comparison opcodes */
 pub const Py_LT: c_int = 0;
@@ -670,7 +719,23 @@ pub enum PySendResult {
     PYGEN_NEXT = 1,
 }
 
-// skipped Py_RETURN_RICHCOMPARE
+#[inline]
+pub unsafe fn Py_RETURN_RICHCOMPARE<T, U>(val1: T, val2: U, op: c_int) -> *mut PyObject
+where
+    T: PartialEq<U> + PartialOrd<U>,
+{
+    let result = match op {
+        Py_EQ => val1 == val2,
+        Py_NE => val1 != val2,
+        Py_LT => val1 < val2,
+        Py_GT => val1 > val2,
+        Py_LE => val1 <= val2,
+        Py_GE => val1 >= val2,
+        _ => unreachable!("invalid rich comparison operator"),
+    };
+    // SAFETY: The caller guarantees an attached thread state.
+    unsafe { crate::PyBool_FromLong(if result { 1 } else { 0 }) }
+}
 
 #[inline]
 pub unsafe fn PyType_HasFeature(ty: *mut PyTypeObject, feature: c_ulong) -> c_int {
