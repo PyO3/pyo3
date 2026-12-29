@@ -1,6 +1,8 @@
 use crate::Py_hash_t;
 use crate::{Py_UCS1, Py_UCS2, Py_UCS4, Py_ssize_t, PyObject};
-use core::ffi::{c_char, c_double, c_int, c_uint, c_void};
+#[cfg(all(not(PyPy), not(Py_LIMITED_API)))]
+use core::ffi::c_double;
+use core::ffi::{c_char, c_int, c_uint, c_void};
 use libc::wchar_t;
 
 #[cfg(not(Py_LIMITED_API))]
@@ -513,9 +515,9 @@ pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
         let interned = core::ptr::addr_of!((*(op as *const PyASCIIObject)).state)
             .cast::<u8>()
             .cast_mut();
-        return core::sync::atomic::AtomicU8::from_ptr(interned)
+        core::sync::atomic::AtomicU8::from_ptr(interned)
             .load(core::sync::atomic::Ordering::Relaxed)
-            .into();
+            .into()
     }
 
     #[cfg(not(Py_GIL_DISABLED))]
