@@ -12,10 +12,7 @@ edition = "2021"
 rust-version.workspace = true
 
 [dependencies]
-target-lexicon = "0.13.3"
-
-[build-dependencies]
-target-lexicon = "0.13.3"
+target-lexicon = "0.13.6"
 
 [features]
 default = []
