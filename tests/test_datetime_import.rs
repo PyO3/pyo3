@@ -20,7 +20,10 @@ fn install_bad_datetime_module(py: Python<'_>) {
 }
 
 #[test]
-#[cfg_attr(Py_LIMITED_API, should_panic(expected = "module 'datetime' has no attribute 'date'"))]
+#[cfg_attr(
+    Py_LIMITED_API,
+    should_panic(expected = "module 'datetime' has no attribute 'date'")
+)]
 fn test_bad_datetime_module_constructor_error() {
     Python::attach(|py| {
         install_bad_datetime_module(py);
@@ -36,7 +39,10 @@ fn test_bad_datetime_module_constructor_error() {
 }
 
 #[test]
-#[cfg_attr(Py_LIMITED_API, should_panic(expected = "module 'datetime' has no attribute 'date'"))]
+#[cfg_attr(
+    Py_LIMITED_API,
+    should_panic(expected = "module 'datetime' has no attribute 'date'")
+)]
 fn test_bad_datetime_module_type_check() {
     Python::attach(|py| {
         install_bad_datetime_module(py);
@@ -49,8 +55,14 @@ fn test_bad_datetime_module_type_check() {
 }
 
 #[test]
-#[cfg_attr(not(Py_LIMITED_API), should_panic(expected = "Failed to import the datetime C API"))]
-#[cfg_attr(Py_LIMITED_API, should_panic(expected = "module 'datetime' has no attribute 'date'"))]
+#[cfg_attr(
+    not(Py_LIMITED_API),
+    should_panic(expected = "Failed to import the datetime C API")
+)]
+#[cfg_attr(
+    Py_LIMITED_API,
+    should_panic(expected = "module 'datetime' has no attribute 'date'")
+)]
 fn test_bad_datetime_module_get_type_panic() {
     Python::attach(|py| {
         install_bad_datetime_module(py);
