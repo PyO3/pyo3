@@ -14,6 +14,84 @@ use pyo3_macros_backend::{PyProtocol, build_py_protocol};
 use quote::quote;
 use syn::{Item, parse_macro_input};
 
+#[cfg(feature = "experimental-inspect")]
+fn ungroup_literal_expr(mut expr: &syn::Expr) -> &syn::Expr {
+    while let syn::Expr::Group(group) = expr {
+        expr = &group.expr;
+    }
+    expr
+}
+
+/// Internal literal classifier used by `type_hint_literal!`.
+#[cfg(feature = "experimental-inspect")]
+#[proc_macro]
+#[doc(hidden)]
+pub fn type_hint_literal_value(input: TokenStream) -> TokenStream {
+    use syn::{Expr, ExprLit, ExprUnary, Lit, Token, UnOp, parse::Parse};
+
+    struct Input {
+        crate_path: syn::Path,
+        _comma: Token![,],
+        value: Expr,
+    }
+
+    impl Parse for Input {
+        fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
+            Ok(Self {
+                crate_path: input.parse()?,
+                _comma: input.parse()?,
+                value: input.parse()?,
+            })
+        }
+    }
+
+    let Input {
+        crate_path, value, ..
+    } = parse_macro_input!(input as Input);
+
+    let (negative, literal) = match ungroup_literal_expr(&value) {
+        Expr::Lit(ExprLit { lit, .. }) => (false, lit),
+        Expr::Unary(ExprUnary {
+            op: UnOp::Neg(_),
+            expr,
+            ..
+        }) => match ungroup_literal_expr(expr) {
+            Expr::Lit(ExprLit { lit, .. }) => (true, lit),
+            _ => {
+                return syn::Error::new_spanned(expr, "expected an integer literal")
+                    .into_compile_error()
+                    .into();
+            }
+        },
+        _ => {
+            return syn::Error::new_spanned(value, "expected a literal")
+                .into_compile_error()
+                .into();
+        }
+    };
+
+    match literal {
+        Lit::Str(value) if !negative => quote!(#crate_path::inspect::PyStaticExpr::Constant {
+            value: #crate_path::inspect::PyStaticConstant::Str(#value),
+        })
+        .into(),
+        Lit::Int(value) if value.suffix().is_empty() => {
+            let digits = if negative {
+                quote!(concat!("-", stringify!(#value)))
+            } else {
+                quote!(stringify!(#value))
+            };
+            quote!(#crate_path::inspect::PyStaticExpr::Constant {
+                value: #crate_path::inspect::PyStaticConstant::Int(#digits),
+            })
+            .into()
+        }
+        _ => syn::Error::new_spanned(literal, "expected a string or unsuffixed integer literal")
+            .into_compile_error()
+            .into(),
+    }
+}
+
 /// A proc macro used to implement Python modules.
 ///
 /// The name of the module will be taken from the module name, unless `#[pyo3(name = "my_name")]`

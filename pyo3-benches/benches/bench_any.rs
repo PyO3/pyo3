@@ -1,4 +1,6 @@
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+mod bench_utils;
+
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::{
     prelude::*,
@@ -85,7 +87,8 @@ fn bench_collect_generic_iterator(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("identify_object_type", bench_identify_object_type);
     c.bench_function("collect_generic_iterator", bench_collect_generic_iterator);
 }

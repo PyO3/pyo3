@@ -1,6 +1,5 @@
 use crate::conversion::IntoPyObject;
 use crate::exceptions::PyValueError;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_union};
 use crate::sync::PyOnceLock;
 use crate::types::PyType;
@@ -9,10 +8,35 @@ use crate::types::string::PyStringMethods;
 use crate::{Borrowed, Bound, FromPyObject, Py, PyAny, PyErr, Python, intern};
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+impl FromPyObject<'_, '_> for Ipv4Addr {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv4Address");
+
+    fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        match IpAddr::extract(obj)? {
+            IpAddr::V4(ip) => Ok(ip),
+            IpAddr::V6(_) => Err(PyValueError::new_err("expected an IPv4 address")),
+        }
+    }
+}
+
+impl FromPyObject<'_, '_> for Ipv6Addr {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv6Address");
+
+    fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        match IpAddr::extract(obj)? {
+            IpAddr::V6(ip) => Ok(ip),
+            IpAddr::V4(_) => Err(PyValueError::new_err("expected an IPv6 address")),
+        }
+    }
+}
+
 impl FromPyObject<'_, '_> for IpAddr {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_union!(
         type_hint_identifier!("ipaddress", "IPv4Address"),
         type_hint_identifier!("ipaddress", "IPv6Address")
@@ -42,7 +66,6 @@ impl<'py> IntoPyObject<'py> for Ipv4Addr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv4Address");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -58,7 +81,6 @@ impl<'py> IntoPyObject<'py> for &Ipv4Addr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Ipv4Addr::OUTPUT_TYPE;
 
     #[inline]
@@ -72,7 +94,6 @@ impl<'py> IntoPyObject<'py> for Ipv6Addr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("ipaddress", "IPv6Address");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -88,7 +109,6 @@ impl<'py> IntoPyObject<'py> for &Ipv6Addr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Ipv6Addr::OUTPUT_TYPE;
 
     #[inline]
@@ -102,7 +122,6 @@ impl<'py> IntoPyObject<'py> for IpAddr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_union!(&Ipv4Addr::OUTPUT_TYPE, &Ipv6Addr::OUTPUT_TYPE);
 
@@ -119,7 +138,6 @@ impl<'py> IntoPyObject<'py> for &IpAddr {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = IpAddr::OUTPUT_TYPE;
 
     #[inline]

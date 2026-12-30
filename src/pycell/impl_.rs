@@ -774,12 +774,17 @@ mod tests {
         let base_without_data_size = ClassObject::<BaseWithoutData>::BASIC_SIZE;
         let base_with_data_size = ClassObject::<BaseWithData>::BASIC_SIZE;
         let child_without_data_size = ClassObject::<ChildWithoutData>::BASIC_SIZE;
+
+        #[cfg(any(not(all(Py_LIMITED_API, Py_GIL_DISABLED)), not(target_arch = "x86")))]
         let child_with_data_size = ClassObject::<ChildWithData>::BASIC_SIZE;
+
         #[cfg(all(Py_LIMITED_API, Py_GIL_DISABLED))]
         {
             assert!(base_without_data_size < 0); // negative indicates variable sized
             assert!(base_with_data_size < base_without_data_size);
             assert_eq!(child_without_data_size, 0);
+            // This assertion is not true on x86 because of different alignment requirements.
+            #[cfg(not(target_arch = "x86"))]
             assert_eq!(
                 base_with_data_size - base_without_data_size,
                 child_with_data_size

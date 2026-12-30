@@ -7,6 +7,7 @@ use core::ffi::{c_char, c_int, c_void};
 use core::{mem, ptr};
 
 #[cfg(all(not(Py_LIMITED_API), not(GraalPy)))]
+#[repr(C)]
 pub struct PyCFunctionObject {
     pub ob_base: PyObject,
     pub m_ml: *mut PyMethodDef,
@@ -19,7 +20,6 @@ pub struct PyCFunctionObject {
 
 extern_libpython! {
     #[cfg(not(RustPython))]
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyCFunction_Type")]
     pub static mut PyCFunction_Type: PyTypeObject;
 
     #[cfg(RustPython)]
@@ -82,15 +82,11 @@ pub type PyCMethod = unsafe extern "C" fn(
 ) -> *mut PyObject;
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyCFunction_GetFunction")]
     pub fn PyCFunction_GetFunction(f: *mut PyObject) -> Option<PyCFunction>;
-    #[cfg(any(not(PyPy), Py_3_12))]
     pub fn PyCFunction_GetSelf(f: *mut PyObject) -> *mut PyObject;
-    #[cfg(any(not(PyPy), Py_3_12))]
     pub fn PyCFunction_GetFlags(f: *mut PyObject) -> c_int;
     #[cfg(not(Py_3_13))]
     #[deprecated(note = "Python 3.9")]
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyCFunction_Call")]
     pub fn PyCFunction_Call(
         f: *mut PyObject,
         args: *mut PyObject,
@@ -228,7 +224,6 @@ pub unsafe fn PyCFunction_NewEx(
 }
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyCMethod_New")]
     pub fn PyCMethod_New(
         ml: *mut PyMethodDef,
         slf: *mut PyObject,

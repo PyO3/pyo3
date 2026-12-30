@@ -683,12 +683,6 @@ impl<'py> Python<'py> {
         PyNotImplemented::get(self).to_owned().into_any().unbind()
     }
 
-    /// Deprecated version of [Python::version_str].
-    #[deprecated(since = "0.29.0", note = "use Python::version_str instead")]
-    pub fn version(self) -> &'static str {
-        Python::version_str()
-    }
-
     /// Gets the running Python interpreter version as a string.
     ///
     /// # Examples
@@ -708,13 +702,13 @@ impl<'py> Python<'py> {
     /// # Examples
     /// ```rust
     /// # use pyo3::Python;
-    /// Python::attach(|py| {
-    ///     // PyO3 supports Python 3.9 and up.
-    ///     assert!(py.version_info() >= (3, 9));
-    ///     assert!(py.version_info() >= (3, 9, 0));
-    /// });
+    ///
+    /// // PyO3 supports Python 3.9 and up.
+    /// assert!(Python::version_info() >= (3, 9));
+    /// assert!(Python::version_info() >= (3, 9, 0));
     /// ```
-    pub fn version_info(self) -> PythonVersionInfo {
+    #[inline]
+    pub fn version_info() -> PythonVersionInfo {
         let version_str = Python::version_str();
 
         // Portion of the version string returned by Py_GetVersion up to the first space is the
@@ -849,15 +843,14 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))] // We are building wasm Python with pthreads disabled
     fn test_detach_releases_and_acquires_gil() {
         Python::attach(|py| {
-            let b = alloc::sync::Arc::new(std::sync::Barrier::new(2));
+            let b = std::sync::Barrier::new(2);
 
-            let b2 = b.clone();
-            std::thread::spawn(move || Python::attach(|_| b2.wait()));
+            std::thread::scope(|s| {
+                s.spawn(|| Python::attach(|_| b.wait()));
 
-            py.detach(|| {
                 // If `detach` does not release the GIL, this will deadlock because
                 // the thread spawned above will never be able to acquire the GIL.
-                b.wait();
+                py.detach(|| b.wait());
             });
 
             unsafe {

@@ -58,6 +58,7 @@ def test_import_in_subinterpreter_forbidden():
         res = subinterpreters.run_string(
             sub_interpreter, "import pyo3_pytests.pyo3_pytests"
         )
+        assert res is not None
         assert res.type.__name__ == "ImportError"
         assert res.msg == expected_error
 

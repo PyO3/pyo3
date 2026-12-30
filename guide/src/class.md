@@ -1097,7 +1097,7 @@ impl MyClass {
 #         module.add_class::<MyClass>()?;
 #         let class = module.getattr("MyClass")?;
 #
-#         if cfg!(not(Py_LIMITED_API)) || py.version_info() >= (3, 10)  {
+#         if cfg!(not(Py_LIMITED_API)) || Python::version_info() >= (3, 10)  {
 #             let doc: String = class.getattr("__doc__")?.extract()?;
 #             assert_eq!(doc, "");
 #

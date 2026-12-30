@@ -79,8 +79,8 @@
 //!
 //! `pyo3-ffi` supports the following Python distributions:
 //!   - CPython 3.9 or greater
-//!   - PyPy 7.3 (Python 3.11+)
-//!   - GraalPy 24.0 or greater (Python 3.10+)
+//!   - PyPy 7.3 (Python 3.12+)
+//!   - GraalPy 25.4 or greater (Python 3.13+)
 //!
 //! # Example: Building Python Native modules
 //!
@@ -438,7 +438,7 @@ pub mod compat;
 mod impl_;
 
 pub use self::abstract_::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::bltinmodule::*;
 pub use self::boolobject::*;
 pub use self::bytearrayobject::*;
@@ -453,7 +453,7 @@ pub use self::critical_section::*;
 pub use self::datetime::*;
 pub use self::descrobject::*;
 pub use self::dictobject::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::enumobject::*;
 pub use self::fileobject::*;
 pub use self::fileutils::*;
@@ -471,7 +471,7 @@ pub use self::moduleobject::*;
 pub use self::object::*;
 pub use self::objimpl::*;
 pub use self::osmodule::*;
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 pub use self::pyarena::*;
 #[cfg(Py_3_11)]
 pub use self::pybuffer::*;
@@ -505,7 +505,7 @@ pub use self::weakrefobject::*;
 mod abstract_;
 // skipped asdl.h
 // skipped ast.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod bltinmodule;
 mod boolobject;
 mod bytearrayobject;
@@ -522,7 +522,7 @@ pub(crate) mod datetime;
 mod descrobject;
 mod dictobject;
 // skipped dynamic_annotations.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod enumobject;
 // skipped errcode.h
 // skipped exports.h
@@ -553,7 +553,7 @@ mod osmodule;
 // skipped picklebufobject.h
 // skipped pyctype.h
 // skipped py_curses.h
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 mod pyarena;
 #[cfg(Py_3_11)]
 mod pybuffer;

@@ -1029,6 +1029,7 @@ impl<'a> FnSpec<'a> {
                     .collect();
                 let call = rust_call(args, holders);
                 quote! {
+                    #[allow(non_snake_case)]
                     unsafe fn #ident<'py>(
                         py: #pyo3_path::Python<'py>,
                         _slf: *mut #pyo3_path::ffi::PyObject,
@@ -1059,6 +1060,7 @@ impl<'a> FnSpec<'a> {
                 let call = rust_call(args, holders);
 
                 quote! {
+                    #[allow(non_snake_case)]
                     unsafe fn #ident<'py>(
                         py: #pyo3_path::Python<'py>,
                         _slf: *mut #pyo3_path::ffi::PyObject,

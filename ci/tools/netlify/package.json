@@ -2,6 +2,6 @@
   "name": "pyo3-netlify",
   "private": true,
   "dependencies": {
-    "netlify-cli": "27.20.0"
+    "netlify-cli": "27.23.0"
   }
 }

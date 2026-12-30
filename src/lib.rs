@@ -152,8 +152,8 @@
 //!
 //! PyO3 supports the following Python distributions:
 //!   - CPython 3.9 or greater
-//!   - PyPy 7.3 (Python 3.11+)
-//!   - GraalPy 24.0 or greater (Python 3.10+)
+//!   - PyPy 7.3 (Python 3.12+)
+//!   - GraalPy 25.4 or greater (Python 3.13+)
 //!
 //! # Example: Building a native Python module
 //!
@@ -357,7 +357,7 @@ pub use crate::pyclass::{PyClass, PyClassGuard, PyClassGuardMut};
 pub use crate::pyclass_init::PyClassInitializer;
 pub use crate::type_object::{PyTypeCheck, PyTypeInfo};
 pub use crate::types::PyAny;
-pub use crate::version::PythonVersionInfo;
+pub use crate::version::{PythonVersionInfo, PythonVersionKind};
 
 pub(crate) mod ffi_ptr_ext;
 pub(crate) mod py_result_ext;
@@ -459,6 +459,9 @@ pub use pyo3_macros::{
 
 #[cfg(all(feature = "macros", feature = "experimental-inspect"))]
 pub use pyo3_macros::pyprotocol;
+#[cfg(all(feature = "macros", feature = "experimental-inspect"))]
+#[doc(hidden)]
+pub use pyo3_macros::type_hint_literal_value;
 
 /// A proc macro used to expose Rust structs and fieldless enums as Python objects.
 ///
@@ -475,7 +478,6 @@ pub use pyo3_macros::pyclass;
 #[macro_use]
 mod macros;
 
-#[cfg(feature = "experimental-inspect")]
 pub mod inspect;
 
 // Putting the declaration of prelude at the end seems to help encourage rustc and rustdoc to prefer using

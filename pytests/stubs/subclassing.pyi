@@ -1,7 +1,6 @@
-from typing import Self, final
-from typing_extensions import disjoint_base
+from typing import Self, disjoint_base, final
 
-__all__ = ["SubDict", "Subclass", "Subclassable"]
+__all__ = ["SubDict", "Subclass", "Subclassable", "SubclassableReturningExisting"]
 
 @final
 class SubDict(dict):
@@ -14,3 +13,7 @@ class Subclass(Subclassable):
 @disjoint_base
 class Subclassable:
     def __new__(cls, /) -> Self: ...
+
+@disjoint_base
+class SubclassableReturningExisting:
+    def __new__(cls, /) -> SubclassableReturningExisting: ...

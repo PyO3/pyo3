@@ -97,7 +97,7 @@ To help finish this off, see [issue #1632](https://github.com/PyO3/pyo3/issues/1
 
 This feature adds to the built binaries introspection data that can be then retrieved using the `pyo3-introspection` crate to generate [type stubs](https://typing.readthedocs.io/en/latest/source/stubs.html).
 
-Also, this feature adds the `pyo3::inspect` module, as well as `IntoPy::type_output` and `FromPyObject::type_input` APIs to produce Python type "annotations" for Rust types.
+The `PyTypeInfo::TYPE_HINT`, `FromPyObject::INPUT_TYPE` and `IntoPyObject::OUTPUT_TYPE` type hints and the `pyo3::inspect` module are available without this feature, but `#[derive(FromPyObject)]` and `#[derive(IntoPyObject)]` only generate `INPUT_TYPE` and `OUTPUT_TYPE` with it.
 
 This is a first step towards adding first-class support for generating type annotations automatically in PyO3, however work is needed to finish this off.
 All feedback and offers of help welcome on [issue #2454](https://github.com/PyO3/pyo3/issues/2454).

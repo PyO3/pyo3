@@ -1,6 +1,8 @@
-use core::ffi::{c_char, c_int};
+use core::ffi::c_char;
+#[cfg(not(Py_3_16))]
+use core::ffi::c_int;
 
-#[cfg(not(Py_LIMITED_API))]
+#[cfg(not(Py_3_16))]
 extern_libpython! {
     #[deprecated(note = "Python 3.12")]
     #[cfg_attr(PyPy, link_name = "PyPy_DebugFlag")]
