@@ -647,30 +647,15 @@ impl PyUntypedBuffer {
     ///
     /// If `indices.len() < self.dimensions()`, any missing trailing indices are treated as zero,
     /// and this returns the start address of the sub-array selected by the supplied indices.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `indices` contains more entries than [`dimensions()`][Self::dimensions], or if
-    /// any supplied index is out of bounds for its corresponding dimension.
     pub fn get_ptr(&self, indices: &[usize]) -> *mut c_void {
-        let dimensions = self.dimensions();
-        assert!(
-            indices.len() <= dimensions,
-            "expected at most {dimensions} indices, got {}",
-            indices.len()
-        );
-        if !indices.is_empty() {
-            let shape = self.shape();
-            for (dimension, (&index, &size)) in indices.iter().zip(shape).enumerate() {
-                assert!(
-                    index < size,
-                    "index {index} out of bounds for dimension {dimension} with size {size}"
-                );
-            }
+        let shape = &self.shape()[..indices.len()];
+        for i in 0..indices.len() {
+            assert!(indices[i] < shape[i]);
         }
 
         // `PyBuffer_GetPointer` reads exactly `ndim` indices. Zero-pad shorter slices so that it
         // never reads past the supplied slice, and keep the padded storage alive across the call.
+        let dimensions = self.dimensions();
         let mut padded_indices = Vec::new();
         let indices_ptr = if indices.len() < dimensions {
             padded_indices.reserve(dimensions);

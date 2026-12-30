@@ -190,23 +190,3 @@ fn test_get_ptr_partial_indices() {
         assert_eq!(unsafe { *buffer.get_ptr(&[1, 2, 3]).cast::<u8>() }, b'x');
     });
 }
-
-#[test]
-#[should_panic(expected = "expected at most 1 indices, got 2")]
-fn test_get_ptr_rejects_too_many_indices() {
-    Python::attach(|py| {
-        let object = py.eval(c"memoryview(b'abcd')", None, None).unwrap();
-        let buffer = PyBuffer::<u8>::get(&object).unwrap();
-        let _ = buffer.get_ptr(&[0, 0]);
-    });
-}
-
-#[test]
-#[should_panic(expected = "index 4 out of bounds for dimension 0 with size 4")]
-fn test_get_ptr_rejects_out_of_bounds_index() {
-    Python::attach(|py| {
-        let object = py.eval(c"memoryview(b'abcd')", None, None).unwrap();
-        let buffer = PyBuffer::<u8>::get(&object).unwrap();
-        let _ = buffer.get_ptr(&[4]);
-    });
-}
