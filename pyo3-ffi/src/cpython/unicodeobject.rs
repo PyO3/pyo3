@@ -489,10 +489,10 @@ pub struct PyUnicodeObject {
     pub data: PyUnicodeObjectData,
 }
 #[cfg(not(Py_LIMITED_API))]
- pub unsafe fn _PyASCIIObject_CAST(op: *mut PyObject) -> PyASCIIObject {
-     debug_assert!(crate::PyUnicode_Check(op) != 0);
-     op.cast()
- }
+pub unsafe fn _PyASCIIObject_CAST(op: *mut PyObject) -> *mut PyASCIIObject {
+    debug_assert!(crate::PyUnicode_Check(op) != 0);
+    op.cast()
+}
 // skipped private _PyCompactUnicodeObject_CAST
 // skipped private _PyUnicodeObject_CAST
 
@@ -512,7 +512,7 @@ pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
 #[inline]
 pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
     {
-        let interned =  (*(op as *mut PyASCIIObject)).interned();
+        let interned = (*(op as *mut PyASCIIObject)).interned();
         core::sync::atomic::AtomicU8::from_ptr(interned)
             .load(core::sync::atomic::Ordering::Relaxed)
             .into()
