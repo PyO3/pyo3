@@ -66,17 +66,8 @@ jobs:
           python-version: ${{ inputs.os == 'macos-latest' && contains(fromJSON('["3.9"]'), inputs.python-version) && inputs.python-architecture == 'x64' && format('cpython-{0}-macos-x86-64', inputs.python-version) || '' }}
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
 
-      - name: Install Rust toolchain
-        shell: bash
-        env:
-          RUST_TOOLCHAIN: ${{ inputs.rust }}
-          RUST_TARGET: ${{ inputs.rust-target }}
-        run: |
-          # rust-src needed to correctly format errors, see #1865
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update --component rust-src --target "$RUST_TARGET" --allow-downgrade
-          rustup default "$RUST_TOOLCHAIN"
-
       # On windows 32 bit, we are running on an x64 host, so we need to specifically set the target
+      # before restoring the Rust cache.
       # NB we don't do this for *all* jobs because it breaks coverage of proc macros to have an
       # explicit target set.
       - name: Set Rust target for Windows 32-bit
@@ -85,9 +76,12 @@ jobs:
         run: |
           echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> $GITHUB_ENV
 
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         id: rust-cache
         with:
+          toolchain: ${{ inputs.rust }}
+          components: rust-src # Needed to correctly format errors, see #1865.
+          targets: ${{ inputs.rust-target }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
           workspaces: |
             .
