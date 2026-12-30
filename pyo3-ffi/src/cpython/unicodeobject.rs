@@ -245,6 +245,7 @@ impl PyASCIIObjectState {
         core::mem::transmute(self.bitfield.get(STATE_ASCII_INDEX, STATE_ASCII_WIDTH) as u32)
     }
 
+    #[cfg(not(Py_GIL_DISABLED))]
     #[inline]
     unsafe fn set_ascii(&mut self, val: c_uint) {
         let val: u32 = core::mem::transmute(val);
@@ -612,7 +613,7 @@ pub unsafe fn PyUnicode_DATA(op: *mut PyObject) -> *mut c_void {
 }
 
 #[cfg(Py_3_14)]
-#[cfg(all(not(GraalPy)))]
+#[cfg(not(GraalPy))]
 extern_libpython! {
     #[cfg_attr(PyPy, link_name = "PyPyUnicode_DATA")]
     pub fn PyUnicode_DATA(op: *mut PyObject) -> *mut c_void;
