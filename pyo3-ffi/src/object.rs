@@ -662,16 +662,6 @@ pub unsafe fn Py_IsNone(x: *mut PyObject) -> c_int {
     Py_Is(x, Py_None())
 }
 
-#[inline]
-pub unsafe fn Py_RETURN_NONE() -> *mut PyObject {
-    // SAFETY: The caller guarantees an attached thread state.
-    unsafe {
-        let object = Py_None();
-        crate::Py_INCREF(object);
-        object
-    }
-}
-
 extern_libpython! {
     #[cfg(all(not(GraalPy), not(all(Py_3_13, Py_LIMITED_API))))]
     static mut _Py_NotImplementedStruct: PyObject;
@@ -679,6 +669,8 @@ extern_libpython! {
     #[cfg(GraalPy)]
     static mut _Py_NotImplementedStructReference: *mut PyObject;
 }
+
+// skipped Py_RETURN_NONE
 
 #[inline]
 pub unsafe fn Py_NotImplemented() -> *mut PyObject {
@@ -692,15 +684,7 @@ pub unsafe fn Py_NotImplemented() -> *mut PyObject {
     return _Py_NotImplementedStructReference;
 }
 
-#[inline]
-pub unsafe fn Py_RETURN_NOTIMPLEMENTED() -> *mut PyObject {
-    // SAFETY: The caller guarantees an attached thread state.
-    unsafe {
-        let object = Py_NotImplemented();
-        crate::Py_INCREF(object);
-        object
-    }
-}
+// skipped Py_RETURN_NOTIMPLEMENTED
 
 /* Rich comparison opcodes */
 pub const Py_LT: c_int = 0;
