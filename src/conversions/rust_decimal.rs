@@ -52,11 +52,9 @@
 
 use crate::conversion::IntoPyObject;
 use crate::exceptions::PyValueError;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
 use crate::sync::PyOnceLock;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::types::PyType;
 use crate::types::any::PyAnyMethods;
@@ -68,7 +66,6 @@ use rust_decimal::Decimal;
 impl FromPyObject<'_, '_> for Decimal {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -96,7 +93,6 @@ impl<'py> IntoPyObject<'py> for Decimal {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -112,7 +108,6 @@ impl<'py> IntoPyObject<'py> for &Decimal {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Decimal::OUTPUT_TYPE;
 
     #[inline]

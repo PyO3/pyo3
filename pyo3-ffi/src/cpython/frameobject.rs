@@ -5,16 +5,16 @@ use crate::PyFrameObject;
 use crate::PyThreadState;
 #[cfg(not(GraalPy))]
 use crate::object::*;
-#[cfg(not(any(PyPy, GraalPy, Py_3_11)))]
+#[cfg(not(any(GraalPy, Py_3_11)))]
 use core::ffi::c_char;
 use core::ffi::c_int;
 
-#[cfg(not(any(PyPy, GraalPy, Py_3_11)))]
+#[cfg(not(any(GraalPy, Py_3_11)))]
 pub type PyFrameState = c_char;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-#[cfg(not(any(PyPy, GraalPy, Py_3_11)))]
+#[cfg(not(any(GraalPy, Py_3_11)))]
 pub struct PyTryBlock {
     pub b_type: c_int,
     pub b_handler: c_int,
@@ -37,7 +37,7 @@ extern_libpython! {
     // skipped _PyFrame_New_NoTrack
 
     pub fn PyFrame_BlockSetup(f: *mut PyFrameObject, _type: c_int, handler: c_int, level: c_int);
-    #[cfg(not(any(PyPy, GraalPy, Py_3_11)))]
+    #[cfg(not(any(GraalPy, Py_3_11)))]
     pub fn PyFrame_BlockPop(f: *mut PyFrameObject) -> *mut PyTryBlock;
 
     pub fn PyFrame_LocalsToFast(f: *mut PyFrameObject, clear: c_int);

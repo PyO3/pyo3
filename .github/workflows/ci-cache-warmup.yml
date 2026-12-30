@@ -42,10 +42,11 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: true
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target x86_64-pc-windows-gnu,x86_64-pc-windows-msvc
-          rustup default stable
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rust-src
+          targets: x86_64-pc-windows-gnu,x86_64-pc-windows-msvc
+          cache: false
       - uses: actions/cache/restore@v6.1.0
         with:
           # https://github.com/PyO3/maturin/discussions/1953
@@ -89,6 +90,7 @@ jobs:
       - resolve
     uses: $/.github/workflows/build.yml
     with:
+      cache-warmup: true
       sha: ${{ github.sha }}
       os: ${{ matrix.platform.os }}
       python-version: 3.14

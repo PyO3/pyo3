@@ -152,8 +152,8 @@
 //!
 //! PyO3 supports the following Python distributions:
 //!   - CPython 3.9 or greater
-//!   - PyPy 7.3 (Python 3.11+)
-//!   - GraalPy 24.0 or greater (Python 3.10+)
+//!   - PyPy 7.3 (Python 3.12+)
+//!   - GraalPy 25.4 or greater (Python 3.13+)
 //!
 //! # Example: Building a native Python module
 //!
@@ -478,7 +478,6 @@ pub use pyo3_macros::pyclass;
 #[macro_use]
 mod macros;
 
-#[cfg(feature = "experimental-inspect")]
 pub mod inspect;
 
 // Putting the declaration of prelude at the end seems to help encourage rustc and rustdoc to prefer using

@@ -168,6 +168,12 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             .strip_suffix(".html")
             .unwrap();
 
+        // PyDateTimeAPI is a per-header local static not an extern static, so we
+        // don't care about checking it against the libpython address.
+        if static_name == "PyDateTimeAPI" {
+            continue;
+        }
+
         if static_name == "PyStructSequence_UnnamedField"
             && pyo3_build_config::get().target_abi().version() < PY_3_11
         {
@@ -199,11 +205,9 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             &BINDGEN_STATIC_NAMES,
         );
         let static_ident = Ident::new(static_name, Span::call_site());
-        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
-            if is_pypy {
-                // As with functions, PyPy may not yet offer all of the declared symbols.
-                continue;
-            }
+        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) && is_pypy {
+            // As with functions, PyPy may not yet offer all of the declared symbols.
+            continue;
         }
 
         if implementation == PythonImplementation::GraalPy
@@ -391,7 +395,7 @@ fn get_fields_from_file(path: &Path) -> Vec<String> {
 // bindgen doesn't generate symbols for C macros, we note their exclusions here.
 //
 // Each entry is `(name, cfg)` where `cfg` is a Rust `cfg` predicate (e.g. `"Py_3_9"`,
-// `"not(Py_3_11)"`, `"all(PyPy, not(Py_3_10))"`) describing the configurations in which the
+// `"not(Py_3_11)"`, `"all(PyPy, PyPy_8_1)"`) describing the configurations in which the
 // symbol exists as a macro in C. An empty string means "all known configurations".
 const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     // FIXME: for many of these `not(PyPy)` cases,
@@ -399,14 +403,14 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     // should be using rather than implementing inline functions
     ("PyAnyDict_Check", ""),
     ("PyAnyDict_CheckExact", ""),
-    ("PyAnySet_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyAnySet_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyAnySet_Check", ""),
+    ("PyAnySet_CheckExact", ""),
     ("PyAsyncGen_CheckExact", ""),
     ("PyBool_Check", ""),
     ("PyByteArray_AS_STRING", ""),
     ("PyByteArray_GET_SIZE", ""),
-    ("PyByteArray_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyByteArray_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyByteArray_Check", ""),
+    ("PyByteArray_CheckExact", ""),
     ("PyBytes_AS_STRING", "not(PyPy)"),
     ("PyBytes_Check", ""),
     ("PyBytes_CheckExact", ""),
@@ -422,8 +426,8 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyCapsule_CheckExact", ""),
     ("PyCell_Check", ""),
     ("PyCode_Check", "not(PyPy)"),
-    ("PyComplex_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyComplex_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyComplex_Check", ""),
+    ("PyComplex_CheckExact", ""),
     ("PyContext_CheckExact", ""),
     ("PyContextToken_CheckExact", ""),
     ("PyContextVar_CheckExact", ""),
@@ -431,7 +435,6 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyDate_Check", "not(PyPy)"),
     ("PyDate_CheckExact", "not(PyPy)"),
     ("PyDate_FromDate", ""),
-    ("PyDateTimeAPI", ""),
     ("PyDateTime_Check", "not(PyPy)"),
     ("PyDateTime_CheckExact", "not(PyPy)"),
     ("PyDateTime_DATE_GET_FOLD", ""),
@@ -449,7 +452,7 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
         "any(not(PyPy), PyPy_8_1)",
     ),
     ("PyDateTime_DELTA_GET_SECONDS", "any(not(PyPy), PyPy_8_1)"),
-    ("PyDateTime_FromTimestamp", "not(PyPy)"),
+    ("PyDateTime_FromTimestamp", "any(not(PyPy), PyPy_8_1_2)"),
     ("PyDateTime_FromDateAndTime", ""),
     ("PyDateTime_FromDateAndTimeAndFold", ""),
     ("PyDateTime_GET_DAY", "any(not(PyPy), PyPy_8_1)"),
@@ -466,7 +469,7 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyDateTime_TIME_GET_SECOND", "any(not(PyPy), PyPy_8_1)"),
     ("PyDateTime_TIME_GET_TZINFO", "any(not(PyPy), PyPy_8_1)"),
     ("PyDateTime_TimeZone_UTC", ""),
-    ("PyDate_FromTimestamp", "not(PyPy)"),
+    ("PyDate_FromTimestamp", "any(not(PyPy), PyPy_8_1_2)"),
     ("PyDelta_Check", "not(PyPy)"),
     ("PyDelta_CheckExact", "not(PyPy)"),
     ("PyDelta_FromDSU", ""),
@@ -481,14 +484,14 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyExceptionInstance_Class", "not(PyPy)"),
     ("PyEval_CallObject", "not(Py_3_13)"),
     ("PyFloat_AS_DOUBLE", "not(PyPy)"),
-    ("PyFloat_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyFloat_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyFloat_Check", ""),
+    ("PyFloat_CheckExact", ""),
     ("PyFrame_Check", ""),
     ("PyFrameLocalsProxy_Check", ""),
     ("PyFrozenDict_Check", ""),
     ("PyFrozenDict_CheckExact", ""),
-    ("PyFrozenSet_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyFrozenSet_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyFrozenSet_Check", ""),
+    ("PyFrozenSet_CheckExact", ""),
     ("PyFunction_Check", "not(PyPy)"),
     ("PyFunction_GET_CODE", "all(not(PyPy), not(GraalPy))"),
     ("PyFunction_GET_GLOBALS", "all(not(PyPy), not(GraalPy))"),
@@ -510,21 +513,15 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyLong_CheckExact", ""),
     ("PyMapping_DelItem", ""),
     ("PyMapping_DelItemString", ""),
-    ("PyMemoryView_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyModule_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyModule_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PyMemoryView_Check", ""),
+    ("PyModule_Check", ""),
+    ("PyModule_CheckExact", ""),
     ("PyModule_Create", ""),
     ("PyModule_FromDefAndSpec", "not(PyPy)"),
     ("PyObject_CallMethodNoArgs", ""),
     ("PyObject_CallMethodOneArg", ""),
-    (
-        "PyObject_DelAttr",
-        "any(all(not(PyPy), not(Py_3_13)), all(PyPy, Py_3_11))",
-    ),
-    (
-        "PyObject_DelAttrString",
-        "any(all(not(PyPy), not(Py_3_13)), all(PyPy, Py_3_11))",
-    ),
+    ("PyObject_DelAttr", "any(PyPy, not(Py_3_13))"),
+    ("PyObject_DelAttrString", "any(PyPy, not(Py_3_13))"),
     ("PyObject_GC_New", ""),
     ("PyObject_GC_NewVar", ""),
     ("PyObject_GC_Resize", ""),
@@ -539,8 +536,8 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PySequence_Fast_GET_SIZE", ""),
     ("PySequence_Fast_ITEMS", ""),
     ("PySequence_ITEM", "not(PyPy)"),
-    ("PySet_Check", "any(not(PyPy), Py_3_12)"),
-    ("PySet_CheckExact", "any(not(PyPy), Py_3_12)"),
+    ("PySet_Check", ""),
+    ("PySet_CheckExact", ""),
     ("PySet_GET_SIZE", ""),
     ("PySlice_Check", ""),
     ("PySlot_DATA", ""),
@@ -563,7 +560,7 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyTime_FromTimeAndFold", ""),
     ("PyTimeZone_FromOffset", ""),
     ("PyTimeZone_FromOffsetAndName", ""),
-    ("PyTraceBack_Check", "any(not(PyPy), Py_3_12)"),
+    ("PyTraceBack_Check", ""),
     ("PyTuple_Check", ""),
     ("PyTuple_CheckExact", ""),
     ("PyTuple_GET_ITEM", ""),
@@ -588,16 +585,13 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyUnicode_IS_READY", ""),
     ("PyUnicode_KIND", "not(Py_3_14)"),
     ("PyUnicode_READY", ""),
-    ("PyWeakref_Check", "any(not(PyPy), Py_3_12)"),
-    ("PyWeakref_CheckProxy", "any(not(PyPy), Py_3_12)"),
-    ("PyWeakref_CheckRef", "any(not(PyPy), Py_3_12)"),
-    ("PyWeakref_CheckRefExact", "any(not(PyPy), Py_3_12)"),
+    ("PyWeakref_Check", ""),
+    ("PyWeakref_CheckProxy", ""),
+    ("PyWeakref_CheckRef", ""),
+    ("PyWeakref_CheckRefExact", ""),
     ("PyVectorcall_NARGS", "not(Py_3_12)"),
     ("Py_CLEAR", ""),
-    (
-        "Py_CompileString",
-        "any(not(Py_3_10), all(PyPy, not(Py_3_12)))",
-    ),
+    ("Py_CompileString", "not(Py_3_10)"),
     ("Py_CompileStringFlags", "all(not(PyPy), not(Py_3_13))"),
     ("Py_DECREF", ""),
     ("Py_Ellipsis", ""),
@@ -619,8 +613,8 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     // the same way.
     ("_PyFunction_CAST", "all(not(PyPy), not(GraalPy))"),
     ("Py_Is", "not(Py_3_10)"),
-    ("Py_IsFalse", "any(not(Py_3_10), all(PyPy, not(Py_3_12)))"),
-    ("Py_IsTrue", "any(not(Py_3_10), all(PyPy, not(Py_3_12)))"),
+    ("Py_IsFalse", "not(Py_3_10)"),
+    ("Py_IsTrue", "not(Py_3_10)"),
     ("Py_IsNone", "not(Py_3_10)"),
 ];
 

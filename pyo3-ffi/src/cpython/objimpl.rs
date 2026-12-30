@@ -1,9 +1,6 @@
 use core::ffi::c_int;
-#[cfg(not(all(Py_3_11, any(PyPy, GraalPy))))]
-use libc::size_t;
-
 #[cfg(not(any(PyPy, GraalPy)))]
-use core::ffi::c_void;
+use {core::ffi::c_void, libc::size_t};
 
 use crate::object::*;
 

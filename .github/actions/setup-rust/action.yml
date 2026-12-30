@@ -1,0 +1,51 @@
+name: Set up Rust
+description: Install and select the Rust toolchain, optionally restoring the Cargo cache
+inputs:
+  toolchain:
+    description: Rustup toolchain to install and select
+    default: stable
+  components:
+    description: Comma-separated Rustup components to install
+  targets:
+    description: Comma-separated Rustup targets to install
+  cache:
+    description: Whether to enable the Cargo cache
+    default: 'true'
+  save-if:
+    description: Whether to save the Cargo cache after the job
+    default: 'false'
+  workspaces:
+    description: Cargo workspaces and target directories to cache, one per line
+  key:
+    description: Additional key to distinguish Cargo caches within a job
+outputs:
+  cache-hit:
+    description: Whether an exact Cargo cache match was found
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      shell: bash
+      env:
+        RUST_TOOLCHAIN: ${{ inputs.toolchain }}
+        RUST_COMPONENTS: ${{ inputs.components }}
+        RUST_TARGETS: ${{ inputs.targets }}
+      run: |
+        args=(--profile minimal --no-self-update --allow-downgrade)
+        if [[ -n "$RUST_COMPONENTS" ]]; then
+          args+=(--component "$RUST_COMPONENTS")
+        fi
+        if [[ -n "$RUST_TARGETS" ]]; then
+          args+=(--target "$RUST_TARGETS")
+        fi
+        rustup toolchain install "$RUST_TOOLCHAIN" "${args[@]}"
+        rustup default "$RUST_TOOLCHAIN"
+
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      id: cache
+      if: inputs.cache == 'true'
+      with:
+        save-if: ${{ inputs.save-if }}
+        workspaces: ${{ inputs.workspaces }}
+        key: ${{ inputs.key }}
