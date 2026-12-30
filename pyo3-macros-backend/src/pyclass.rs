@@ -2928,7 +2928,8 @@ impl<'a> PyClassImplsBuilder<'a> {
             }
         };
         // Reuse the shared empty items when there are no intrinsic methods or slots.
-        let intrinsic_items = if self.default_methods.is_empty() && self.intrinsic_slots.is_empty() {
+        let intrinsic_items = if self.default_methods.is_empty() && self.intrinsic_slots.is_empty()
+        {
             quote! { &#pyo3_path::impl_::pyclass::NO_PY_CLASS_ITEMS }
         } else {
             let slots = self.intrinsic_slots.iter().map(|slot| &slot.slot_def);
