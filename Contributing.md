@@ -46,7 +46,7 @@ To work and develop PyO3, you need Python & Rust installed on your system.
 * We encourage the use of [rustup](https://rustup.rs/) to be able to select and choose specific toolchains based on the project.
 * [Pyenv](https://github.com/pyenv/pyenv) is also highly recommended for being able to choose a specific Python version.
 * [virtualenv](https://virtualenv.pypa.io/en/latest/) can also be used with or without Pyenv to use specific installed Python versions.
-* [`nox`][nox] is used to automate many of our CI tasks.
+* [`nox`][nox] is used to automate many of our CI tasks. Install [uv](https://docs.astral.sh/uv/) for the sessions that use the Python dependency lockfile.
 
 ### Testing, linting, etc. with nox
 

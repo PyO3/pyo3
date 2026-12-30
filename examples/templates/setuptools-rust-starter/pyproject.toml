@@ -14,8 +14,8 @@ classifiers = [
     "Operating System :: MacOS :: MacOS X",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest"]
+[dependency-groups]
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["setuptools_rust_starter"]

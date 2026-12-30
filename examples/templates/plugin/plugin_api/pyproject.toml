@@ -4,6 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "plugin_api"
+dynamic = ["version"]
 requires-python = ">=3.9"
 classifiers = [
     "Programming Language :: Rust",
@@ -11,5 +12,5 @@ classifiers = [
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest"]
+[dependency-groups]
+test = ["pytest"]

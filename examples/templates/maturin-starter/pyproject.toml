@@ -15,5 +15,5 @@ classifiers = [
     "Operating System :: MacOS :: MacOS X",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest"]
+[dependency-groups]
+test = ["pytest"]

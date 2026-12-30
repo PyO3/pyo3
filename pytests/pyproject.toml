@@ -36,8 +36,8 @@ python-version = "3.14"  # Same as the version the nox session runs on
     "UP037",  # quoted annotations
 ]
 
-[project.optional-dependencies]
-dev = [
+[dependency-groups]
+test = [
     # mypy's `librt` dependency needs CPython internal headers to build on GraalPy and PyPy
     # keep mypy 1.0 for Python 3.9
     "mypy>=1.0,<3.0; platform_python_implementation != 'GraalVM' and platform_python_implementation != 'PyPy'",
