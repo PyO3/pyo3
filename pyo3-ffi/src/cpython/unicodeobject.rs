@@ -5,9 +5,7 @@ use core::ffi::c_double;
 use core::ffi::{c_char, c_int, c_uint, c_void};
 use libc::wchar_t;
 
-#[cfg(not(Py_LIMITED_API))]
-#[cfg_attr(Py_3_13, deprecated(note = "Deprecated since Python 3.13"))]
-pub type PY_UNICODE_TYPE = wchar_t;
+// skipped PY_UNICODE_TYPE
 
 #[cfg(not(Py_LIMITED_API))]
 #[cfg_attr(
@@ -490,8 +488,11 @@ pub struct PyUnicodeObject {
     pub _base: PyCompactUnicodeObject,
     pub data: PyUnicodeObjectData,
 }
-
-// skipped private _PyASCIIObject_CAST
+#[cfg(not(Py_LIMITED_API))]
+ pub unsafe fn _PyASCIIObject_CAST(op: *mut PyObject) -> PyASCIIObject {
+     debug_assert!(crate::PyUnicode_Check(op) != 0);
+     op.cast()
+ }
 // skipped private _PyCompactUnicodeObject_CAST
 // skipped private _PyUnicodeObject_CAST
 
@@ -501,33 +502,20 @@ pub const SSTATE_INTERNED_IMMORTAL: c_uint = 2;
 #[cfg(Py_3_12)]
 pub const SSTATE_INTERNED_IMMORTAL_STATIC: c_uint = 3;
 
-#[cfg(all(not(Py_LIMITED_API), not(any(PyPy, GraalPy, Py_3_14))))]
+#[cfg(not(Py_GIL_DISABLED))]
 #[inline]
 pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
     (*(op as *mut PyASCIIObject)).interned()
 }
 
-#[cfg(all(not(Py_LIMITED_API), not(any(PyPy, GraalPy)), Py_3_14))]
+#[cfg(Py_GIL_DISABLED)]
 #[inline]
 pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
-    #[cfg(Py_GIL_DISABLED)]
     {
-        let interned = core::ptr::addr_of!((*(op as *const PyASCIIObject)).state)
-            .cast::<u8>()
-            .cast_mut();
+        let interned =  (*(op as *mut PyASCIIObject)).interned();
         core::sync::atomic::AtomicU8::from_ptr(interned)
             .load(core::sync::atomic::Ordering::Relaxed)
             .into()
-    }
-
-    #[cfg(not(Py_GIL_DISABLED))]
-    {
-        let state = (*(op as *mut PyASCIIObject)).state;
-        if cfg!(target_endian = "big") {
-            state >> 30
-        } else {
-            state & 0x3
-        }
     }
 }
 
@@ -697,7 +685,7 @@ pub unsafe fn PyUnicode_READ(kind: c_int, data: *const c_void, index: Py_ssize_t
 #[cfg(all(not(Py_LIMITED_API), not(any(PyPy, GraalPy))))]
 #[inline]
 pub unsafe fn PyUnicode_READ_CHAR(unicode: *mut PyObject, index: Py_ssize_t) -> Py_UCS4 {
-    debug_assert!(index <= PyUnicode_GET_LENGTH(unicode));
+    debug_assert!(index >= 0 && index <= PyUnicode_GET_LENGTH(unicode));
     let kind = PyUnicode_KIND(unicode) as c_int;
     PyUnicode_READ(kind, PyUnicode_DATA(unicode), index)
 }
