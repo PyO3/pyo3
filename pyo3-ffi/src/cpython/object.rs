@@ -351,17 +351,13 @@ extern_libpython! {
 #[inline]
 #[cfg(not(Py_LIMITED_API))]
 pub unsafe fn Py_SETREF<T>(dst: *mut *mut T, src: *mut T) {
-    unsafe {
-        crate::Py_DECREF(core::ptr::replace(dst, src).cast());
-    }
+    crate::Py_DECREF(core::ptr::replace(dst, src).cast());
 }
 
 #[inline]
 #[cfg(not(Py_LIMITED_API))]
 pub unsafe fn Py_XSETREF<T>(dst: *mut *mut T, src: *mut T) {
-    unsafe {
-        crate::Py_XDECREF(core::ptr::replace(dst, src).cast());
-    }
+    crate::Py_XDECREF(core::ptr::replace(dst, src).cast());
 }
 
 // skipped private _PyObject_ASSERT_FROM
