@@ -599,9 +599,6 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("Py_None", ""),
     ("Py_NotImplemented", ""),
     ("Py_REFCNT", "all(not(Py_3_14), not(GraalPy))"),
-    ("Py_RETURN_NONE", ""),
-    ("Py_RETURN_NOTIMPLEMENTED", ""),
-    ("Py_RETURN_RICHCOMPARE", ""),
     ("Py_SETREF", "not(Py_LIMITED_API)"),
     (
         "Py_SET_TYPE",
