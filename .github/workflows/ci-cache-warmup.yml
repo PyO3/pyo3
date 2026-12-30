@@ -89,6 +89,7 @@ jobs:
       - resolve
     uses: $/.github/workflows/build.yml
     with:
+      cache-warmup: true
       sha: ${{ github.sha }}
       os: ${{ matrix.platform.os }}
       python-version: 3.14

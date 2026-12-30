@@ -1,8 +1,8 @@
 use crate::PyCompilerFlags;
 use crate::object::*;
-#[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+#[cfg(not(any(GraalPy, Py_3_10)))]
 use crate::pyarena::PyArena;
-#[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+#[cfg(not(any(GraalPy, Py_3_10)))]
 use crate::{_mod, _node};
 use core::ffi::{c_char, c_int};
 use libc::FILE;
@@ -37,7 +37,7 @@ extern_libpython! {
         flags: *mut PyCompilerFlags,
     ) -> c_int;
 
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     pub fn PyParser_ASTFromString(
         s: *const c_char,
         filename: *const c_char,
@@ -45,7 +45,7 @@ extern_libpython! {
         flags: *mut PyCompilerFlags,
         arena: *mut PyArena,
     ) -> *mut _mod;
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     pub fn PyParser_ASTFromStringObject(
         s: *const c_char,
         filename: *mut PyObject,
@@ -53,7 +53,7 @@ extern_libpython! {
         flags: *mut PyCompilerFlags,
         arena: *mut PyArena,
     ) -> *mut _mod;
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     pub fn PyParser_ASTFromFile(
         fp: *mut FILE,
         filename: *const c_char,
@@ -65,7 +65,7 @@ extern_libpython! {
         errcode: *mut c_int,
         arena: *mut PyArena,
     ) -> *mut _mod;
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     pub fn PyParser_ASTFromFileObject(
         fp: *mut FILE,
         filename: *mut PyObject,
@@ -153,7 +153,6 @@ extern_libpython! {
         arg2: *const c_char,
         arg3: *mut PyCompilerFlags,
     ) -> c_int;
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyRun_SimpleString")]
     pub fn PyRun_SimpleString(s: *const c_char) -> c_int;
     #[cfg(not(any(PyPy, GraalPy)))]
     pub fn PyRun_SimpleFile(f: *mut FILE, p: *const c_char) -> c_int;
@@ -197,14 +196,14 @@ extern_libpython! {
 // skipped macro PyRun_AnyFileFlags
 
 extern_libpython! {
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     #[deprecated(note = "Python 3.9")]
     pub fn PyParser_SimpleParseStringFlags(
         arg1: *const c_char,
         arg2: c_int,
         arg3: c_int,
     ) -> *mut _node;
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     #[deprecated(note = "Python 3.9")]
     pub fn PyParser_SimpleParseStringFlagsFilename(
         arg1: *const c_char,
@@ -212,7 +211,7 @@ extern_libpython! {
         arg3: c_int,
         arg4: c_int,
     ) -> *mut _node;
-    #[cfg(not(any(PyPy, GraalPy, Py_3_10)))]
+    #[cfg(not(any(GraalPy, Py_3_10)))]
     #[deprecated(note = "Python 3.9")]
     pub fn PyParser_SimpleParseFileFlags(
         arg1: *mut FILE,

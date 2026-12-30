@@ -3,11 +3,9 @@
 
 //! Contains types for working with Python objects that own the underlying data.
 
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
 use crate::sync::critical_section::with_critical_section;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_union;
 use crate::{
     Borrowed, Bound, CastError, FromPyObject, IntoPyObject, Py, PyAny, PyErr, PyTypeInfo, Python,
@@ -134,7 +132,6 @@ impl TryFrom<Bound<'_, PyString>> for PyBackedStr {
 impl FromPyObject<'_, '_> for PyBackedStr {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     #[inline]
@@ -149,7 +146,6 @@ impl<'py> IntoPyObject<'py> for PyBackedStr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
@@ -169,7 +165,6 @@ impl<'py> IntoPyObject<'py> for &PyBackedStr {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyString::TYPE_HINT;
 
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
@@ -292,7 +287,6 @@ impl From<Bound<'_, PyByteArray>> for PyBackedBytes {
 impl<'a, 'py> FromPyObject<'a, 'py> for PyBackedBytes {
     type Error = CastError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_union!(PyBytes::TYPE_HINT, PyByteArray::TYPE_HINT);
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -322,7 +316,6 @@ impl<'py> IntoPyObject<'py> for PyBackedBytes {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -338,7 +331,6 @@ impl<'py> IntoPyObject<'py> for &PyBackedBytes {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {

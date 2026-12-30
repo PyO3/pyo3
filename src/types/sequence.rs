@@ -1,6 +1,5 @@
 use crate::err::{self, PyErr, PyResult};
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::instance::Bound;
 use crate::internal_tricks::get_ssize_index;
@@ -23,7 +22,6 @@ pub struct PySequence(PyAny);
 pyobject_native_type_named!(PySequence);
 
 unsafe impl PyTypeInfo for PySequence {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_identifier!("collections.abc", "Sequence");
 
     #[inline]

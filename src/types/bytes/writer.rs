@@ -3,9 +3,7 @@
 
 //! Helper for making a [`PyBytes`], see [`PyBytesWriter`] for details.
 
-#[cfg(feature = "experimental-inspect")]
 use crate::PyTypeInfo;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 #[allow(unused_imports, reason = "conditionally used")]
 use crate::platform::prelude::*;
@@ -153,7 +151,6 @@ impl<'py> IntoPyObject<'py> for PyBytesWriter<'py> {
     type Output = Bound<'py, PyBytes>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     #[inline]

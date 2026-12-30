@@ -1,4 +1,3 @@
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::{
     Borrowed, Bound, PyAny, PyTypeInfo, Python, ffi, ffi_ptr_ext::FfiPtrExt,
@@ -28,7 +27,6 @@ impl PyEllipsis {
 }
 
 unsafe impl PyTypeInfo for PyEllipsis {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_identifier!("types", "EllipsisType");
 
     fn type_object_raw(_py: Python<'_>) -> *mut ffi::PyTypeObject {

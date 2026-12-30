@@ -66,11 +66,8 @@ use num_bigint::{BigInt, BigUint};
 #[cfg(any(not(Py_LIMITED_API), Py_3_15))]
 use num_bigint::Sign;
 
-#[cfg(feature = "experimental-inspect")]
 use crate::PyTypeInfo;
-#[cfg(feature = "experimental-inspect")]
 use crate::conversions::std::num::INT_INPUT_TYPE;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 
 #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
@@ -155,7 +152,6 @@ macro_rules! bigint_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <&$rust_ty>::OUTPUT_TYPE;
 
             #[inline]
@@ -170,7 +166,6 @@ macro_rules! bigint_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -250,7 +245,6 @@ bigint_conversion!(
 impl<'py> FromPyObject<'_, 'py> for BigInt {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigInt, Self::Error> {
@@ -315,7 +309,6 @@ impl<'py> FromPyObject<'_, 'py> for BigInt {
 impl<'py> FromPyObject<'_, 'py> for BigUint {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<BigUint, Self::Error> {

@@ -3,6 +3,7 @@
 #[cfg(feature = "experimental-inspect")]
 use crate::introspection::{
     attribute_introspection_code, introspection_id_const, module_introspection_code,
+    new_introspection_id,
 };
 #[cfg(feature = "experimental-inspect")]
 use crate::py_expr::PyExpr;
@@ -403,20 +404,21 @@ pub fn pymodule_module_impl(
     }).try_combine_syn_errors()?;
 
     #[cfg(feature = "experimental-inspect")]
-    let introspection = module_introspection_code(
-        pyo3_path,
-        &name.to_string(),
-        &module_items,
-        &module_items_cfg_attrs,
-        doc.as_ref(),
-        pymodule_init_takes_module,
-    );
+    let (introspection, introspection_id) = {
+        let id = new_introspection_id();
+        let introspection = module_introspection_code(
+            pyo3_path,
+            &id,
+            &name.to_string(),
+            &module_items,
+            &module_items_cfg_attrs,
+            doc.as_ref(),
+            pymodule_init_takes_module,
+        );
+        (introspection, introspection_id_const(&id))
+    };
     #[cfg(not(feature = "experimental-inspect"))]
-    let introspection = quote! {};
-    #[cfg(feature = "experimental-inspect")]
-    let introspection_id = introspection_id_const();
-    #[cfg(not(feature = "experimental-inspect"))]
-    let introspection_id = quote! {};
+    let (introspection, introspection_id) = (quote! {}, quote! {});
 
     let gil_used = options.gil_used.is_some_and(|op| op.value.value);
 
@@ -491,20 +493,21 @@ pub fn pymodule_function_impl(
     )?;
 
     #[cfg(feature = "experimental-inspect")]
-    let introspection = module_introspection_code(
-        pyo3_path,
-        &name.unraw().to_string(),
-        &[],
-        &[],
-        doc.as_ref(),
-        true,
-    );
+    let (introspection, introspection_id) = {
+        let id = new_introspection_id();
+        let introspection = module_introspection_code(
+            pyo3_path,
+            &id,
+            &name.unraw().to_string(),
+            &[],
+            &[],
+            doc.as_ref(),
+            true,
+        );
+        (introspection, introspection_id_const(&id))
+    };
     #[cfg(not(feature = "experimental-inspect"))]
-    let introspection = quote! {};
-    #[cfg(feature = "experimental-inspect")]
-    let introspection_id = introspection_id_const();
-    #[cfg(not(feature = "experimental-inspect"))]
-    let introspection_id = quote! {};
+    let (introspection, introspection_id) = (quote! {}, quote! {});
 
     // Module function called with optional Python<'_> marker as first arg, followed by the module.
     let mut module_args = Vec::new();

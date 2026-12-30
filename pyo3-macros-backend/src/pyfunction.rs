@@ -1,7 +1,9 @@
 use crate::attributes::KeywordAttribute;
 use crate::combine_errors::CombineErrors;
 #[cfg(feature = "experimental-inspect")]
-use crate::introspection::{function_introspection_code, introspection_id_const};
+use crate::introspection::{
+    function_introspection_code, introspection_id_const, new_introspection_id,
+};
 #[cfg(feature = "experimental-inspect")]
 use crate::py_expr::PyExpr;
 use crate::utils::Ctx;
@@ -407,29 +409,28 @@ pub fn impl_wrap_pyfunction(
     let name = &func.sig.ident;
 
     #[cfg(feature = "experimental-inspect")]
-    let introspection = function_introspection_code(
-        pyo3_path,
-        Some(name),
-        // `name` is the Rust identifier, which `#[pyo3(name = "...")]` overrides for Python
-        &spec.python_name.to_string(),
-        &spec.signature,
-        None,
-        match &func.sig.output {
-            ReturnType::Type(_, t) => PyExpr::from_return_type((**t).clone(), None),
-            ReturnType::Default => PyExpr::none(),
-        },
-        empty(),
-        func.sig.asyncness.is_some(),
-        false,
-        get_doc(&func.attrs, None).as_ref(),
-        None,
-    );
+    let (introspection, introspection_id) = {
+        let id = new_introspection_id();
+        let introspection = function_introspection_code(
+            pyo3_path,
+            Some(&id),
+            &spec.python_name.to_string(),
+            &spec.signature,
+            None,
+            match &func.sig.output {
+                ReturnType::Type(_, t) => PyExpr::from_return_type((**t).clone(), None),
+                ReturnType::Default => PyExpr::none(),
+            },
+            empty(),
+            func.sig.asyncness.is_some(),
+            false,
+            get_doc(&func.attrs, None).as_ref(),
+            None,
+        );
+        (introspection, introspection_id_const(&id))
+    };
     #[cfg(not(feature = "experimental-inspect"))]
-    let introspection = quote! {};
-    #[cfg(feature = "experimental-inspect")]
-    let introspection_id = introspection_id_const();
-    #[cfg(not(feature = "experimental-inspect"))]
-    let introspection_id = quote! {};
+    let (introspection, introspection_id) = (quote! {}, quote! {});
 
     let wrapper_ident = format_ident!("__pyfunction_{}", spec.name);
     if spec.asyncness.is_some() {

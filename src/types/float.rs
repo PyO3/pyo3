@@ -1,9 +1,6 @@
 use crate::conversion::IntoPyObject;
-#[cfg(feature = "experimental-inspect")]
 use crate::conversions::std::num::INT_INPUT_TYPE;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_union};
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::{
     Borrowed, FromPyObject, PyAny, PyErr, Python, ffi, ffi_ptr_ext::FfiPtrExt, instance::Bound,
@@ -98,7 +95,6 @@ impl<'py> IntoPyObject<'py> for f64 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyFloat::TYPE_HINT;
 
     #[inline]
@@ -112,7 +108,6 @@ impl<'py> IntoPyObject<'py> for &f64 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = f64::OUTPUT_TYPE;
 
     #[inline]
@@ -124,7 +119,6 @@ impl<'py> IntoPyObject<'py> for &f64 {
 impl<'py> FromPyObject<'_, 'py> for f64 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_union!(
         type_hint_identifier!("typing", "SupportsFloat"),
         INT_INPUT_TYPE
@@ -159,7 +153,6 @@ impl<'py> IntoPyObject<'py> for f32 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyFloat::TYPE_HINT;
 
     #[inline]
@@ -173,7 +166,6 @@ impl<'py> IntoPyObject<'py> for &f32 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = f32::OUTPUT_TYPE;
 
     #[inline]
@@ -185,7 +177,6 @@ impl<'py> IntoPyObject<'py> for &f32 {
 impl<'a, 'py> FromPyObject<'a, 'py> for f32 {
     type Error = <f64 as FromPyObject<'a, 'py>>::Error;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = <f64 as FromPyObject<'a, 'py>>::INPUT_TYPE;
 
     fn extract(obj: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
