@@ -9,7 +9,7 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.2'
         - 'codspeedhq/action@v5.8.3'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'taiki-e/install-action@v2.91.9'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/build.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
@@ -17,7 +17,7 @@ workflows:
         - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'dorny/paths-filter@v4.0.3'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e'
+        - 'taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037'
     '.github/workflows/cache-cleanup.yml': []
     '.github/workflows/changelog.yml':
         - 'actions/checkout@v7.0.1'
@@ -49,8 +49,8 @@ workflows:
         - 'obi1kenobi/cargo-semver-checks-action@v2.10'
         - 'pyo3/maturin-action@v1.51.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e'
-        - 'taiki-e/install-action@v2.91.9'
+        - 'taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/coverage-pr-base.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
@@ -60,7 +60,7 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'peter-evans/create-pull-request@v8.1.4'
+        - 'peter-evans/create-pull-request@v8.1.5'
     '.github/workflows/netlify-build.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -69,7 +69,7 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.2'
         - 'peaceiris/actions-gh-pages@v4.1.0'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'taiki-e/install-action@v2.91.9'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/netlify-deploy.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
@@ -198,9 +198,9 @@ dependencies:
         commit: 'sha1-84c30a85c19949d7eee79c4ff27748b70285e453'
         owner_id: 30958501
         repo_id: 187915200
-    'peter-evans/create-pull-request@v8.1.4':
-        ref: 'v8.1.4'
-        commit: 'sha1-197560e40247a4a511e4a792e6dbcfbcabd37b03'
+    'peter-evans/create-pull-request@v8.1.5':
+        ref: 'v8.1.5'
+        commit: 'sha1-e5b5aa8e18f676760a46ca8f5678522165749f77'
         owner_id: 18365890
         repo_id: 197176365
     'pyo3/maturin-action@v1.51.0':
@@ -218,13 +218,13 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e':
-        ref: 'v2.91.9'
-        commit: 'sha1-22bcfa50df7492e061fabef284e558f934ac863e'
+    'taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037':
+        ref: 'v2.91.10'
+        commit: 'sha1-fa9a24974447b01f323a039fb99616ba813a2037'
         owner_id: 43724913
         repo_id: 442947557
-    'taiki-e/install-action@v2.91.9':
-        ref: 'v2.91.9'
-        commit: 'sha1-22bcfa50df7492e061fabef284e558f934ac863e'
+    'taiki-e/install-action@v2.91.10':
+        ref: 'v2.91.10'
+        commit: 'sha1-fa9a24974447b01f323a039fb99616ba813a2037'
         owner_id: 43724913
         repo_id: 442947557
