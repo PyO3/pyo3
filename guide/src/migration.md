@@ -5,6 +5,27 @@ For a detailed list of all changes, see the [CHANGELOG](changelog.md).
 
 ## from 0.30.* to 0.31
 
+### Deprecated `#[pyclass(unsendable)]`
+
+<details open>
+<summary><small>Click to expand</small></summary>
+
+`#[pyclass(unsendable)]` has been a historically-convenient way to expose a `!Send` type to Python.
+Over time this has been demonstrated to be bad practice, because such types can easily be send to another thread in Python (even accidentally as part of GC cycles).
+Such accidental sends lead to memory leaks, as the GC can't free these types on their foreign thread.
+
+To migrate, stop using the `#[pyclass(unsendable)]` attribute and instead make your type implement both `Send` and `Sync`.
+Depending on the type, such a solution might include:
+
+- Using `Mutex` or atomics to make data thread-safe.
+- Explicitly handling any raw pointers with appropriate `Send` / `Sync` abstractions.
+- Using `Arc` instead of `Rc`.
+- Keep the underlying Rust data on a fixed thread and expose a thread-safe handle with a channel to communicate with that thread.
+
+See [making `#[pyclass]` types thread-safe](class/thread-safety.md#making-pyclass-types-thread-safe) for examples.
+
+</details>
+
 ### Removed methods from `PyBuffer<T>`: `as_slice`, `as_mut_slice`, `as_fortran_slice`, and `as_fortran_mut_slice`
 
 <details open>

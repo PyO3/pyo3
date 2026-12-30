@@ -297,11 +297,12 @@ mod test_unsendable {
         let obj: Py<T> = PyType::new::<T>(py).call1((5,))?.extract()?;
 
         // Accessing the value inside this thread should not panic
-        let caught_panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
-            assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
-            Ok(())
-        }))
-        .is_err();
+        let caught_panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
+                assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
+                Ok(())
+            }))
+            .is_err();
 
         assert!(!caught_panic);
 
@@ -338,18 +339,14 @@ mod test_unsendable {
     /// If a class is marked as `unsendable`, it panics when accessed by another thread.
     #[test]
     #[cfg(not(target_arch = "wasm32"))]
-    #[should_panic(
-        expected = "UnsendableBase is unsendable, but sent to another thread"
-    )]
+    #[should_panic(expected = "UnsendableBase is unsendable, but sent to another thread")]
     fn panic_unsendable_base() {
         Python::attach(test_unsendable::<UnsendableBase>).unwrap();
     }
 
     #[test]
     #[cfg(not(target_arch = "wasm32"))]
-    #[should_panic(
-        expected = "UnsendableBase is unsendable, but sent to another thread"
-    )]
+    #[should_panic(expected = "UnsendableBase is unsendable, but sent to another thread")]
     fn panic_unsendable_child() {
         Python::attach(test_unsendable::<UnsendableChild>).unwrap();
     }
