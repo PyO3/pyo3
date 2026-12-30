@@ -443,8 +443,8 @@ The following resources may also be useful for cross-compiling:
 - [github.com/rust-embedded/cross](https://github.com/rust-embedded/cross) uses Docker to make Rust cross-compilation easier.
 
 [`pyo3-build-config`]: https://github.com/PyO3/pyo3/tree/main/pyo3-build-config
-[`maturin-starter`]: https://github.com/PyO3/pyo3/tree/main/examples/maturin-starter
-[`setuptools-rust-starter`]: https://github.com/PyO3/pyo3/tree/main/examples/setuptools-rust-starter
+[`maturin-starter`]: https://github.com/PyO3/pyo3/tree/main/examples/templates/maturin-starter
+[`setuptools-rust-starter`]: https://github.com/PyO3/pyo3/tree/main/examples/templates/setuptools-rust-starter
 [`maturin`]: https://github.com/PyO3/maturin
 [`setuptools-rust`]: https://github.com/PyO3/setuptools-rust
 [PyOxidizer]: https://github.com/indygreg/PyOxidizer

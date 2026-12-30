@@ -36,10 +36,24 @@ const MINIMUM_SUPPORTED_VERSION_GRAALPY: PythonVersion = PythonVersion {
     minor: 0,
 };
 
-/// PyPy releases which get a `PyPy_X_Y` cfg when building for that release or newer.
+/// PyPy releases which get a `PyPy_X_Y` (or `PyPy_X_Y_Z` for a non-zero micro version) cfg
+/// when building for that release or newer.
 ///
 /// - 8.1: datetime structs, datetime accessor macros, and `Py_buffer` match CPython's layout.
-pub(crate) const PYPY_VERSION_CFGS: &[(u8, u8)] = &[(8, 1)];
+/// - 8.1.2: `PyDateTime_FromTimestamp` and `PyDate_FromTimestamp` are macros using
+///   `PyDateTimeAPI`, like on CPython.
+pub(crate) const PYPY_VERSION_CFGS: &[PyPyVersion] = &[
+    PyPyVersion {
+        major: 8,
+        minor: 1,
+        micro: 0,
+    },
+    PyPyVersion {
+        major: 8,
+        minor: 1,
+        micro: 2,
+    },
+];
 
 /// Maximum Python version that can be used as minimum required Python version with abi3.
 pub(crate) const STABLE_ABI_MAX_MINOR: u8 = 15;
@@ -230,7 +244,7 @@ pub struct InterpreterConfig {
     python_framework_prefix: Option<String>,
 
     /// PyPy abi version
-    pypy_version: Option<PythonVersion>,
+    pypy_version: Option<PyPyVersion>,
 }
 
 // Should no longer be deprecated once the internal fields are private
@@ -327,7 +341,7 @@ impl InterpreterConfig {
         self.python_framework_prefix.as_deref()
     }
 
-    pub fn pypy_version(&self) -> Option<PythonVersion> {
+    pub fn pypy_version(&self) -> Option<PyPyVersion> {
         self.pypy_version
     }
 
@@ -347,9 +361,9 @@ impl InterpreterConfig {
             PythonImplementation::PyPy => {
                 out.push("cargo:rustc-cfg=PyPy".to_owned());
                 if let Some(pypy_version) = self.pypy_version {
-                    for &(major, minor) in PYPY_VERSION_CFGS {
-                        if pypy_version >= (PythonVersion { major, minor }) {
-                            out.push(format!("cargo:rustc-cfg=PyPy_{major}_{minor}"));
+                    for cfg_version in PYPY_VERSION_CFGS {
+                        if pypy_version >= *cfg_version {
+                            out.push(format!("cargo:rustc-cfg={}", cfg_version.cfg_name()));
                         }
                     }
                 }
@@ -401,7 +415,7 @@ PYPY = platform.python_implementation() == "PyPy"
 GRAALPY = platform.python_implementation() == "GraalVM"
 
 if PYPY:
-    print("pypy_version", "{}.{}".format(*sys.pypy_version_info[:2]))
+    print("pypy_version", "{}.{}.{}".format(*sys.pypy_version_info[:3]))
 
 if GRAALPY:
     graalpy_ver = map(int, __graalpython__.get_graalvm_version().split('.'));
@@ -1256,7 +1270,7 @@ pub struct InterpreterConfigBuilder {
     suppress_build_script_link_lines: bool,
     extra_build_script_lines: Vec<String>,
     python_framework_prefix: Option<String>,
-    pypy_version: Option<PythonVersion>,
+    pypy_version: Option<PyPyVersion>,
 }
 
 impl InterpreterConfigBuilder {
@@ -1371,7 +1385,7 @@ impl InterpreterConfigBuilder {
 
     pub fn pypy_version(
         mut self,
-        pypy_version: impl Into<Option<PythonVersion>>,
+        pypy_version: impl Into<Option<PyPyVersion>>,
     ) -> InterpreterConfigBuilder {
         self.pypy_version = pypy_version.into();
         self
@@ -1497,6 +1511,59 @@ impl PythonVersion {
     };
     #[cfg(test)]
     const PY39: Self = PythonVersion { major: 3, minor: 9 };
+}
+
+/// The version of a PyPy release, e.g. `8.1.2`.
+///
+/// This is distinct from the version of the Python language which the release implements.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PyPyVersion {
+    pub major: u8,
+    pub minor: u8,
+    pub micro: u8,
+}
+
+impl PyPyVersion {
+    /// The name of the cfg emitted when building for this PyPy release or newer.
+    ///
+    /// The micro version is omitted when it is zero, e.g. `PyPy_8_1` and `PyPy_8_1_2`.
+    pub(crate) fn cfg_name(&self) -> String {
+        if self.micro == 0 {
+            format!("PyPy_{}_{}", self.major, self.minor)
+        } else {
+            format!("PyPy_{}_{}_{}", self.major, self.minor, self.micro)
+        }
+    }
+}
+
+impl Display for PyPyVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.micro)
+    }
+}
+
+impl FromStr for PyPyVersion {
+    type Err = crate::errors::Error;
+
+    /// Parses `major.minor` or `major.minor.micro`; a missing micro version is taken to be 0.
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let mut split = value.splitn(3, '.');
+        let (major, minor, micro) = (
+            split
+                .next()
+                .expect("first splitn value should always be present"),
+            split.next().ok_or("expected major.minor[.micro] version")?,
+            split.next(),
+        );
+        Ok(Self {
+            major: major.parse().context("failed to parse major version")?,
+            minor: minor.parse().context("failed to parse minor version")?,
+            micro: micro
+                .map(|micro| micro.parse().context("failed to parse micro version"))
+                .transpose()?
+                .unwrap_or(0),
+        })
+    }
 }
 
 impl Display for PythonVersion {
@@ -2452,7 +2519,7 @@ fn default_lib_name_for_target(abi: PythonAbi, target: &Triple) -> String {
 
 fn default_lib_name_windows(abi: PythonAbi, mingw: bool) -> String {
     if abi.implementation.is_pypy() {
-        // PyPy on Windows ships `libpypy3.X-c.dll` (e.g. `libpypy3.11-c.dll`),
+        // PyPy on Windows ships `libpypy3.X-c.dll` (e.g. `libpypy3.12-c.dll`),
         // not CPython's `pythonXY.dll`. With raw-dylib linking we need the real
         // DLL name rather than the import-library alias.
         return format!("libpypy{}.{}-c", abi.version.major, abi.version.minor);
@@ -3357,7 +3424,7 @@ mod tests {
             pyo3_cross: None,
             pyo3_cross_lib_dir: None,
             pyo3_cross_python_implementation: Some("PyPy".into()),
-            pyo3_cross_python_version: Some("3.11".into()),
+            pyo3_cross_python_version: Some("3.12".into()),
         };
 
         let triple = triple!("x86_64-unknown-linux-gnu");
@@ -3367,9 +3434,9 @@ mod tests {
                 .unwrap();
 
         let implementation = PythonImplementation::PyPy;
-        let version = PythonVersion::PY311;
+        let version = PythonVersion::PY312;
         let config = InterpreterConfigBuilder::new(implementation, version)
-            .lib_name("pypy3.11-c".to_string())
+            .lib_name("pypy3.12-c".to_string())
             .finalize()
             .unwrap();
         assert_eq!(default_cross_compile(&cross_config).unwrap(), config);
@@ -3480,10 +3547,10 @@ mod tests {
     fn default_lib_name_windows() {
         for mingw in [false, true] {
             for (implementation, expected) in [
-                (PythonImplementation::PyPy, "libpypy3.11-c"),
+                (PythonImplementation::PyPy, "libpypy3.12-c"),
                 (PythonImplementation::GraalPy, "python-native"),
             ] {
-                let abi = PythonAbiBuilder::new(implementation, PythonVersion::PY311)
+                let abi = PythonAbiBuilder::new(implementation, PythonVersion::PY312)
                     .finalize()
                     .unwrap();
                 assert_eq!(super::default_lib_name_windows(abi, mingw), expected);
@@ -3546,13 +3613,13 @@ mod tests {
         );
         assert_eq!(
             super::default_lib_name_windows(
-                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY311)
+                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY312)
                     .stable_abi(StableAbi::Abi3)
                     .finalize()
                     .unwrap(),
                 false,
             ),
-            "libpypy3.11-c",
+            "libpypy3.12-c",
         );
         assert_eq!(
             super::default_lib_name_windows(
@@ -3658,16 +3725,16 @@ mod tests {
             "python3.9d",
         );
 
-        // PyPy 3.11 includes ldversion
+        // PyPy includes ldversion
         assert_eq!(
             super::default_lib_name_unix(
-                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY311)
+                PythonAbiBuilder::new(PythonImplementation::PyPy, PythonVersion::PY312)
                     .finalize()
                     .unwrap(),
                 false,
                 None,
             ),
-            "pypy3.11-c",
+            "pypy3.12-c",
         );
 
         assert_eq!(
@@ -3676,9 +3743,9 @@ mod tests {
                     .finalize()
                     .unwrap(),
                 false,
-                Some("3.11d"),
+                Some("3.12d"),
             ),
-            "pypy3.11d-c",
+            "pypy3.12d-c",
         );
 
         // free-threading adds a t suffix
@@ -4413,6 +4480,43 @@ mod tests {
     }
 
     #[test]
+    fn test_build_script_outputs_pypy_version() {
+        let outputs = |pypy_version: &str| {
+            InterpreterConfigBuilder::new(PythonImplementation::PyPy, PythonVersion::PY312)
+                .pypy_version(pypy_version.parse::<PyPyVersion>().unwrap())
+                .finalize()
+                .unwrap()
+                .build_script_outputs()
+        };
+        let has = |outputs: &[String], cfg: &str| {
+            outputs
+                .iter()
+                .any(|o| o == &format!("cargo:rustc-cfg={cfg}"))
+        };
+
+        let out = outputs("7.3.20");
+        assert!(!has(&out, "PyPy_8_1"));
+        assert!(!has(&out, "PyPy_8_1_2"));
+
+        // a missing micro version is treated as 0
+        for version in ["8.1", "8.1.0", "8.1.1"] {
+            let out = outputs(version);
+            assert!(has(&out, "PyPy_8_1"));
+            assert!(!has(&out, "PyPy_8_1_2"));
+        }
+
+        for version in ["8.1.2", "8.2.0", "9.0"] {
+            let out = outputs(version);
+            assert!(has(&out, "PyPy_8_1"));
+            assert!(has(&out, "PyPy_8_1_2"));
+        }
+
+        assert_eq!("8.1.2".parse::<PyPyVersion>().unwrap().to_string(), "8.1.2");
+        assert!("8".parse::<PyPyVersion>().is_err());
+        assert!("8.1.x".parse::<PyPyVersion>().is_err());
+    }
+
+    #[test]
     fn test_build_script_outputs_abi3() {
         let implementation = PythonImplementation::CPython;
         let version = PythonVersion::PY39;
@@ -4616,16 +4720,16 @@ mod tests {
         let cpython = PythonImplementation::CPython;
         let pypy = PythonImplementation::PyPy;
         let py39 = PythonVersion::PY39;
-        let py311 = PythonVersion {
+        let py312 = PythonVersion {
             major: 3,
-            minor: 11,
+            minor: 12,
         };
         let py313 = PythonVersion {
             major: 3,
             minor: 13,
         };
         let cpy39 = PythonAbiBuilder::new(cpython, py39).finalize().unwrap();
-        let pypy311 = PythonAbiBuilder::new(pypy, py311).finalize().unwrap();
+        let pypy312 = PythonAbiBuilder::new(pypy, py312).finalize().unwrap();
         let cpy313t = PythonAbiBuilder::new(cpython, py313)
             .free_threaded()
             .finalize()
@@ -4649,11 +4753,11 @@ mod tests {
         assert_eq!(lib_name, "python39");
 
         // PyPy
-        let lib_name = default_lib_name_for_target(pypy311, &unix);
-        assert_eq!(lib_name, "pypy3.11-c");
+        let lib_name = default_lib_name_for_target(pypy312, &unix);
+        assert_eq!(lib_name, "pypy3.12-c");
 
-        let lib_name = default_lib_name_for_target(pypy311, &win_x64);
-        assert_eq!(lib_name, "libpypy3.11-c");
+        let lib_name = default_lib_name_for_target(pypy312, &win_x64);
+        assert_eq!(lib_name, "libpypy3.12-c");
 
         // Free-threaded
         let lib_name = default_lib_name_for_target(cpy313t, &unix);

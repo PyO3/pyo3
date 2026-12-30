@@ -3,9 +3,7 @@
 
 //! Helper for making a [`PyBytes`], see [`PyBytesWriter`] for details.
 
-#[cfg(feature = "experimental-inspect")]
 use crate::PyTypeInfo;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 #[allow(unused_imports, reason = "conditionally used")]
 use crate::platform::prelude::*;
@@ -23,6 +21,9 @@ use crate::{
     ffi_ptr_ext::FfiPtrExt,
     py_result_ext::PyResultExt,
 };
+use core::borrow::{Borrow, BorrowMut};
+use core::ops::{Index, IndexMut};
+use core::slice::SliceIndex;
 #[cfg(not(Py_LIMITED_API))]
 use core::{mem::ManuallyDrop, ptr::NonNull};
 
@@ -150,7 +151,6 @@ impl<'py> IntoPyObject<'py> for PyBytesWriter<'py> {
     type Output = Bound<'py, PyBytes>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     #[inline]
@@ -202,6 +202,71 @@ impl std::io::Write for PyBytesWriter<'_> {
     fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
         self.write_bytes(buf)?;
         Ok(())
+    }
+}
+
+impl AsRef<[u8]> for PyBytesWriter<'_> {
+    #[inline]
+    fn as_ref(&self) -> &[u8] {
+        cfg_select! {
+            not(Py_LIMITED_API) => unsafe {
+                core::slice::from_raw_parts(
+                    PyBytesWriter_GetData(self.writer.as_ptr()) as _,
+                    PyBytesWriter_GetSize(self.writer.as_ptr()) as _,
+                )
+            },
+            Py_LIMITED_API => self.buffer.as_slice()
+        }
+    }
+}
+
+impl Borrow<[u8]> for PyBytesWriter<'_> {
+    #[inline]
+    fn borrow(&self) -> &[u8] {
+        self.as_ref()
+    }
+}
+
+impl AsMut<[u8]> for PyBytesWriter<'_> {
+    #[inline]
+    fn as_mut(&mut self) -> &mut [u8] {
+        cfg_select! {
+            not(Py_LIMITED_API) => unsafe {
+                core::slice::from_raw_parts_mut(
+                    PyBytesWriter_GetData(self.writer.as_ptr()) as _,
+                    PyBytesWriter_GetSize(self.writer.as_ptr()) as _,
+                )
+            },
+            Py_LIMITED_API => self.buffer.as_mut_slice()
+        }
+    }
+}
+
+impl BorrowMut<[u8]> for PyBytesWriter<'_> {
+    fn borrow_mut(&mut self) -> &mut [u8] {
+        self.as_mut()
+    }
+}
+
+impl<I> Index<I> for PyBytesWriter<'_>
+where
+    I: SliceIndex<[u8]>,
+{
+    type Output = <I as SliceIndex<[u8]>>::Output;
+
+    #[inline]
+    fn index(&self, index: I) -> &Self::Output {
+        &self.as_ref()[index]
+    }
+}
+
+impl<I> IndexMut<I> for PyBytesWriter<'_>
+where
+    I: SliceIndex<[u8]>,
+{
+    #[inline]
+    fn index_mut(&mut self, index: I) -> &mut Self::Output {
+        &mut self.as_mut()[index]
     }
 }
 
@@ -290,9 +355,11 @@ mod tests {
     fn test_io_write() {
         #[cfg(wip_feature_std)]
         Python::attach(|py| {
-            let buf = b"hallo world";
+            let buf = b"hallo world!";
             let mut writer = PyBytesWriter::with_capacity(py, 0).unwrap();
-            assert_eq!(writer.write(buf).unwrap(), 11);
+            assert_eq!(writer.write(buf).unwrap(), 12);
+            assert_eq!(b"hallo", &writer[..5]);
+            assert_eq!(b'!', writer[11]);
             let bytes: Bound<'_, PyBytes> = writer.try_into().unwrap();
             assert_eq!(bytes.as_bytes(), buf);
         })

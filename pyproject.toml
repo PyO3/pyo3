@@ -68,11 +68,18 @@ style = "fenced"
 package = false
 
 [tool.uv.workspace]
-members = ["pytests/", "pyo3-introspection/", "examples/*"]
-exclude = ["examples/plugin", "examples/meson-starter"]
+members = [
+  "pytests",
+  "pyo3-introspection",
+  "examples/templates/maturin-starter",
+  "examples/templates/maturin-starter-nostd",
+  "examples/templates/plugin/plugin_api",
+  "examples/templates/setuptools-rust-starter",
+]
 
 [tool.uv.dependency-groups]
 codecov = { requires-python = ">=3.14" }
+# Workspace members use `test` to avoid imposing this limit on their test sessions.
 dev = { requires-python = ">=3.14" }
 
 [dependency-groups]

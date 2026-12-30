@@ -287,6 +287,7 @@ impl<'py> PyListMethods<'py> for Bound<'py, PyList> {
     ///     assert_eq!(obj.unwrap().extract::<i32>().unwrap(), 2);
     /// });
     /// ```
+    #[inline]
     fn get_item(&self, index: usize) -> PyResult<Bound<'py, PyAny>> {
         unsafe {
             ffi::compat::PyList_GetItemRef(self.as_ptr(), index as Py_ssize_t)

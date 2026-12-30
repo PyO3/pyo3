@@ -49,6 +49,27 @@ impl PyInt {
     }
 }
 
+impl Bound<'_, PyInt> {
+    /// The value of an `int` which is held in one digit, read from the object without a call.
+    #[inline]
+    pub(crate) fn compact_value(&self) -> Option<isize> {
+        #[cfg(all(
+            Py_3_12,
+            not(Py_LIMITED_API),
+            target_pointer_width = "64",
+            not(any(PyPy, GraalPy))
+        ))]
+        // SAFETY: `self` is an `int`
+        unsafe {
+            let ptr = self.as_ptr().cast();
+            if ffi::PyUnstable_Long_IsCompact(ptr) != 0 {
+                return Some(ffi::PyUnstable_Long_CompactValue(ptr));
+            }
+        }
+        None
+    }
+}
+
 macro_rules! int_compare {
     ($rust_type: ty) => {
         impl PartialEq<$rust_type> for Bound<'_, PyInt> {

@@ -337,6 +337,7 @@ pub trait PyStringMethods<'py>: crate::sealed::Sealed {
 }
 
 impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
+    #[inline]
     fn code_point_len(&self) -> PyResult<usize> {
         let len = cfg_select! {
             // SAFETY: self is a valid str object, and every str is canonical since Python 3.12
@@ -351,10 +352,12 @@ impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
     }
 
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
+    #[inline]
     fn to_str(&self) -> PyResult<&str> {
         self.as_borrowed().to_str()
     }
 
+    #[inline]
     fn to_cow(&self) -> PyResult<Cow<'_, str>> {
         self.as_borrowed().to_cow()
     }
@@ -379,6 +382,7 @@ impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
 
 impl<'a> Borrowed<'a, '_, PyString> {
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
+    #[inline]
     pub(crate) fn to_str(self) -> PyResult<&'a str> {
         // PyUnicode_AsUTF8AndSize only available on limited API starting with 3.10.
         let mut size: ffi::Py_ssize_t = 0;
@@ -393,6 +397,7 @@ impl<'a> Borrowed<'a, '_, PyString> {
         }
     }
 
+    #[inline]
     pub(crate) fn to_cow(self) -> PyResult<Cow<'a, str>> {
         // TODO: this method can probably be deprecated once Python 3.9 support is dropped,
         // because all versions then support the more efficient `to_str`.

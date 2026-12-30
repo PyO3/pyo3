@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import argparse
 import functools
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -43,20 +45,26 @@ PYO3_GUIDE_TARGET = PYO3_TARGET / "guide"
 PYO3_DOCS_TARGET = PYO3_TARGET / "doc"
 FREE_THREADED_BUILD = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
 
+Implementation = Literal["cpython", "pypy", "graalpy"]
+
 
 def uv_sync(
     session: nox.Session,
     groups: Iterable[str] = (),
     packages: Iterable[str] = (),
-    no_install_project=False,
-):
+    no_install_project: bool = False,
+    reinstall_package: str | None = None,
+) -> None:
     cmd = ["uv", "sync", "--locked", "--no-default-groups"]
     cmd.extend([f"--group={g}" for g in groups])
     cmd.extend([f"--package={p}" for p in packages])
     if no_install_project:
         cmd.append("--no-install-project")
+    if reinstall_package:
+        cmd.append(f"--reinstall-package={reinstall_package}")
     session.run_install(
         *cmd,
+        external=True,
         env={
             "UV_PROJECT_ENVIRONMENT": session.virtualenv.location,
             "UV_PYTHON": session.virtualenv.location,
@@ -227,10 +235,22 @@ def test_py(session: nox.Session) -> None:
     for example in glob("pyo3-ffi/examples/*/noxfile.py"):
         _run(session, "nox", "-f", example, external=True)
 
-    for example in glob("examples/*/noxfile.py"):
-        if _is_no_std() and example.startswith("examples/setuptools-rust-starter"):
+    for example in glob("examples/templates/*/noxfile.py"):
+        if _is_no_std() and example.startswith(
+            "examples/templates/setuptools-rust-starter"
+        ):
             continue
-        _run(session, "nox", "-f", example, *extra_args, external=True)
+        # In the repository, use the workspace lockfile. Generated projects
+        # run their own Nox sessions and can create a local lockfile instead.
+        _run(
+            session,
+            "nox",
+            "-f",
+            example,
+            *extra_args,
+            env={"UV_LOCKED": "1"},
+            external=True,
+        )
 
 
 @nox.session(venv_backend="none")
@@ -323,7 +343,7 @@ def clippy(session: nox.Session) -> bool:
 
 @nox.session(name="verify-nostd", venv_backend="none")
 def verify_nostd(session: nox.Sesstion):
-    manifest_path = "examples/maturin-starter-nostd/Cargo.toml"
+    manifest_path = "examples/templates/maturin-starter-nostd/Cargo.toml"
     args = [
         "cargo",
         "build",
@@ -402,12 +422,20 @@ def _clippy(
     session: nox.Session,
     *,
     env: dict[str, str] | None = None,
+    implementation: Implementation | None = None,
     version: tuple[int, int] | None = None,
     free_threaded: bool = FREE_THREADED_BUILD,
 ) -> bool:
     success = True
     env = env or os.environ
+    impl = implementation or platform.python_implementation()
+
     for feature_set in _get_feature_sets(version=version, free_threaded=free_threaded):
+        supports_embedding = impl == "CPython" and (
+            feature_set is None or "abi3t" not in feature_set
+        )
+        exclude = () if supports_embedding else ("--exclude=plugin_example",)
+
         try:
             _run_cargo(
                 session,
@@ -416,6 +444,7 @@ def _clippy(
                 *((f"--features={feature_set}",) if feature_set else ()),
                 "--all-targets",
                 "--workspace",
+                *exclude,
                 "--",
                 "--deny=warnings",
                 env=env,
@@ -427,18 +456,26 @@ def _clippy(
 
 def _clippy_additional_workspaces(session: nox.Session) -> bool:
     # pyo3-benches and pyo3-ffi-check are in isolated workspaces so that their
-    # dependencies do not interact with MSRV
+    # dependencies do not interact with MSRV.
 
     success = True
+
+    target = os.environ.get("CARGO_BUILD_TARGET")
+    native = target is None or _get_rust_default_target() == target
+
     try:
-        _run_cargo(session, "clippy", _BENCHES)
+        env = os.environ.copy()
+        if not native:
+            # in cross-compile we need a Python version for `pyo3-ffi` build script,
+            # this is the simplest way to hack one in
+            env.setdefault("PYO3_CROSS_PYTHON_VERSION", PY_VERSIONS[-1])
+        _run_cargo(session, "clippy", _BENCHES, "--workspace", "--all-targets", env=env)
     except Exception:
         success = False
 
     # Run pyo3-ffi-check only on when not cross-compiling, because it needs to
     # have Python headers to feed to bindgen which gets messy when cross-compiling.
-    target = os.environ.get("CARGO_BUILD_TARGET")
-    if target is None or _get_rust_default_target() == target:
+    if native:
         try:
             _run_cargo(session, "clippy", _FFI_CHECK, "--workspace", "--all-targets")
         except Exception:
@@ -452,14 +489,29 @@ def bench(session: nox.Session) -> bool:
 
 
 @nox.session
-def codspeed(session: nox.Session) -> bool:
-    # rust benchmarks
-    os.chdir(PYO3_DIR / "pyo3-benches")
-    _run_cargo(session, "codspeed", "build")
+def codspeed(session: nox.Session) -> None:
+    codspeed_rust(session)
+    codspeed_python(session)
+
+
+@nox.session(name="codspeed-rust", venv_backend="none")
+def codspeed_rust(session: nox.Session) -> None:
+    session.chdir(PYO3_DIR / "pyo3-benches")
+    _run_cargo(session, "codspeed", "build", *session.posargs)
     _run_cargo(session, "codspeed", "run")
-    # python benchmarks
-    os.chdir(PYO3_DIR / "pytests")
-    uv_sync(session, ["dev"])
+
+
+@nox.session(name="codspeed-python")
+def codspeed_python(session: nox.Session) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--features")
+    args = parser.parse_args(session.posargs)
+
+    session.chdir(PYO3_DIR / "pytests")
+    if args.features:
+        session.env["MATURIN_PEP517_ARGS"] = f"--features={args.features}"
+    # This build can use different Cargo features from the regular test session.
+    uv_sync(session, groups=["test"], reinstall_package="pyo3-pytests")
     session.install("pytest-codspeed")
     _run(session, "pytest", "--codspeed", external=True)
 
@@ -469,11 +521,19 @@ def clippy_all(session: nox.Session) -> None:
     success = True
 
     def _clippy_with_config(
-        *, env: dict[str, str], version: tuple[int, int] | None, free_threaded: bool
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int] | None,
+        free_threaded: bool,
     ) -> None:
         nonlocal success
         success &= _clippy(
-            session, env=env, version=version, free_threaded=free_threaded
+            session,
+            env=env,
+            implementation=implementation,
+            version=version,
+            free_threaded=free_threaded,
         )
 
     _for_all_version_configs(session, _clippy_with_config)
@@ -488,12 +548,21 @@ def check_all(session: nox.Session) -> None:
     success = True
 
     def _check(
-        *, env: dict[str, str], version: tuple[int, int] | None, free_threaded: bool
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int] | None,
+        free_threaded: bool,
     ) -> None:
         nonlocal success
+        impl = implementation or platform.python_implementation()
         for feature_set in _get_feature_sets(
             version=version, free_threaded=free_threaded
         ):
+            supports_embedding = impl == "CPython" and (
+                feature_set is None or "abi3t" not in feature_set
+            )
+            exclude = () if supports_embedding else ("--exclude=plugin_example",)
             try:
                 _run_cargo(
                     session,
@@ -502,6 +571,7 @@ def check_all(session: nox.Session) -> None:
                     *((f"--features={feature_set}",) if feature_set else ()),
                     "--all-targets",
                     "--workspace",
+                    *exclude,
                     env=env,
                 )
             except Exception:
@@ -642,7 +712,9 @@ def test_emscripten(session: nox.Session):
         session,
         "bash",
         "-c",
-        f"source {emsdk_env} && cargo test {' '.join(quote(arg) for arg in session.posargs)}",
+        # FIXME: remove `--lib --tests` once `sMAIN_MODULE=2` above is dropped (this breaks the build for the
+        # `examples`; they are `cdylib` and have `sSIDE_MODULE` set).
+        f"source {emsdk_env} && cargo test --lib --tests {' '.join(quote(arg) for arg in session.posargs)}",
     )
 
 
@@ -757,7 +829,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -771,7 +843,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--features",
         "abi3",
         "--target",
@@ -785,7 +857,7 @@ def test_cross_compilation_windows(session: nox.Session):
         session,
         "build",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-gnu",
         env=env,
@@ -797,7 +869,7 @@ def test_cross_compilation_windows(session: nox.Session):
         "--cross-compiler",
         "clang",
         "--manifest-path",
-        "examples/maturin-starter/Cargo.toml",
+        "examples/templates/maturin-starter/Cargo.toml",
         "--target",
         "x86_64-pc-windows-msvc",
         env=env,
@@ -807,7 +879,7 @@ def test_cross_compilation_windows(session: nox.Session):
 @nox.session(venv_backend="none")
 def docs(session: nox.Session, nightly: bool = False, internal: bool = False) -> None:
     rustdoc_flags = ["-Dwarnings"]
-    toolchain_flags = []
+    toolchain = None
     cargo_flags = []
 
     nightly = nightly or ("nightly" in session.posargs)
@@ -818,7 +890,7 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
 
     if nightly:
         rustdoc_flags.append("--cfg docsrs")
-        toolchain_flags.append("+nightly")
+        toolchain = "nightly"
         cargo_flags.extend(["-Z", "unstable-options", "-Z", "rustdoc-scrape-examples"])
 
     if internal:
@@ -837,7 +909,6 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
     shutil.rmtree(PYO3_DOCS_TARGET, ignore_errors=True)
     _run_cargo(
         session,
-        *toolchain_flags,
         "doc",
         "--lib",
         "--no-default-features",
@@ -845,6 +916,7 @@ def docs(session: nox.Session, nightly: bool = False, internal: bool = False) ->
         "--no-deps",
         "--workspace",
         *cargo_flags,
+        toolchain=toolchain,
     )
 
 
@@ -1343,7 +1415,6 @@ def check_test_features(session: nox.Session) -> None:
 def address_sanitizer(session: nox.Session):
     _run_cargo(
         session,
-        "+nightly",
         "test",
         "--release",
         "-Zbuild-std",
@@ -1355,6 +1426,7 @@ def address_sanitizer(session: nox.Session):
             "RUSTDOCFLAGS": "-Zsanitizer=address",
             "ASAN_OPTIONS": "detect_leaks=0",
         },
+        toolchain="nightly",
     )
 
 
@@ -1411,42 +1483,56 @@ def check_changelog(session: nox.Session):
         print(fragment.name)
 
 
-@nox.session(name="set-msrv-package-versions", venv_backend="none")
-def set_msrv_package_versions(session: nox.Session):
-    projects = (
-        PYO3_DIR,
-        *(Path(p).parent for p in glob("examples/*/Cargo.toml")),
-        *(Path(p).parent for p in glob("pyo3-ffi/examples/*/Cargo.toml")),
-    )
+@nox.session(name="use-msrv-lockfile", venv_backend="none")
+def use_msrv_lockfile(session: nox.Session):
+    shutil.copyfile(PYO3_DIR / "Cargo.msrv.lock", PYO3_DIR / "Cargo.lock")
 
-    # run cargo update first to ensure that everything is at highest
-    # possible version, so that this matches what CI will resolve to.
-    for project in projects:
+
+@nox.session(name="update-msrv-lockfiles", venv_backend="none")
+def update_msrv_lockfiles(session: nox.Session):
+    lockfile = PYO3_DIR / "Cargo.lock"
+    snapshot = PYO3_DIR / "Cargo.msrv.lock"
+    original = lockfile.read_bytes() if lockfile.exists() else None
+    env = {"CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS": "fallback"}
+    try:
+        if snapshot.exists():
+            shutil.copyfile(snapshot, lockfile)
+        else:
+            lockfile.unlink(missing_ok=True)
+        _run_cargo(session, "update", env=env, locked=False)
+        # inventory 0.3.26 emits unexpected_cfgs at call sites on Rust < 1.98.
         _run_cargo(
             session,
             "update",
-            f"--manifest-path={project}/Cargo.toml",
-            env=os.environ | {"CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS": "fallback"},
+            "-p",
+            "inventory",
+            "--precise",
+            "0.3.25",
+            env=env,
+            locked=False,
         )
-
-        # As a smoke test, cargo metadata solves all dependencies, so
-        # will break if any crates rely on cargo features not
-        # supported on MSRV
-        _run_cargo(
-            session,
-            "metadata",
-            f"--manifest-path={project}/Cargo.toml",
-            silent=True,
-        )
+        shutil.copyfile(lockfile, snapshot)
+    finally:
+        if original is None:
+            lockfile.unlink(missing_ok=True)
+        else:
+            lockfile.write_bytes(original)
 
 
 @nox.session(name="ffi-check")
 def ffi_check(session: nox.Session):
+    env = os.environ.copy()
+    if sys.platform == "win32" and sys.implementation.name == "graalpy":
+        import __graalpython__
+
+        # GraalPy's `python-native.dll` is in a separate directory to the regular `libdir`
+        env["PATH"] = os.pathsep.join((__graalpython__.capi_home, env.get("PATH", "")))
+
     # on windows, missing symbols are reported best at link time against a
     # proper import library, so running with raw dylib disabled gets the best
     # feedback. Exercise both paths.
-    no_raw_dylib_env = {**os.environ, "PYO3_USE_RAW_DYLIB": "0"}
-    raw_dylib_env = {**os.environ, "PYO3_USE_RAW_DYLIB": "1"}
+    no_raw_dylib_env = {**env, "PYO3_USE_RAW_DYLIB": "0"}
+    raw_dylib_env = {**env, "PYO3_USE_RAW_DYLIB": "1"}
     if sys.platform == "win32":
         # only relevant to run this on windows; the env var is ignored on
         # other platforms
@@ -1504,9 +1590,9 @@ def test_version_limits(session: nox.Session):
         # or if abi3 is explicitly requested
         _run_cargo(session, "check", "--features=pyo3/abi3", env=env)
 
-        # we only support 3.11 PyPy
-        assert "3.10" not in PYPY_VERSIONS
-        config_file.set("PyPy", "3.10")
+        # we only support 3.12 PyPy
+        assert "3.11" not in PYPY_VERSIONS
+        config_file.set("PyPy", "3.11")
         _run_cargo(session, "check", env=env, expect_error=True)
 
         # 3.13t is no longer supported
@@ -1878,7 +1964,7 @@ def update_ui_tests(session: nox.Session):
 def test_introspection(session: nox.Session):
     with tempfile.TemporaryDirectory() as stub_dir:
         uv_sync(
-            session, groups=["dev"], packages=["pyo3_pytests"], no_install_project=True
+            session, groups=["test"], packages=["pyo3-pytests"], no_install_project=True
         )
         session.install("maturin")
         session.install("ruff")
@@ -2161,13 +2247,22 @@ def _run(session: nox.Session, *args: str, **kwargs: Any) -> None:
 
 
 def _run_cargo(
-    session: nox.Session, *args: str, expect_error: bool = False, **kwargs: Any
+    session: nox.Session,
+    *args: str,
+    expect_error: bool = False,
+    toolchain: str | None = None,
+    locked: bool = True,
+    **kwargs: Any,
 ) -> None:
     if expect_error:
         if "success_codes" in kwargs:
             raise ValueError("expect_error overrides success_codes")
         kwargs["success_codes"] = [101]
-    _run(session, "cargo", *args, **kwargs, external=True)
+
+    toolchain_arg = (f"+{toolchain}",) if toolchain else ()
+    locked_arg = ("--locked",) if locked else ()
+
+    _run(session, "cargo", *toolchain_arg, *locked_arg, *args, **kwargs, external=True)
 
 
 def _run_cargo_test(
@@ -2178,13 +2273,13 @@ def _run_cargo_test(
     env: dict[str, str] | None = None,
     extra_flags: list[str] | None = None,
 ) -> None:
-    command = ["cargo"]
+    command = []
     if "careful" in session.posargs:
         # do explicit setup so failures in setup can be seen
         _run_cargo(session, "careful", "setup")
         command.append("careful")
 
-    command.extend(("test", "--no-fail-fast", "--locked"))
+    command.extend(("test", "--no-fail-fast"))
 
     if "release" in session.posargs:
         command.append("--release")
@@ -2206,12 +2301,17 @@ def _run_cargo_test(
             path = test_env.get("PATH", os.environ.get("PATH", ""))
             test_env["PATH"] = os.pathsep.join((str(abi3t_compat), path))
 
-    _run(session, *command, external=True, env=test_env)
+    _run_cargo(session, *command, env=test_env)
 
 
 class Job(Protocol):
     def __call__(
-        self, *, env: dict[str, str], version: tuple[int, int], free_threaded: bool
+        self,
+        *,
+        env: dict[str, str],
+        implementation: Implementation,
+        version: tuple[int, int],
+        free_threaded: bool,
     ) -> None: ...
 
 
@@ -2225,7 +2325,12 @@ def _for_all_version_configs(session: nox.Session, job: Job) -> None:
             config_file.set(implementation, version)
             major_minor = tuple[int, int](map(int, version.strip("t").split(".")))
             free_threaded = version.endswith("t")
-            job(env=env, version=major_minor, free_threaded=free_threaded)
+            job(
+                env=env,
+                implementation=implementation,
+                version=major_minor,
+                free_threaded=free_threaded,
+            )
 
         for version in PY_VERSIONS:
             _job_with_config("CPython", version)

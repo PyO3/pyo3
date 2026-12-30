@@ -13,6 +13,7 @@ experimental-inspect = ["pyo3/experimental-inspect"]
 
 [dependencies]
 pyo3.path = "../"
+rayon = "1.6.1"
 
 [build-dependencies]
 pyo3-build-config = { path = "../pyo3-build-config" }

@@ -1,3 +1,5 @@
+#![cfg(all(Py_3_12, not(any(PyPy, GraalPy, Py_LIMITED_API))))]
+
 use core::ffi::CStr;
 use core::ptr;
 use std::thread;
@@ -5,7 +7,7 @@ use std::thread;
 use pyo3_ffi::*;
 use sequential::PyInit_sequential;
 
-static COMMAND: &'static CStr = c"
+static COMMAND: &CStr = c"
 from sequential import Id
 
 s = sum(int(Id()) for _ in range(12))

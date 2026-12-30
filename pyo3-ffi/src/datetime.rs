@@ -815,19 +815,19 @@ pub unsafe fn PyTimeZone_FromOffsetAndName(
     ((*PyDateTimeAPI()).TimeZone_FromTimeZone)(offset, name)
 }
 
-#[cfg(not(PyPy))]
+#[cfg(any(not(PyPy), PyPy_8_1_2))]
 pub unsafe fn PyDateTime_FromTimestamp(args: *mut PyObject) -> *mut PyObject {
     let f = (*PyDateTimeAPI()).DateTime_FromTimestamp;
     f((*PyDateTimeAPI()).DateTimeType, args, core::ptr::null_mut())
 }
 
-#[cfg(not(PyPy))]
+#[cfg(any(not(PyPy), PyPy_8_1_2))]
 pub unsafe fn PyDate_FromTimestamp(args: *mut PyObject) -> *mut PyObject {
     let f = (*PyDateTimeAPI()).Date_FromTimestamp;
     f((*PyDateTimeAPI()).DateType, args)
 }
 
-#[cfg(PyPy)]
+#[cfg(all(PyPy, not(PyPy_8_1_2)))]
 extern_libpython! {
     #[link_name = "PyPyDate_FromTimestamp"]
     pub fn PyDate_FromTimestamp(args: *mut PyObject) -> *mut PyObject;
