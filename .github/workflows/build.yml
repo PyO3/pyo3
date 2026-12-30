@@ -28,6 +28,9 @@ on:
       verbose:
         type: boolean
         default: false
+      cache-warmup:
+        type: boolean
+        default: false
 
 env:
   UV_LOCKED: 1
@@ -42,7 +45,7 @@ jobs:
     continue-on-error: ${{ endsWith(inputs.python-version, '-dev') || contains(fromJSON('["beta", "nightly"]'), inputs.rust) }}
     runs-on: ${{ inputs.os }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.sha }}
@@ -50,14 +53,14 @@ jobs:
       # installs using setup-python do not work for arm macOS 3.9 and below
       - if: ${{ !(inputs.os == 'macos-latest' && contains(fromJSON('["3.9"]'), inputs.python-version) && inputs.python-architecture == 'x64') }}
         name: Set up Python ${{ inputs.python-version }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ inputs.python-version }}
           architecture: ${{ inputs.python-architecture }}
           check-latest: true
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           # workaround for the above, only available for 3.9
           python-version: ${{ inputs.os == 'macos-latest' && contains(fromJSON('["3.9"]'), inputs.python-version) && inputs.python-architecture == 'x64' && format('cpython-{0}-macos-x86-64', inputs.python-version) || '' }}
@@ -82,24 +85,28 @@ jobs:
         run: |
           echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> $GITHUB_ENV
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@v2.9.3
+        id: rust-cache
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
+          workspaces: |
+            .
+            pyo3-ffi-check
 
       - if: inputs.os == 'ubuntu-latest'
         name: Prepare LD_LIBRARY_PATH (Ubuntu only)
         run: echo LD_LIBRARY_PATH=${pythonLocation}/lib >> $GITHUB_ENV
 
       - if: inputs.rust == inputs.MSRV
-        name: Prepare MSRV package versions
-        run: uv run --isolated --only-group nox nox -s set-msrv-package-versions
+        name: Use MSRV lockfile
+        run: uv run --isolated --only-group nox nox -s use-msrv-lockfile
 
       - if: inputs.rust != 'stable'
         name: Ignore changed error messages for ui tests (still run for coverage)
         run: echo "UI_TEST=ignore" >> "$GITHUB_ENV"
 
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        if: ${{ inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy') }}
+      - uses: dorny/paths-filter@v4.0.3
+        if: ${{ inputs.rust == 'stable' && !inputs.cache-warmup }}
         id: ffi-changes
         with:
           base: ${{ github.event.merge_group.base_ref }}
@@ -112,12 +119,25 @@ jobs:
               - '.github/workflows/build.yml'
 
       - name: Run pyo3-ffi-check
-        # TODO: investigate graalpy failures
-        if: ${{ endsWith(inputs.python-version, '-dev') || (steps.ffi-changes.outputs.changed == 'true' && inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy')) }}
+        if: >-
+          ${{
+            endsWith(inputs.python-version, '-dev') ||
+            (inputs.rust == 'stable' && (
+              (inputs.cache-warmup && steps.rust-cache.outputs.cache-hit != 'true') ||
+              (!inputs.cache-warmup && steps.ffi-changes.outputs.changed == 'true')
+            ))
+          }}
         run: uv run --isolated --only-group nox nox -s ffi-check
 
       - uses: $/.github/actions/prepare-coverage
         if: ${{ inputs.os != 'windows-11-arm' }} # https://github.com/rust-lang/rust/issues/150123
+
+      # The idea is to prevent any unwanted dependencies from entering the build
+      - name: Fetch locked dependencies for offline builds
+        shell: bash
+        run: |
+          cargo fetch --locked
+          echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
 
       - name: Build docs
         run: uv run --isolated --only-group nox nox -s docs

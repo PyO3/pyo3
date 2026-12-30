@@ -1,7 +1,7 @@
 use crate::{Py_IS_TYPE, PyObject};
 use core::ffi::c_int;
 
-#[cfg(all(not(any(PyPy, GraalPy)), not(Py_3_10)))]
+#[cfg(not(any(GraalPy, Py_3_10)))]
 #[repr(C)]
 pub struct PyFunctionObject {
     pub ob_base: PyObject,
@@ -54,12 +54,12 @@ pub struct PyFunctionObject {
 }
 
 #[cfg(GraalPy)]
+#[repr(C)]
 pub struct PyFunctionObject {
     pub ob_base: PyObject,
 }
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyFunction_Type")]
     pub static mut PyFunction_Type: crate::PyTypeObject;
 }
 
@@ -143,9 +143,7 @@ pub unsafe fn PyFunction_GET_ANNOTATIONS(func: *mut PyObject) -> *mut PyObject {
 }
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyClassMethod_Type")]
     pub static mut PyClassMethod_Type: crate::PyTypeObject;
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyStaticMethod_Type")]
     pub static mut PyStaticMethod_Type: crate::PyTypeObject;
 
     #[cfg_attr(PyPy, link_name = "PyPyClassMethod_New")]

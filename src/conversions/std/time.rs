@@ -2,11 +2,9 @@ use crate::conversion::IntoPyObject;
 #[cfg(wip_feature_std)]
 use crate::exceptions::PyOverflowError;
 use crate::exceptions::PyValueError;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 #[cfg(wip_feature_std)]
 use crate::sync::PyOnceLock;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::PyDelta;
 use crate::types::PyDeltaAccess;
@@ -26,7 +24,6 @@ const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 impl FromPyObject<'_, '_> for Duration {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDelta::TYPE_HINT;
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -54,7 +51,6 @@ impl<'py> IntoPyObject<'py> for Duration {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDelta::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -77,7 +73,6 @@ impl<'py> IntoPyObject<'py> for &Duration {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = Duration::OUTPUT_TYPE;
 
     #[inline]
@@ -96,7 +91,6 @@ impl<'py> IntoPyObject<'py> for &Duration {
 impl FromPyObject<'_, '_> for SystemTime {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -115,7 +109,6 @@ impl<'py> IntoPyObject<'py> for SystemTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyDateTime::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -134,7 +127,6 @@ impl<'py> IntoPyObject<'py> for &SystemTime {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = SystemTime::OUTPUT_TYPE;
 
     #[inline]

@@ -73,6 +73,8 @@ pub struct PyWrapperDescrObject {
     pub d_common: PyDescrObject,
     pub d_base: *mut wrapperbase,
     pub d_wrapped: *mut c_void,
+    #[cfg(Py_3_16)]
+    pub vectorcall: Option<crate::vectorcallfunc>,
 }
 
 // skipped _PyMethodWrapper_Type

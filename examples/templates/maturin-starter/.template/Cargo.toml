@@ -1,0 +1,15 @@
+[package]
+authors = ["{{authors}}"]
+name = "{{project-name}}"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "maturin_starter"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = "{{PYO3_VERSION}}"
+
+[features]
+abi3 = ["pyo3/abi3-py39"]

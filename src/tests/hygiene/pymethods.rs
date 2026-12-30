@@ -577,3 +577,21 @@ impl NewReturnsNamedLifetime {
         crate::Bound::new(py, Self)
     }
 }
+
+#[crate::pyclass(crate = "crate")]
+struct WithInit;
+
+macro_rules! methods {
+    ($method:item) => {
+        #[crate::pymethods(crate = "crate")]
+        impl WithInit {
+            $method
+        }
+    };
+}
+
+methods! {
+    fn __init__(&mut self) -> crate::PyResult<()> {
+        ::core::result::Result::Ok(())
+    }
+}

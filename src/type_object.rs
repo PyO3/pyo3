@@ -1,7 +1,6 @@
 //! Python type object information
 
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::types::{PyAny, PyType};
 use crate::{Bound, Python, ffi};
@@ -42,22 +41,7 @@ pub trait PySizedLayout<T>: PyLayout<T> + Sized {}
 ///
 /// `is_exact_type_of` must only return true for objects whose type is exactly `Self`.
 pub unsafe trait PyTypeInfo: Sized {
-    /// Class name.
-    #[deprecated(
-        since = "0.28.0",
-        note = "prefer using `::type_object(py).name()` to get the correct runtime value"
-    )]
-    const NAME: &'static str;
-
-    /// Module name, if any.
-    #[deprecated(
-        since = "0.28.0",
-        note = "prefer using `::type_object(py).module()` to get the correct runtime value"
-    )]
-    const MODULE: Option<&'static str>;
-
     /// Provides the full python type as a type hint.
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = type_hint_identifier!("_typeshed", "Incomplete");
 
     /// Returns the PyTypeObject instance for this type.
@@ -104,7 +88,6 @@ pub unsafe trait PyTypeInfo: Sized {
 /// true for objects which can safely be treated as Python instances of `Self`.
 pub unsafe trait PyTypeCheck {
     /// Provides the full python type of the allowed values as a Python type hint.
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr;
 
     /// Checks if `object` is an instance of `Self`, which may include a subtype.
@@ -123,7 +106,6 @@ unsafe impl<T> PyTypeCheck for T
 where
     T: PyTypeInfo,
 {
-    #[cfg(feature = "experimental-inspect")]
     const TYPE_HINT: PyStaticExpr = <T as PyTypeInfo>::TYPE_HINT;
 
     #[inline]

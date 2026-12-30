@@ -21,12 +21,13 @@ use std::fmt::Write;
 use std::hash::{Hash, Hasher};
 use std::mem::take;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use syn::{Attribute, Ident, Type, TypePath};
+use syn::{Attribute, Ident, Type};
 
 static GLOBAL_COUNTER_FOR_UNIQUE_NAMES: AtomicUsize = AtomicUsize::new(0);
 
 pub fn module_introspection_code<'a>(
     pyo3_crate_path: &PyO3CratePath,
+    id: &str,
     name: &str,
     members: impl IntoIterator<Item = &'a Ident>,
     members_cfg_attrs: impl IntoIterator<Item = &'a Vec<Attribute>>,
@@ -35,7 +36,7 @@ pub fn module_introspection_code<'a>(
 ) -> TokenStream {
     let mut desc = BTreeMap::from([
         ("type", IntrospectionNode::String("module".into())),
-        ("id", IntrospectionNode::IntrospectionId(None)),
+        ("id", IntrospectionNode::String(id.into())),
         ("name", IntrospectionNode::String(name.into())),
         (
             "members",
@@ -44,7 +45,7 @@ pub fn module_introspection_code<'a>(
                     .into_iter()
                     .zip(members_cfg_attrs)
                     .map(|(member, attributes)| AttributedIntrospectionNode {
-                        node: IntrospectionNode::IntrospectionId(Some(ident_to_type(member))),
+                        node: IntrospectionNode::id_of(member),
                         attributes,
                     })
                     .collect(),
@@ -58,9 +59,11 @@ pub fn module_introspection_code<'a>(
     IntrospectionNode::Map(desc).emit(pyo3_crate_path)
 }
 
+#[expect(clippy::too_many_arguments)]
 pub fn class_introspection_code(
     pyo3_crate_path: &PyO3CratePath,
     ident: &Ident,
+    id: &str,
     name: &str,
     extends: Option<PyExpr>,
     is_final: bool,
@@ -69,10 +72,7 @@ pub fn class_introspection_code(
 ) -> TokenStream {
     let mut desc = BTreeMap::from([
         ("type", IntrospectionNode::String("class".into())),
-        (
-            "id",
-            IntrospectionNode::IntrospectionId(Some(ident_to_type(ident))),
-        ),
+        ("id", IntrospectionNode::String(id.into())),
         ("name", IntrospectionNode::String(name.into())),
     ]);
     if let Some(extends) = extends {
@@ -101,12 +101,63 @@ pub fn class_introspection_code(
         },
     );
     if let Some(parent) = parent {
-        desc.insert(
-            "parent",
-            IntrospectionNode::IntrospectionId(Some(Cow::Borrowed(parent))),
-        );
+        desc.insert("parent", IntrospectionNode::id_of(parent));
     }
     if let Some(doc) = &doc {
+        desc.insert("doc", IntrospectionNode::Doc(doc));
+    }
+    IntrospectionNode::Map(desc).emit(pyo3_crate_path)
+}
+
+/// A method of a protocol declared with `pyprotocol!`
+pub struct ProtocolMethod<'a> {
+    pub name: String,
+    pub signature: FunctionSignature<'a>,
+    pub returns: PyExpr,
+    pub doc: Option<PythonDoc>,
+}
+
+/// A `typing.Protocol` class declared with `pyprotocol!`, with its methods
+///
+/// It only exists in the stubs, and the stub generator picks the module it goes in, since the
+/// protocol may be declared in a library crate that can't know the modules.
+pub fn protocol_introspection_code(
+    pyo3_crate_path: &PyO3CratePath,
+    ident: &Ident,
+    name: &str,
+    doc: Option<&PythonDoc>,
+    methods: &[ProtocolMethod<'_>],
+) -> TokenStream {
+    let mut desc = BTreeMap::from([
+        ("type", IntrospectionNode::String("protocol".into())),
+        ("id", IntrospectionNode::id_of(ident)),
+        ("name", IntrospectionNode::String(name.into())),
+        (
+            "body",
+            IntrospectionNode::List(
+                methods
+                    .iter()
+                    .map(|method| {
+                        function_introspection_data(
+                            None,
+                            &method.name,
+                            &method.signature,
+                            Some("self"),
+                            method.returns.clone(),
+                            std::iter::empty(),
+                            false,
+                            false,
+                            method.doc.as_ref(),
+                            // The protocol chunk contains its methods
+                            None,
+                        )
+                        .into()
+                    })
+                    .collect(),
+            ),
+        ),
+    ]);
+    if let Some(doc) = doc {
         desc.insert("doc", IntrospectionNode::Doc(doc));
     }
     IntrospectionNode::Map(desc).emit(pyo3_crate_path)
@@ -115,7 +166,7 @@ pub fn class_introspection_code(
 #[expect(clippy::too_many_arguments)]
 pub fn function_introspection_code(
     pyo3_crate_path: &PyO3CratePath,
-    ident: Option<&Ident>,
+    id: Option<&str>,
     name: &str,
     signature: &FunctionSignature<'_>,
     first_argument: Option<&'static str>,
@@ -126,6 +177,34 @@ pub fn function_introspection_code(
     doc: Option<&PythonDoc>,
     parent: Option<&Type>,
 ) -> TokenStream {
+    function_introspection_data(
+        id,
+        name,
+        signature,
+        first_argument,
+        returns,
+        decorators,
+        is_async,
+        is_returning_not_implemented_on_extraction_error,
+        doc,
+        parent,
+    )
+    .emit(pyo3_crate_path)
+}
+
+#[expect(clippy::too_many_arguments)]
+fn function_introspection_data<'a>(
+    id: Option<&'a str>,
+    name: &'a str,
+    signature: &'a FunctionSignature<'a>,
+    first_argument: Option<&'static str>,
+    returns: PyExpr,
+    decorators: impl IntoIterator<Item = PyExpr>,
+    is_async: bool,
+    is_returning_not_implemented_on_extraction_error: bool,
+    doc: Option<&'a PythonDoc>,
+    parent: Option<&'a Type>,
+) -> IntrospectionNode<'a> {
     let mut desc = BTreeMap::from([
         ("type", IntrospectionNode::String("function".into())),
         ("name", IntrospectionNode::String(name.into())),
@@ -154,11 +233,8 @@ pub fn function_introspection_code(
     if is_async {
         desc.insert("async", IntrospectionNode::Bool(true));
     }
-    if let Some(ident) = ident {
-        desc.insert(
-            "id",
-            IntrospectionNode::IntrospectionId(Some(ident_to_type(ident))),
-        );
+    if let Some(id) = id {
+        desc.insert("id", IntrospectionNode::String(id.into()));
     }
     let decorators = decorators.into_iter().map(|d| d.into()).collect::<Vec<_>>();
     if !decorators.is_empty() {
@@ -168,12 +244,9 @@ pub fn function_introspection_code(
         desc.insert("doc", IntrospectionNode::Doc(doc));
     }
     if let Some(parent) = parent {
-        desc.insert(
-            "parent",
-            IntrospectionNode::IntrospectionId(Some(Cow::Borrowed(parent))),
-        );
+        desc.insert("parent", IntrospectionNode::id_of(parent));
     }
-    IntrospectionNode::Map(desc).emit(pyo3_crate_path)
+    IntrospectionNode::Map(desc)
 }
 
 pub fn attribute_introspection_code(
@@ -190,7 +263,12 @@ pub fn attribute_introspection_code(
         ("name", IntrospectionNode::String(name.into())),
         (
             "parent",
-            IntrospectionNode::IntrospectionId(parent.map(Cow::Borrowed)),
+            if let Some(parent) = parent {
+                IntrospectionNode::id_of(parent)
+            } else {
+                // The `_PYO3_INTROSPECTION_ID` of the module the attribute is defined in
+                IntrospectionNode::IntrospectionId(quote! { _PYO3_INTROSPECTION_ID })
+            },
         ),
     ]);
     if value == PyExpr::ellipsis() {
@@ -362,8 +440,9 @@ fn argument_introspection_data<'a>(
 enum IntrospectionNode<'a> {
     String(Cow<'a, str>),
     Bool(bool),
-    IntrospectionId(Option<Cow<'a, Type>>),
-    TypeHint(Cow<'a, PyExpr>),
+    /// An expression evaluating to the `&'static str` id of another introspection element
+    IntrospectionId(TokenStream),
+    TypeHint(Box<PyExpr>),
     Doc(&'a PythonDoc),
     Map(BTreeMap<&'static str, IntrospectionNode<'a>>),
     List(Vec<AttributedIntrospectionNode<'a>>),
@@ -376,6 +455,11 @@ enum IntrospectionNode<'a> {
 }
 
 impl IntrospectionNode<'_> {
+    /// The id of the element whose `_PYO3_INTROSPECTION_ID` is an associated constant of `ty`
+    fn id_of(ty: impl ToTokens) -> Self {
+        Self::IntrospectionId(quote! { #ty::_PYO3_INTROSPECTION_ID })
+    }
+
     fn emit(self, pyo3_crate_path: &PyO3CratePath) -> TokenStream {
         let mut content = ConcatenationBuilder::default();
         self.add_to_serialization(&mut content, pyo3_crate_path);
@@ -401,13 +485,9 @@ impl IntrospectionNode<'_> {
                 content.push_str_to_escape(&string);
             }
             Self::Bool(value) => content.push_str(if value { "true" } else { "false" }),
-            Self::IntrospectionId(ident) => {
+            Self::IntrospectionId(id) => {
                 content.push_str("\"");
-                content.push_tokens(if let Some(ident) = ident {
-                    quote! { #ident::_PYO3_INTROSPECTION_ID.as_bytes() }
-                } else {
-                    quote! { _PYO3_INTROSPECTION_ID.as_bytes() }
-                });
+                content.push_tokens(quote! { #id.as_bytes() });
                 content.push_str("\"");
             }
             Self::TypeHint(hint) => {
@@ -501,7 +581,7 @@ impl IntrospectionNode<'_> {
 
 impl From<PyExpr> for IntrospectionNode<'static> {
     fn from(element: PyExpr) -> Self {
-        Self::TypeHint(Cow::Owned(element))
+        Self::TypeHint(Box::new(element))
     }
 }
 
@@ -611,6 +691,7 @@ impl ConcatenationBuilder {
                 const PIECES_LEN: usize = #pyo3_crate_path::impl_::concat::combined_len(PIECES);
                 #[used]
                 #[unsafe(no_mangle)]
+                #[cfg_attr(target_family = "wasm", unsafe(link_section = "PYO3_INTROSPECTION_1"))]
                 static #ident: #pyo3_crate_path::impl_::introspection::SerializedIntrospectionFragment<PIECES_LEN> = #pyo3_crate_path::impl_::introspection::SerializedIntrospectionFragment {
                     length: PIECES_LEN as u32,
                     fragment: #pyo3_crate_path::impl_::concat::combine_to_array::<PIECES_LEN>(PIECES)
@@ -634,9 +715,16 @@ impl ToTokens for ConcatenationBuilderElement {
     }
 }
 
-/// Generates a new unique identifier for linking introspection objects together
-pub fn introspection_id_const() -> TokenStream {
-    let id = unique_element_id().to_string();
+/// Generates a new unique identifier for linking introspection objects together.
+///
+/// It never needs JSON escaping, so it can be passed as an `id: &str` to the `*_introspection_code`
+/// functions.
+pub fn new_introspection_id() -> String {
+    unique_element_id().to_string()
+}
+
+/// The constant other introspection objects use to refer to the object with the given `id`
+pub fn introspection_id_const(id: &str) -> TokenStream {
     quote! {
         #[doc(hidden)]
         pub const _PYO3_INTROSPECTION_ID: &'static str = #id;
@@ -650,14 +738,6 @@ pub fn unique_element_id() -> u64 {
         .fetch_add(1, Ordering::Relaxed)
         .hash(&mut hasher); // If there are multiple elements in the same call site
     hasher.finish()
-}
-
-fn ident_to_type(ident: &Ident) -> Cow<'static, Type> {
-    Cow::Owned(Type::Path(TypePath {
-        attrs: Vec::new(),
-        path: ident.clone().into(),
-        qself: None,
-    }))
 }
 
 fn escape_json_string(value: &str) -> String {

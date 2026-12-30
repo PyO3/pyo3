@@ -95,6 +95,8 @@ fn module_stubs(module: &Module, parents: &[&str]) -> String {
         ));
     }
 
+    let dunder_all = dunder_all_stubs(module, &imports);
+
     let mut final_elements = Vec::new();
     if let Some(docstring) = &module.docstring {
         let mut buffer = String::new();
@@ -102,19 +104,21 @@ fn module_stubs(module: &Module, parents: &[&str]) -> String {
         final_elements.push(buffer);
     }
     final_elements.extend(imports.imports);
+    final_elements.extend(dunder_all);
     final_elements.extend(elements);
 
     let mut output = String::new();
 
-    // We insert two line jumps (i.e. empty strings) only above and below multiple line elements (classes with methods, functions with decorators)
+    // We insert two line jumps (i.e. empty strings) only above and below multiple line elements
+    // (classes with methods, functions with decorators) and the `__all__` declaration
     for element in final_elements {
-        let is_multiline = element.contains('\n');
-        if is_multiline && !output.is_empty() && !output.ends_with("\n\n") {
+        let needs_empty_lines = element.contains('\n') || element.starts_with("__all__");
+        if needs_empty_lines && !output.is_empty() && !output.ends_with("\n\n") {
             output.push('\n');
         }
         output.push_str(&element);
         output.push('\n');
-        if is_multiline {
+        if needs_empty_lines {
             output.push('\n');
         }
     }
@@ -126,7 +130,66 @@ fn module_stubs(module: &Module, parents: &[&str]) -> String {
     output
 }
 
+/// Generates the `__all__` declaration of a module, if we are able to write an accurate one.
+///
+/// `PyModuleMethods::add` appends every name it adds to the module `__all__`, so any `#[pymodule]`
+/// with at least one member has one at runtime. Incomplete modules are skipped: we do not know all
+/// of their members, and a partial `__all__` would hide names that do exist at runtime.
+fn dunder_all_stubs(module: &Module, imports: &Imports) -> Option<String> {
+    if module.incomplete {
+        return None;
+    }
+    if module.attributes.iter().any(|a| a.name == "__all__") {
+        // The introspection data carries an explicit `__all__`, it is more accurate than ours
+        return None;
+    }
+    // `@typing.type_check_only` classes only exist in the stubs, so they are not in it at runtime
+    let classes = module
+        .classes
+        .iter()
+        .filter(|c| !is_type_check_only(c))
+        .collect::<Vec<_>>();
+    let member_count =
+        module.attributes.len() + classes.len() + module.functions.len() + module.modules.len();
+    if member_count == 0 {
+        // Nothing was ever added to the module, so it has no `__all__` at runtime either
+        return None;
+    }
+
+    // Each of these lists is already sorted by name, so listing them in the order the stub declares
+    // them keeps the output stable.
+    let mut elts = Vec::with_capacity(member_count);
+    elts.extend(
+        module
+            .attributes
+            .iter()
+            .map(|a| &a.name)
+            .chain(classes.iter().map(|c| &c.name))
+            .chain(module.functions.iter().map(|f| &f.name))
+            .chain(module.modules.iter().map(|m| &m.name))
+            .map(|name| Expr::Constant {
+                value: Constant::Str(name.clone()),
+            }),
+    );
+
+    let mut buffer = "__all__ = ".to_string();
+    imports.serialize_expr(&Expr::List { elts }, &mut buffer);
+    Some(buffer)
+}
+
+fn is_type_check_only(class: &Class) -> bool {
+    class.decorators.iter().any(|decorator| {
+        matches!(
+            decorator,
+            Expr::Attribute { value, attr }
+                if attr == "type_check_only"
+                    && matches!(&**value, Expr::Name { id } if id == "typing")
+        )
+    })
+}
+
 fn class_stubs(class: &Class, imports: &Imports) -> String {
+    let methods = emitted_methods(class).collect::<Vec<_>>();
     let mut buffer = String::new();
     for decorator in &class.decorators {
         buffer.push('@');
@@ -147,7 +210,7 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
     }
     buffer.push(':');
     if class.docstring.is_none()
-        && class.methods.is_empty()
+        && methods.is_empty()
         && class.attributes.is_empty()
         && class.inner_classes.is_empty()
     {
@@ -161,7 +224,7 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
         buffer.push_str("\n    ");
         push_indented(&mut buffer, "    ", &attribute_stubs(attribute, imports));
     }
-    for method in &class.methods {
+    for method in methods {
         // We do the indentation
         buffer.push_str("\n    ");
         push_indented(
@@ -176,6 +239,49 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
         push_indented(&mut buffer, "    ", &class_stubs(inner_class, imports));
     }
     buffer
+}
+
+/// The methods to write in the class stub
+fn emitted_methods(class: &Class) -> impl Iterator<Item = &Function> {
+    class
+        .methods
+        .iter()
+        .filter(|method| !is_redundant_object_method(method))
+}
+
+/// `__str__` and `__repr__` with the exact same signature as their `object` counterpart are
+/// inherited from `object` by every class, so declaring them again is redundant (ruff `PYI029`).
+///
+/// Methods with a docstring are kept to not lose documentation.
+fn is_redundant_object_method(method: &Function) -> bool {
+    let Arguments {
+        positional_only_arguments,
+        arguments,
+        vararg,
+        keyword_only_arguments,
+        kwarg,
+    } = &method.arguments;
+    matches!(method.name.as_str(), "__str__" | "__repr__")
+        && method.decorators.is_empty()
+        && !method.is_async
+        && method.docstring.is_none()
+        && matches!(
+            positional_only_arguments.as_slice(),
+            [Argument {
+                annotation: None,
+                default_value: None,
+                ..
+            }]
+        )
+        && arguments.is_empty()
+        && vararg.is_none()
+        && keyword_only_arguments.is_empty()
+        && kwarg.is_none()
+        && matches!(
+            &method.returns,
+            Some(Expr::Attribute { value, attr })
+                if attr == "str" && matches!(&**value, Expr::Name { id } if id == "builtins")
+        )
 }
 
 fn function_stubs(function: &Function, imports: &Imports, class_name: Option<&str>) -> String {
@@ -625,7 +731,7 @@ impl ReferencedNames {
         for decorator in &class.decorators {
             self.walk_expr(decorator);
         }
-        for method in &class.methods {
+        for method in emitted_methods(class) {
             self.walk_function(method);
         }
         for attr in &class.attributes {
@@ -992,10 +1098,8 @@ mod tests {
         assert_eq!(output, "dict[A, (A3.C, A3.D, B, A2, int, int2, float)]");
     }
 
-    /// A submodule is an attribute of its parent at runtime, so the parent stub must re-export it.
-    #[test]
-    fn submodules_are_re_exported_by_their_parent() {
-        let submodule = |name: &str| Module {
+    fn empty_module(name: &str) -> Module {
+        Module {
             name: name.into(),
             modules: Vec::new(),
             classes: Vec::new(),
@@ -1003,10 +1107,15 @@ mod tests {
             attributes: Vec::new(),
             incomplete: false,
             docstring: None,
-        };
+        }
+    }
+
+    /// A submodule is an attribute of its parent at runtime, so the parent stub must re-export it.
+    #[test]
+    fn submodules_are_re_exported_by_their_parent() {
         let module = Module {
             name: "foo".into(),
-            modules: vec![submodule("zulu"), submodule("alpha")],
+            modules: vec![empty_module("zulu"), empty_module("alpha")],
             classes: Vec::new(),
             functions: Vec::new(),
             attributes: Vec::new(),
@@ -1015,10 +1124,114 @@ mod tests {
         };
         assert_eq!(
             module_stubs(&module, &[]),
-            "from . import alpha as alpha, zulu as zulu\n"
+            "from . import alpha as alpha, zulu as zulu\n\n__all__ = [\"zulu\", \"alpha\"]\n"
         );
         // A module without submodules gets no such line.
-        assert_eq!(module_stubs(&submodule("alpha"), &["foo"]), "");
+        assert_eq!(module_stubs(&empty_module("alpha"), &["foo"]), "");
+    }
+
+    /// A module with one member of every kind that lands in `__all__` at runtime.
+    fn populated_module() -> Module {
+        Module {
+            modules: vec![empty_module("sub")],
+            classes: vec![Class {
+                name: "Zulu".into(),
+                bases: Vec::new(),
+                methods: Vec::new(),
+                attributes: Vec::new(),
+                decorators: Vec::new(),
+                inner_classes: Vec::new(),
+                docstring: None,
+            }],
+            functions: vec![Function {
+                name: "func".into(),
+                decorators: Vec::new(),
+                arguments: Arguments {
+                    positional_only_arguments: Vec::new(),
+                    arguments: Vec::new(),
+                    vararg: None,
+                    keyword_only_arguments: Vec::new(),
+                    kwarg: None,
+                },
+                returns: None,
+                is_async: false,
+                docstring: None,
+            }],
+            attributes: vec![Attribute {
+                name: "CONST".into(),
+                value: Some(Expr::Constant {
+                    value: Constant::Int("1".into()),
+                }),
+                annotation: None,
+                docstring: None,
+            }],
+            ..empty_module("bar")
+        }
+    }
+
+    /// The `pytests` stubs cover the common cases, we only test the ones they don't have:
+    /// a module with a submodule, and an empty module.
+    #[test]
+    fn test_dunder_all() {
+        // The names are the ones `PyModuleMethods::add` puts in `__all__` at runtime, including
+        // the submodule which is declared in its own stub file.
+        assert_eq!(
+            module_stubs(&populated_module(), &["foo"]),
+            "from . import sub as sub\n\n__all__ = [\"CONST\", \"Zulu\", \"func\", \"sub\"]\n\nCONST = 1\nclass Zulu: ...\ndef func(): ...\n"
+        );
+        // Nothing was added to an empty module, so it has no `__all__` at runtime either
+        assert_eq!(module_stubs(&empty_module("bar"), &["foo"]), "");
+    }
+
+    /// A `@typing.type_check_only` class only exists in the stubs, so it is not exported at runtime
+    #[test]
+    fn test_dunder_all_skips_type_check_only_classes() {
+        let protocol = Class {
+            name: "Proto".into(),
+            bases: Vec::new(),
+            methods: Vec::new(),
+            attributes: Vec::new(),
+            decorators: vec![Expr::Attribute {
+                value: Box::new(Expr::Name {
+                    id: "typing".into(),
+                }),
+                attr: "type_check_only".into(),
+            }],
+            inner_classes: Vec::new(),
+            docstring: None,
+        };
+        let mut module = populated_module();
+        module.classes.insert(0, protocol.clone());
+        assert!(
+            module_stubs(&module, &["foo"])
+                .contains("__all__ = [\"CONST\", \"Zulu\", \"func\", \"sub\"]\n")
+        );
+        let module = Module {
+            classes: vec![protocol],
+            ..empty_module("bar")
+        };
+        assert_eq!(
+            module_stubs(&module, &["foo"]),
+            "from typing import type_check_only\n\n@type_check_only\nclass Proto: ...\n"
+        );
+    }
+
+    /// A `#[pymodule_init]` that is handed the module can add anything to it, so the module is
+    /// tagged incomplete and the members we know about are not the whole of `__all__`. An
+    /// initialiser declared without the module argument leaves the module complete and keeps its
+    /// `__all__`, which `test_dunder_all` and the `othermod` stubs of `pytests` cover.
+    #[test]
+    fn test_dunder_all_omitted_for_incomplete_module() {
+        let module = Module {
+            incomplete: true,
+            ..populated_module()
+        };
+        let stubs = module_stubs(&module, &["foo"]);
+        assert!(
+            !stubs.contains("__all__"),
+            "an incomplete module must not declare `__all__`:\n{stubs}"
+        );
+        assert!(stubs.contains("def __getattr__(name: str) -> Incomplete: ...\n"));
     }
 
     #[test]
@@ -1269,7 +1482,7 @@ mod tests {
         };
         assert_eq!(
             module_stubs(&module, &[]),
-            "from math import inf, nan\nX = inf\ndef func(a=nan): ...\n"
+            "from math import inf, nan\n\n__all__ = [\"X\", \"func\"]\n\nX = inf\ndef func(a=nan): ...\n"
         );
     }
 
@@ -1315,7 +1528,7 @@ mod tests {
         };
         assert_eq!(
             module_stubs(&module, &[]),
-            "from builtins import int as int2\nclass int: ...\ndef make(a: int2) -> int: ...\n"
+            "from builtins import int as int2\n\n__all__ = [\"int\", \"make\"]\n\nclass int: ...\ndef make(a: int2) -> int: ...\n"
         );
     }
 }
