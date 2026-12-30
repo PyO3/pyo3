@@ -397,6 +397,7 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     // FIXME: for many of these `not(PyPy)` cases,
     // it seems that PyPy might actually offer symbols which PyO3
     // should be using rather than implementing inline functions
+    ("_PyASCIIObject_CAST", "Py_3_11"),
     ("PyAnyDict_Check", ""),
     ("PyAnyDict_CheckExact", ""),
     ("PyAnySet_Check", ""),
