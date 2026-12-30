@@ -351,7 +351,6 @@ extern_libpython! {
 #[inline]
 #[cfg(not(Py_LIMITED_API))]
 pub unsafe fn Py_SETREF<T>(dst: *mut *mut T, src: *mut T) {
-    // SAFETY: The caller guarantees `dst` is valid and owns the reference in it.
     unsafe {
         crate::Py_DECREF(core::ptr::replace(dst, src).cast());
     }
@@ -360,7 +359,6 @@ pub unsafe fn Py_SETREF<T>(dst: *mut *mut T, src: *mut T) {
 #[inline]
 #[cfg(not(Py_LIMITED_API))]
 pub unsafe fn Py_XSETREF<T>(dst: *mut *mut T, src: *mut T) {
-    // SAFETY: The caller guarantees `dst` is valid and owns any reference in it.
     unsafe {
         crate::Py_XDECREF(core::ptr::replace(dst, src).cast());
     }
