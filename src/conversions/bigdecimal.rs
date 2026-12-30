@@ -30,6 +30,7 @@
 //! }
 //!
 //! #[pymodule]
+//! # #[pyo3(name = "example_bigdecimal")]
 //! fn my_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 //!     m.add_function(wrap_pyfunction!(add_one, m)?)?;
 //!     Ok(())
@@ -51,17 +52,15 @@
 
 use core::str::FromStr;
 
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::types::PyTuple;
 use crate::{
+    Borrowed, Bound, FromPyObject, IntoPyObject, Py, PyAny, PyErr, PyResult, Python,
     exceptions::PyValueError,
     sync::PyOnceLock,
     types::{PyAnyMethods, PyStringMethods, PyType},
-    Borrowed, Bound, FromPyObject, IntoPyObject, Py, PyAny, PyErr, PyResult, Python,
 };
 use bigdecimal::BigDecimal;
 use num_bigint::Sign;
@@ -79,7 +78,6 @@ fn get_invalid_operation_error_cls(py: Python<'_>) -> PyResult<&Bound<'_, PyType
 impl FromPyObject<'_, '_> for BigDecimal {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn extract(obj: Borrowed<'_, '_, PyAny>) -> PyResult<Self> {
@@ -96,7 +94,6 @@ impl<'py> IntoPyObject<'py> for BigDecimal {
 
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("decimal", "Decimal");
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -120,8 +117,8 @@ impl<'py> IntoPyObject<'py> for BigDecimal {
 #[cfg(test)]
 mod test_bigdecimal {
     use super::*;
-    use crate::types::dict::PyDictMethods;
     use crate::types::PyDict;
+    use crate::types::dict::PyDictMethods;
     use alloc::ffi::CString;
 
     use bigdecimal::{One, Zero};

@@ -1,12 +1,14 @@
+//! Python strings and related types.
+
 #[cfg(not(Py_LIMITED_API))]
 use crate::exceptions::PyUnicodeDecodeError;
 use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::instance::Borrowed;
 use crate::platform::prelude::*;
 use crate::py_result_ext::PyResultExt;
-use crate::types::bytes::PyBytesMethods;
 use crate::types::PyBytes;
-use crate::{ffi, Bound, Py, PyAny, PyResult, Python};
+use crate::types::bytes::PyBytesMethods;
+use crate::{Bound, Py, PyAny, PyResult, Python, err, ffi};
 #[cfg(RustPython)]
 use crate::{
     sync::PyOnceLock,
@@ -288,6 +290,12 @@ impl PyString {
 /// `arbitrary_self_types`.
 #[doc(alias = "PyString")]
 pub trait PyStringMethods<'py>: crate::sealed::Sealed {
+    /// Returns the number of code points in the string.
+    ///
+    /// Unlike [`PyAnyMethods::len`](crate::types::PyAnyMethods::len), this never calls `__len__`,
+    /// so an override in a `str` subclass is ignored.
+    fn code_point_len(&self) -> PyResult<usize>;
+
     /// Gets the Python string as a Rust UTF-8 string slice.
     ///
     /// Returns a `UnicodeEncodeError` if the input is not valid unicode
@@ -329,11 +337,27 @@ pub trait PyStringMethods<'py>: crate::sealed::Sealed {
 }
 
 impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
+    #[inline]
+    fn code_point_len(&self) -> PyResult<usize> {
+        let len = cfg_select! {
+            // SAFETY: self is a valid str object, and every str is canonical since Python 3.12
+            all(Py_3_12, not(any(Py_LIMITED_API, PyPy, GraalPy))) => unsafe {
+                ffi::PyUnicode_GET_LENGTH(self.as_ptr())
+            },
+            // SAFETY: self is a valid str object
+            _ => unsafe { ffi::PyUnicode_GetLength(self.as_ptr()) },
+        };
+        err::error_on_negative(self.py(), len)?;
+        Ok(len as usize)
+    }
+
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
+    #[inline]
     fn to_str(&self) -> PyResult<&str> {
         self.as_borrowed().to_str()
     }
 
+    #[inline]
     fn to_cow(&self) -> PyResult<Cow<'_, str>> {
         self.as_borrowed().to_cow()
     }
@@ -358,6 +382,7 @@ impl<'py> PyStringMethods<'py> for Bound<'py, PyString> {
 
 impl<'a> Borrowed<'a, '_, PyString> {
     #[cfg(any(Py_3_10, not(Py_LIMITED_API)))]
+    #[inline]
     pub(crate) fn to_str(self) -> PyResult<&'a str> {
         // PyUnicode_AsUTF8AndSize only available on limited API starting with 3.10.
         let mut size: ffi::Py_ssize_t = 0;
@@ -372,6 +397,7 @@ impl<'a> Borrowed<'a, '_, PyString> {
         }
     }
 
+    #[inline]
     pub(crate) fn to_cow(self) -> PyResult<Cow<'a, str>> {
         // TODO: this method can probably be deprecated once Python 3.9 support is dropped,
         // because all versions then support the more efficient `to_str`.
@@ -598,7 +624,52 @@ impl PartialEq<Borrowed<'_, '_, PyString>> for &'_ str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{exceptions::PyLookupError, types::PyAnyMethods as _, IntoPyObject};
+    use crate::{IntoPyObject, exceptions::PyLookupError, types::PyAnyMethods as _};
+
+    #[test]
+    fn test_code_point_len() {
+        Python::attach(|py| {
+            for s in ["", "ascii", "é", "哈哈", "🐈", "ascii 哈哈🐈"] {
+                let py_string = PyString::new(py, s);
+                assert_eq!(py_string.code_point_len().unwrap(), s.chars().count());
+                assert_eq!(
+                    py_string.code_point_len().unwrap(),
+                    py_string.len().unwrap()
+                );
+            }
+        })
+    }
+
+    #[test]
+    fn test_code_point_len_surrogate() {
+        Python::attach(|py| {
+            let py_string = py
+                .eval(cr"'a\ud800'", None, None)
+                .unwrap()
+                .cast_into::<PyString>()
+                .unwrap();
+            assert_eq!(py_string.code_point_len().unwrap(), 2);
+        })
+    }
+
+    #[test]
+    #[cfg(not(PyPy))]
+    fn test_code_point_len_ignores_subclass_len() {
+        use crate::types::{PyDict, PyDictMethods as _};
+
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.run(
+                c"class Lying(str):\n    def __len__(self):\n        return 0\ns = Lying('abc')",
+                None,
+                Some(&locals),
+            )
+            .unwrap();
+            let s = locals.get_item("s").unwrap().unwrap();
+            assert_eq!(s.len().unwrap(), 0);
+            assert_eq!(s.cast::<PyString>().unwrap().code_point_len().unwrap(), 3);
+        })
+    }
 
     #[test]
     fn test_to_cow_utf8() {
@@ -643,12 +714,13 @@ mod tests {
     fn test_encode_utf8_surrogate() {
         Python::attach(|py| {
             let obj: Py<PyAny> = py.eval(cr"'\ud800'", None, None).unwrap().into();
-            assert!(obj
-                .bind(py)
-                .cast::<PyString>()
-                .unwrap()
-                .encode_utf8()
-                .is_err());
+            assert!(
+                obj.bind(py)
+                    .cast::<PyString>()
+                    .unwrap()
+                    .encode_utf8()
+                    .is_err()
+            );
         })
     }
 
@@ -688,9 +760,11 @@ mod tests {
 
             // default encoding is utf-8, default error handler is strict
             let py_string = PyString::from_encoded_object(&py_bytes, None, None).unwrap_err();
-            assert!(py_string
-                .get_type(py)
-                .is(py.get_type::<crate::exceptions::PyUnicodeDecodeError>()));
+            assert!(
+                py_string
+                    .get_type(py)
+                    .is(py.get_type::<crate::exceptions::PyUnicodeDecodeError>())
+            );
 
             // with `ignore` error handler, the invalid byte is dropped
             let py_string =
@@ -755,9 +829,10 @@ mod tests {
             assert_eq!(data, PyStringData::Ucs1(b"f\xfe"));
             let err = data.to_string(py).unwrap_err();
             assert!(err.get_type(py).is(py.get_type::<PyUnicodeDecodeError>()));
-            assert!(err
-                .to_string()
-                .contains("'utf-8' codec can't decode byte 0xfe in position 1"));
+            assert!(
+                err.to_string()
+                    .contains("'utf-8' codec can't decode byte 0xfe in position 1")
+            );
             assert_eq!(data.to_string_lossy(), Cow::Borrowed("f�"));
         });
     }
@@ -797,9 +872,10 @@ mod tests {
             assert_eq!(data, PyStringData::Ucs2(&[0xff22, 0xd800]));
             let err = data.to_string(py).unwrap_err();
             assert!(err.get_type(py).is(py.get_type::<PyUnicodeDecodeError>()));
-            assert!(err
-                .to_string()
-                .contains("'utf-16' codec can't decode bytes in position 0-3"));
+            assert!(
+                err.to_string()
+                    .contains("'utf-16' codec can't decode bytes in position 0-3")
+            );
             assert_eq!(data.to_string_lossy(), Cow::Owned::<str>("Ｂ�".into()));
         });
     }
@@ -836,9 +912,10 @@ mod tests {
             assert_eq!(data, PyStringData::Ucs4(&[0x20000, 0xd800]));
             let err = data.to_string(py).unwrap_err();
             assert!(err.get_type(py).is(py.get_type::<PyUnicodeDecodeError>()));
-            assert!(err
-                .to_string()
-                .contains("'utf-32' codec can't decode bytes in position 0-7"));
+            assert!(
+                err.to_string()
+                    .contains("'utf-32' codec can't decode bytes in position 0-7")
+            );
             assert_eq!(data.to_string_lossy(), Cow::Owned::<str>("𠀀�".into()));
         });
     }
@@ -850,10 +927,12 @@ mod tests {
             let result = PyString::from_bytes(py, "\u{2122}".as_bytes());
             assert!(result.is_ok());
             let result = PyString::from_bytes(py, b"\x80");
-            assert!(result
-                .unwrap_err()
-                .get_type(py)
-                .is(py.get_type::<PyUnicodeDecodeError>()));
+            assert!(
+                result
+                    .unwrap_err()
+                    .get_type(py)
+                    .is(py.get_type::<PyUnicodeDecodeError>())
+            );
         });
     }
 

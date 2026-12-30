@@ -123,12 +123,13 @@ use crate::conversion::IntoPyObject;
 use crate::err::{self, PyResult};
 use crate::internal::state::{AttachGuard, SuspendAttach};
 use crate::types::any::PyAnyMethods;
+use crate::types::code::PyCodeInput;
 use crate::types::{
     PyAny, PyCode, PyCodeMethods, PyDict, PyEllipsis, PyModule, PyNone, PyNotImplemented, PyString,
     PyType,
 };
 use crate::version::PythonVersionInfo;
-use crate::{ffi, Bound, Py, PyTypeInfo};
+use crate::{Bound, Py, PyTypeInfo, ffi};
 use core::ffi::CStr;
 use core::marker::PhantomData;
 
@@ -595,7 +596,7 @@ impl<'py> Python<'py> {
         globals: Option<&Bound<'py, PyDict>>,
         locals: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let code = PyCode::compile(self, code, c"<string>", crate::types::PyCodeInput::Eval)?;
+        let code = PyCode::compile(self, code, c"<string>", PyCodeInput::Eval)?;
         code.run(globals, locals)
     }
 
@@ -638,7 +639,7 @@ impl<'py> Python<'py> {
         globals: Option<&Bound<'py, PyDict>>,
         locals: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<()> {
-        let code = PyCode::compile(self, code, c"<string>", crate::types::PyCodeInput::File)?;
+        let code = PyCode::compile(self, code, c"<string>", PyCodeInput::File)?;
         code.run(globals, locals).map(|obj| {
             debug_assert!(obj.is_none());
         })
@@ -682,12 +683,6 @@ impl<'py> Python<'py> {
         PyNotImplemented::get(self).to_owned().into_any().unbind()
     }
 
-    /// Deprecated version of [Python::version_str].
-    #[deprecated(since = "0.29.0", note = "use Python::version_str instead")]
-    pub fn version(self) -> &'static str {
-        Python::version_str()
-    }
-
     /// Gets the running Python interpreter version as a string.
     ///
     /// # Examples
@@ -707,13 +702,13 @@ impl<'py> Python<'py> {
     /// # Examples
     /// ```rust
     /// # use pyo3::Python;
-    /// Python::attach(|py| {
-    ///     // PyO3 supports Python 3.9 and up.
-    ///     assert!(py.version_info() >= (3, 9));
-    ///     assert!(py.version_info() >= (3, 9, 0));
-    /// });
+    ///
+    /// // PyO3 supports Python 3.9 and up.
+    /// assert!(Python::version_info() >= (3, 9));
+    /// assert!(Python::version_info() >= (3, 9, 0));
     /// ```
-    pub fn version_info(self) -> PythonVersionInfo {
+    #[inline]
+    pub fn version_info() -> PythonVersionInfo {
         let version_str = Python::version_str();
 
         // Portion of the version string returned by Py_GetVersion up to the first space is the
@@ -766,7 +761,7 @@ impl<'py> Python<'py> {
     /// [1]: https://docs.python.org/3/c-api/exceptions.html?highlight=pyerr_checksignals#c.PyErr_CheckSignals
     /// [2]: https://docs.python.org/3/library/signal.html
     pub fn check_signals(self) -> PyResult<()> {
-        err::error_on_minusone(self, unsafe { ffi::PyErr_CheckSignals() })
+        err::error_on_negative(self, unsafe { ffi::PyErr_CheckSignals() })
     }
 }
 
@@ -795,6 +790,8 @@ impl<'unbound> Python<'unbound> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use crate::platform::prelude::*;
     use crate::{
@@ -846,15 +843,14 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))] // We are building wasm Python with pthreads disabled
     fn test_detach_releases_and_acquires_gil() {
         Python::attach(|py| {
-            let b = alloc::sync::Arc::new(std::sync::Barrier::new(2));
+            let b = std::sync::Barrier::new(2);
 
-            let b2 = b.clone();
-            std::thread::spawn(move || Python::attach(|_| b2.wait()));
+            std::thread::scope(|s| {
+                s.spawn(|| Python::attach(|_| b.wait()));
 
-            py.detach(|| {
                 // If `detach` does not release the GIL, this will deadlock because
                 // the thread spawned above will never be able to acquire the GIL.
-                b.wait();
+                py.detach(|| b.wait());
             });
 
             unsafe {

@@ -1,12 +1,9 @@
-#![cfg(wip_feature_std)]
-
 use crate::conversion::IntoPyObject;
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::{type_hint_identifier, type_hint_subscript, type_hint_union, PyStaticExpr};
+use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_subscript, type_hint_union};
 use crate::sync::PyOnceLock;
 use crate::types::any::PyAnyMethods;
-use crate::{ffi, Borrowed, Bound, FromPyObject, Py, PyAny, PyErr, Python};
+use crate::{Borrowed, Bound, FromPyObject, Py, PyAny, PyErr, Python, ffi};
 use alloc::borrow::Cow;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,7 +11,6 @@ use std::path::{Path, PathBuf};
 impl FromPyObject<'_, '_> for PathBuf {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_union!(
         OsString::INPUT_TYPE,
         type_hint_subscript!(
@@ -37,7 +33,6 @@ impl<'py> IntoPyObject<'py> for &Path {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("pathlib", "Path");
 
     #[inline]
@@ -54,7 +49,6 @@ impl<'py> IntoPyObject<'py> for &&Path {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Path>::OUTPUT_TYPE;
 
     #[inline]
@@ -68,7 +62,6 @@ impl<'py> IntoPyObject<'py> for Cow<'_, Path> {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Path>::OUTPUT_TYPE;
 
     #[inline]
@@ -82,7 +75,6 @@ impl<'py> IntoPyObject<'py> for &Cow<'_, Path> {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Path>::OUTPUT_TYPE;
 
     #[inline]
@@ -94,7 +86,6 @@ impl<'py> IntoPyObject<'py> for &Cow<'_, Path> {
 impl<'a> FromPyObject<'a, '_> for Cow<'a, Path> {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PathBuf::INPUT_TYPE;
 
     fn extract(obj: Borrowed<'a, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -112,7 +103,6 @@ impl<'py> IntoPyObject<'py> for PathBuf {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Path>::OUTPUT_TYPE;
 
     #[inline]
@@ -126,7 +116,6 @@ impl<'py> IntoPyObject<'py> for &PathBuf {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&Path>::OUTPUT_TYPE;
 
     #[inline]
@@ -139,8 +128,8 @@ impl<'py> IntoPyObject<'py> for &PathBuf {
 mod tests {
     use super::*;
     use crate::{
-        types::{PyAnyMethods, PyString},
         IntoPyObjectExt,
+        types::{PyAnyMethods, PyString},
     };
     use core::fmt::Debug;
     #[cfg(not(target_os = "wasi"))]

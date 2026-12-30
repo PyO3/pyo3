@@ -3,7 +3,6 @@ use core::ffi::c_int;
 
 extern_libpython! {
     #[cfg(not(RustPython))]
-    #[cfg_attr(PyPy, link_name = "PyPyRange_Type")]
     pub static mut PyRange_Type: PyTypeObject;
     #[cfg(not(RustPython))]
     pub static mut PyRangeIter_Type: PyTypeObject;

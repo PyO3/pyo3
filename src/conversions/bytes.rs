@@ -44,6 +44,7 @@
 //! }
 //!
 //! #[pymodule]
+//! # #[pyo3(name = "example_bytes")]
 //! fn my_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 //!     m.add_function(wrap_pyfunction!(get_message_bytes, m)?)?;
 //!     m.add_function(wrap_pyfunction!(num_bytes, m)?)?;
@@ -64,22 +65,19 @@
 //! ```
 use bytes::Bytes;
 
+use crate::PyTypeInfo;
 use crate::conversion::IntoPyObject;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::instance::Bound;
 #[allow(unused_imports, reason = "used to build docs")]
 use crate::platform::prelude::*;
 use crate::pybacked::PyBackedBytes;
 use crate::types::PyBytes;
-#[cfg(feature = "experimental-inspect")]
-use crate::PyTypeInfo;
 use crate::{Borrowed, CastError, FromPyObject, PyAny, PyErr, Python};
 
 impl<'a, 'py> FromPyObject<'a, 'py> for Bytes {
     type Error = CastError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = PyBackedBytes::INPUT_TYPE;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -92,7 +90,6 @@ impl<'py> IntoPyObject<'py> for Bytes {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -105,7 +102,6 @@ impl<'py> IntoPyObject<'py> for &Bytes {
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -116,8 +112,8 @@ impl<'py> IntoPyObject<'py> for &Bytes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes};
     use crate::Python;
+    use crate::types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes};
 
     #[test]
     fn test_bytes() {

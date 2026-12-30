@@ -5,28 +5,72 @@
 
 version: 2
 updates:
-  - package-ecosystem: "cargo"
-    directory: "/"
-    schedule:
-      interval: "weekly"
+  # main cargo workspace does not include `pyo3-benches` and `pyo3-ffi-check`
+  # as they are not published to crates.io and occasionally depend on
+  # compiler functionality newer than MSRV.
 
   - package-ecosystem: "cargo"
-    directory: "/pyo3-benches/"
+    directories:
+      - "/"
+      - "/pyo3-benches"
+      - "/pyo3-ffi-check"
     schedule:
       interval: "weekly"
-
-  - package-ecosystem: "cargo"
-    directory: "/pyo3-ffi-check/"
-    schedule:
-      interval: "weekly"
+    cooldown:
+      default-days: 3
+    allow:
+      - dependency-type: "all"
+    groups:
+      cargo-dependencies:
+        patterns:
+          - "*"
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     labels:
       # dependabot default labels
       - "dependencies"
       - "github-actions"
       # additional labels
+      - "CI-skip-changelog"
+
+
+  # uv & npm used for development tools (locally and in CI)
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "quarterly"
+    cooldown:
+      default-days: 7
+    groups:
+      uv-tools:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "CI-skip-changelog"
+
+  - package-ecosystem: "npm"
+    directory: "/ci/tools/netlify"
+    schedule:
+      interval: "quarterly"
+    cooldown:
+      default-days: 7
+    groups:
+      npm-netlify-cli:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
       - "CI-skip-changelog"

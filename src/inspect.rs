@@ -46,7 +46,7 @@ macro_rules! type_hint_union {
     ($l:expr , $($r:expr),+) => { $crate::inspect::PyStaticExpr::BinOp {
         left: &$l,
         op: $crate::inspect::PyStaticOperator::BitOr,
-        right: &type_hint_union!($($r),+),
+        right: &$crate::type_hint_union!($($r),+),
     } };
 }
 pub(crate) use type_hint_union;
@@ -79,6 +79,107 @@ macro_rules! type_hint_subscript {
     };
 }
 pub(crate) use type_hint_subscript;
+
+/// Builds a `typing.Literal[...]` type hint.
+///
+/// Supports:
+/// - string literals, e.g. `"USD"`
+/// - booleans: `True`, `False`
+/// - `None`
+/// - integer literals, e.g. `1`, `-2`, `0xff`
+/// - enum-style members: `enum_member(type_expr, "MEMBER")`
+/// - raw [`PyStaticExpr`] expressions
+///
+/// ```rust
+/// use pyo3::{type_hint_identifier, type_hint_literal};
+/// use pyo3::inspect::PyStaticExpr;
+///
+/// const COLOR: PyStaticExpr = type_hint_identifier!("mypkg", "Color");
+/// const T: PyStaticExpr = type_hint_literal!(
+///     "USD",
+///     1,
+///     True,
+///     None,
+///     enum_member(COLOR, "RED"),
+/// );
+/// assert_eq!(
+///     T.to_string(),
+///     "typing.Literal[\"USD\", 1, True, None, mypkg.Color.RED]"
+/// );
+/// ```
+#[cfg(feature = "experimental-inspect")]
+#[macro_export]
+macro_rules! type_hint_literal {
+    (@finish [$first:expr $(, $rest:expr)* $(,)?]) => {
+        $crate::type_hint_subscript!(
+            $crate::type_hint_identifier!("typing", "Literal"),
+            $first
+            $(, $rest)*
+        )
+    };
+
+    (@parse [$($out:expr),*] True $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::inspect::PyStaticExpr::Constant {
+                value: $crate::inspect::PyStaticConstant::Bool(true),
+            }
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] False $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::inspect::PyStaticExpr::Constant {
+                value: $crate::inspect::PyStaticConstant::Bool(false),
+            }
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] None $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::inspect::PyStaticExpr::Constant {
+                value: $crate::inspect::PyStaticConstant::None,
+            }
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] enum_member($enum_type:expr, $member:literal) $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::inspect::PyStaticExpr::Attribute {
+                value: &$enum_type,
+                attr: $member,
+            }
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] - $value:literal $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::type_hint_literal_value!($crate, - $value)
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] $value:literal $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [
+            $($out,)*
+            $crate::type_hint_literal_value!($crate, $value)
+        ] $($($rest)*)?)
+    };
+
+    (@parse [$($out:expr),*] $value:expr $(, $($rest:tt)*)?) => {
+        $crate::type_hint_literal!(@parse [$($out,)* $value] $($($rest)*)?)
+    };
+    (@parse [$($out:expr),+]) => {
+        $crate::type_hint_literal!(@finish [$($out),+])
+    };
+
+    ($($tokens:tt)+) => {
+        $crate::type_hint_literal!(@parse [] $($tokens)+)
+    };
+}
 
 /// A Python expression.
 ///
@@ -115,8 +216,9 @@ pub enum PyStaticExpr {
         value: &'static Self,
         slice: &'static Self,
     },
-    /// A `#[pyclass]` type. This is separated type for introspection reasons.
-    PyClass(PyClassNameStaticExpr),
+    /// A type defined with PyO3 (`#[pyclass]`, `pyprotocol!`, exceptions...).
+    #[cfg(feature = "experimental-inspect")]
+    PyO3Type(PyStaticPyO3TypeExpr),
 }
 
 /// Serialize the type for introspection and return the number of written bytes
@@ -211,7 +313,8 @@ pub const fn serialize_for_introspection(expr: &PyStaticExpr, mut output: &mut [
             output = write_expr_and_move_forward(slice, output);
             output = write_slice_and_move_forward(b"}", output);
         }
-        PyStaticExpr::PyClass(expr) => {
+        #[cfg(feature = "experimental-inspect")]
+        PyStaticExpr::PyO3Type(expr) => {
             output = write_slice_and_move_forward(b"{\"type\":\"id\",\"id\":\"", output);
             output = write_slice_and_move_forward(expr.introspection_id.as_bytes(), output);
             output = write_slice_and_move_forward(b"\"}", output);
@@ -248,7 +351,8 @@ pub const fn serialized_len_for_introspection(expr: &PyStaticExpr) -> usize {
         PyStaticExpr::Subscript { value, slice } => {
             38 + serialized_len_for_introspection(value) + serialized_len_for_introspection(slice)
         }
-        PyStaticExpr::PyClass(expr) => 21 + expr.introspection_id.len(),
+        #[cfg(feature = "experimental-inspect")]
+        PyStaticExpr::PyO3Type(expr) => 21 + expr.introspection_id.len(),
     }
 }
 
@@ -267,7 +371,23 @@ impl fmt::Display for PyStaticExpr {
                     }
                     Ok(())
                 }
-                PyStaticConstant::Str(value) => write!(f, "{value:?}"),
+                PyStaticConstant::Str(value) => {
+                    // Not `{value:?}`: Rust escapes as `\u{1b}`, which Python cannot parse.
+                    f.write_char('"')?;
+                    for c in value.chars() {
+                        match c {
+                            '"' => f.write_str("\\\"")?,
+                            '\n' => f.write_str("\\n")?,
+                            '\r' => f.write_str("\\r")?,
+                            '\t' => f.write_str("\\t")?,
+                            '\\' => f.write_str("\\\\")?,
+                            '\0' => f.write_str("\\0")?,
+                            c @ '\x00'..'\x20' => write!(f, "\\x{:02x}", u32::from(c))?,
+                            c => f.write_char(c)?,
+                        }
+                    }
+                    f.write_char('"')
+                }
                 PyStaticConstant::Ellipsis => f.write_str("..."),
             },
             Self::Name { id, .. } => f.write_str(id),
@@ -302,14 +422,19 @@ impl fmt::Display for PyStaticExpr {
                 value.fmt(f)?;
                 f.write_char('[')?;
                 if let PyStaticExpr::Tuple { elts } = slice {
-                    // We don't display the tuple parentheses
-                    fmt_elements(elts, f)?;
+                    if elts.is_empty() {
+                        // Empty tuples need parentheses to avoid invalid syntax like `tuple[]`
+                        f.write_str("()")?;
+                    } else {
+                        fmt_elements(elts, f)?;
+                    }
                 } else {
                     slice.fmt(f)?;
                 }
                 f.write_char(']')
             }
-            Self::PyClass(expr) => expr.expr.fmt(f),
+            #[cfg(feature = "experimental-inspect")]
+            Self::PyO3Type(expr) => expr.expr.fmt(f),
         }
     }
 }
@@ -410,16 +535,18 @@ fn fmt_elements(elts: &[PyStaticExpr], f: &mut fmt::Formatter<'_>) -> fmt::Resul
     Ok(())
 }
 
-/// The full name of a `#[pyclass]` inside a [`PyStaticExpr`].
+/// A [`PyStaticExpr`] of a type alongside a stable identifier used for introspection.
 ///
-/// To get the underlying [`PyStaticExpr`] use [`expr`](PyClassNameStaticExpr::expr).
+/// To get the underlying [`PyStaticExpr`] use [`expr`](PyStaticPyO3TypeExpr::expr).
+#[cfg(feature = "experimental-inspect")]
 #[derive(Clone, Copy)]
-pub struct PyClassNameStaticExpr {
+pub struct PyStaticPyO3TypeExpr {
     expr: &'static PyStaticExpr,
     introspection_id: &'static str,
 }
 
-impl PyClassNameStaticExpr {
+#[cfg(feature = "experimental-inspect")]
+impl PyStaticPyO3TypeExpr {
     #[doc(hidden)]
     #[inline]
     pub const fn new(expr: &'static PyStaticExpr, introspection_id: &'static str) -> Self {
@@ -429,17 +556,18 @@ impl PyClassNameStaticExpr {
         }
     }
 
-    /// The pyclass type as an expression like `module.name`
-    ///
-    /// This is based on the `name` and `module` parameter of the `#[pyclass]` macro.
+    /// The type as an expression like `module.name`
     /// The `module` part might not be a valid module from which the type can be imported.
+    ///
+    /// If generated by the `#[pyclass]` macro, this is based on the `name` and `module` parameters.
     #[inline]
     pub const fn expr(&self) -> &'static PyStaticExpr {
         self.expr
     }
 }
 
-impl AsRef<PyStaticExpr> for PyClassNameStaticExpr {
+#[cfg(feature = "experimental-inspect")]
+impl AsRef<PyStaticExpr> for PyStaticPyO3TypeExpr {
     #[inline]
     fn as_ref(&self) -> &PyStaticExpr {
         self.expr
@@ -470,6 +598,62 @@ mod tests {
             T.to_string(),
             "dict[int | typing.Literal[\"\\0\\t\\\\\\\"\"], datetime.time]"
         )
+    }
+
+    #[cfg(all(feature = "macros", feature = "experimental-inspect"))]
+    #[test]
+    fn test_type_hint_literal_macro() {
+        const COLOR: PyStaticExpr = type_hint_identifier!("mypkg", "Color");
+
+        assert_eq!(
+            type_hint_literal!(
+                "USD",
+                0,
+                -2,
+                0xff,
+                0b101,
+                0o77,
+                1_000,
+                True,
+                False,
+                None,
+                enum_member(COLOR, "RED")
+            )
+            .to_string(),
+            "typing.Literal[\"USD\", 0, -2, 0xff, 0b101, 0o77, 1_000, True, False, None, mypkg.Color.RED]"
+        );
+    }
+
+    #[test]
+    fn test_control_characters_in_str_constants() {
+        // Rust's `{:?}` renders these as `\u{1b}`, which is not valid Python.
+        for (value, expected) in [
+            ("\u{1b}", r#""\x1b""#),
+            ("\u{7}", r#""\x07""#),
+            ("\u{b}\u{c}", r#""\x0b\x0c""#),
+            ("a\nb\r\u{1b}", r#""a\nb\r\x1b""#),
+        ] {
+            let expr = PyStaticExpr::Constant {
+                value: PyStaticConstant::Str(value),
+            };
+            assert_eq!(expr.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn test_empty_tuple_type_hints() {
+        use crate::IntoPyObject;
+
+        for (expr, expected) in [
+            (<()>::OUTPUT_TYPE, "builtins.tuple[()]"),
+            (<((),)>::OUTPUT_TYPE, "builtins.tuple[builtins.tuple[()]]"),
+            (
+                <(i32, ())>::OUTPUT_TYPE,
+                "builtins.tuple[builtins.int, builtins.tuple[()]]",
+            ),
+        ] {
+            assert_eq!(expr.to_string(), expected);
+        }
     }
 
     #[test]
@@ -520,8 +704,9 @@ mod tests {
             ),
             r#"{"type":"subscript","value":{"type":"name","id":"list"},"slice":{"type":"name","id":"int"}}"#,
         );
+        #[cfg(feature = "experimental-inspect")]
         check_serialization(
-            PyStaticExpr::PyClass(PyClassNameStaticExpr::new(
+            PyStaticExpr::PyO3Type(PyStaticPyO3TypeExpr::new(
                 &type_hint_identifier!("builtins", "foo"),
                 "foo",
             )),

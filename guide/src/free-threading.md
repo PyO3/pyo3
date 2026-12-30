@@ -41,6 +41,7 @@ For example:
 ```rust,no_run
 /// This module relies on the GIL for thread safety
 #[pyo3::pymodule(gil_used = true)]
+# #[pyo3(name = "example_thread_unsafe_module")]
 mod my_extension {
     use pyo3::prelude::*;
 
@@ -94,12 +95,9 @@ Threads created via the Python [`threading`] module do not need to do this, and 
 
 The free-threaded build triggers global synchronization events in the following situations:
 
-- During garbage collection in order to get a globally consistent view of
-  reference counts and references between objects
-- In Python 3.13, when the first background thread is started in
-  order to mark certain objects as immortal
-- When either `sys.settrace` or `sys.setprofile` are called in order to
-  instrument running code objects and threads
+- During garbage collection in order to get a globally consistent view of reference counts and references between objects
+- In Python 3.13, when the first background thread is started in order to mark certain objects as immortal
+- When either `sys.settrace` or `sys.setprofile` are called in order to instrument running code objects and threads
 - During a call to `os.fork()`, to ensure a process-wide consistent state.
 
 This is a non-exhaustive list and there may be other situations in future Python versions that can trigger global synchronization events.
@@ -205,20 +203,24 @@ Here the same example as above built using a [`Once`] instead of a
 
 ```rust
 # use pyo3::prelude::*;
+# #[cfg(wip_feature_std)]
 use std::sync::Once;
 use pyo3::sync::OnceExt;
 use pyo3::types::PyDict;
 
+# #[cfg(wip_feature_std)]
 struct RuntimeCache {
     once: Once,
     cache: Option<Py<PyDict>>
 }
 
+# #[cfg(wip_feature_std)]
 let mut cache = RuntimeCache {
     once: Once::new(),
     cache: None
 };
 
+# #[cfg(wip_feature_std)]
 Python::attach(|py| {
     // guaranteed to be called once and only once
     cache.once.call_once_py_attached(py, || {
@@ -241,11 +243,14 @@ Before:
 # use pyo3::prelude::*;
 use pyo3::sync::GILProtected;
 use pyo3::types::{PyDict, PyNone};
+# #[cfg(wip_feature_std)]
 use std::cell::RefCell;
 
+# #[cfg(wip_feature_std)]
 static OBJECTS: GILProtected<RefCell<Vec<Py<PyDict>>>> =
     GILProtected::new(RefCell::new(Vec::new()));
 
+# #[cfg(wip_feature_std)]
 Python::attach(|py| {
     // stand-in for something that executes arbitrary Python code
     let d = PyDict::new(py);
@@ -261,8 +266,10 @@ After (using a `Mutex`):
 # use pyo3::prelude::*;
 # fn main() {
 use pyo3::types::{PyDict, PyNone};
+# #[cfg(wip_feature_std)]
 use std::sync::Mutex;
 
+# #[cfg(wip_feature_std)]
 static OBJECTS: Mutex<Vec<Py<PyDict>>> = Mutex::new(Vec::new());
 
 Python::attach(|py| {
@@ -271,6 +278,7 @@ Python::attach(|py| {
     d.set_item(PyNone::get(py), PyNone::get(py)).unwrap();
     // as with any `Mutex` usage, lock the mutex for as little time as possible
     // in this case, we do it just while pushing into the `Vec`
+    # #[cfg(wip_feature_std)]
     OBJECTS.lock().unwrap().push(d.unbind());
 });
 # }

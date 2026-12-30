@@ -3,39 +3,44 @@
 
 #[allow(unused_imports, reason = "conditionally used")]
 use crate::platform::prelude::*;
+use crate::platform::thread;
 use crate::{
+    Borrowed, FromPyObject, IntoPyObject, IntoPyObjectExt, Py, PyAny, PyClass, PyClassGuard, PyErr,
+    PyResult, PyTypeCheck, PyTypeInfo, Python,
     exceptions::{PyAttributeError, PyNotImplementedError, PyRuntimeError},
     ffi,
     ffi_ptr_ext::FfiPtrExt,
+    gc::{PyTraverseError, PyVisit},
     impl_::{
         freelist::PyObjectFreeList,
         pycell::{GetBorrowChecker, PyClassMutability, PyClassObjectBaseLayout},
         pymethods::{PyGetterDef, PyMethodDefType},
     },
     internal::pyclass_init::PyObjectInit,
-    pycell::{impl_::PyClassObjectLayout, PyBorrowError},
-    pyclass::PyClassGuardError,
-    types::{any::PyAnyMethods, PyBool},
-    Borrowed, FromPyObject, IntoPyObject, IntoPyObjectExt, Py, PyAny, PyClass, PyClassGuard, PyErr,
-    PyResult, PyTypeCheck, PyTypeInfo, Python,
+    pycell::{PyBorrowError, impl_::PyClassObjectLayout},
+    pyclass::{CompareOp, PyClassGuardError},
+    types::{PyBool, any::PyAnyMethods},
 };
+
+use core::ops::DerefMut;
 use core::{
     ffi::CStr,
     ffi::{c_int, c_void},
     marker::PhantomData,
     ptr::{self, NonNull},
 };
-use std::{sync::Mutex, thread};
 
 mod assertions;
 pub mod doc;
 mod lazy_type_object;
 #[macro_use]
 mod probes;
+mod traverse;
 
 pub use assertions::*;
-pub use lazy_type_object::{pyclass_type_object_raw, type_object_init_failed, LazyTypeObject};
+pub use lazy_type_object::{LazyTypeObject, pyclass_type_object_raw, type_object_init_failed};
 pub use probes::*;
+pub use traverse::PyClassTraverse;
 
 /// Gets the offset of the dictionary from the start of the object in bytes.
 #[inline]
@@ -57,6 +62,37 @@ pub fn extract_pyclass_with_clone<'a, 'py, T: PyClass + Clone>(
 ) -> Result<T, PyClassGuardError<'a, 'py>> {
     let guard = <PyClassGuard<'a, T> as FromPyObject<'a, 'py>>::extract(obj)?;
     Ok(T::clone(&guard))
+}
+
+/// Tests equality or inequality, returning `NotImplemented` if missing
+#[inline]
+pub fn compare_eq<T: PartialEq>(py: Python<'_>, left: &T, right: &T, op: CompareOp) -> Py<PyAny> {
+    let compares_true = match op {
+        CompareOp::Eq => left == right,
+        CompareOp::Ne => left != right,
+        _ => return py.NotImplemented(),
+    };
+    PyBool::new(py, compares_true).to_owned().into()
+}
+
+/// Similar to [`compare_eq`], but for full ordering comparisons.
+/// (`PartialOrd` implies `PartialEq`.)
+#[inline]
+pub fn compare_eq_ord<T: PartialOrd>(
+    py: Python<'_>,
+    left: &T,
+    right: &T,
+    op: CompareOp,
+) -> Py<PyAny> {
+    let compares_true = match op {
+        CompareOp::Eq => left == right,
+        CompareOp::Ne => left != right,
+        CompareOp::Lt => left < right,
+        CompareOp::Le => left <= right,
+        CompareOp::Gt => left > right,
+        CompareOp::Ge => left >= right,
+    };
+    PyBool::new(py, compares_true).to_owned().into()
 }
 
 mod sealed {
@@ -163,7 +199,7 @@ impl PyClassWeakRef for PyClassWeakRefSlot {
 pub struct PyClassImplCollector<T>(PhantomData<T>);
 
 impl<T> PyClassImplCollector<T> {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self(PhantomData)
     }
 }
@@ -214,6 +250,9 @@ pub trait PyClassImpl: Sized + 'static {
     /// #[pyclass(extends=...)]
     const IS_SUBCLASS: bool = false;
 
+    /// #[pyclass(freelist = N)]
+    const HAS_FREELIST: bool = false;
+
     /// #[pyclass(mapping)]
     const IS_MAPPING: bool = false;
 
@@ -222,6 +261,12 @@ pub trait PyClassImpl: Sized + 'static {
 
     /// #[pyclass(immutable_type)]
     const IS_IMMUTABLE_TYPE: bool = false;
+
+    /// Implementation of `tp_alloc`. Must pair with `TP_FREE`.
+    const TP_ALLOC: ffi::allocfunc = ffi::PyType_GenericAlloc;
+
+    /// Implementation of `tp_free`. Must pair with `TP_ALLOC`.
+    const TP_FREE: ffi::freefunc = ffi::PyObject_GC_Del;
 
     /// Description of how this class is laid out in memory
     type Layout: PyClassObjectLayout<Self>;
@@ -282,6 +327,8 @@ pub trait PyClassImpl: Sized + 'static {
     }
 
     fn lazy_type_object() -> &'static LazyTypeObject<Self>;
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError>;
 }
 
 mod generic_pyclass {
@@ -975,7 +1022,7 @@ pub use generate_pyclass_richcompare_slot;
 /// Do not implement this trait manually. Instead, use `#[pyclass(freelist = N)]`
 /// on a Rust struct to implement it.
 pub trait PyClassWithFreeList: PyClass + generic_pyclass::Sealed {
-    fn get_free_list(py: Python<'_>) -> &'static Mutex<PyObjectFreeList>;
+    fn get_free_list(py: Python<'_>) -> impl DerefMut<Target = PyObjectFreeList>;
 }
 
 /// Implementation of tp_alloc for `freelist` classes.
@@ -987,17 +1034,22 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
     subtype: *mut ffi::PyTypeObject,
     nitems: ffi::Py_ssize_t,
 ) -> *mut ffi::PyObject {
-    let py = unsafe { Python::assume_attached() };
-
-    let self_type = T::type_object_raw(py);
-    // If this type is a variable type or the subtype is not equal to this type, we cannot use the
-    // freelist
-    if nitems == 0 && ptr::eq(subtype, self_type) {
-        let mut free_list = T::get_free_list(py).lock().unwrap();
-        if let Some(obj) = free_list.pop() {
-            drop(free_list);
-            unsafe { ffi::PyObject_Init(obj.as_ptr(), subtype) };
-            return obj.as_ptr() as _;
+    // Python 3.9's python3.dll does not export PyObject_GC_IsTracked, which is needed
+    // to safely restore GC tracking after reuse.
+    #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
+    {
+        // SAFETY: lifetime of `py` here does not escape this function, and the
+        // thread is attached to the interpreter.
+        let py = unsafe { Python::assume_attached() };
+        // If this type is a variable type or the subtype is not equal to this type, we cannot use the
+        // freelist. IS_BASETYPE false implies no subclassing allowed so can skip the check.
+        if nitems == 0 && (!T::IS_BASETYPE || ptr::eq(subtype, T::type_object_raw(py))) {
+            let mut free_list = T::get_free_list(py);
+            if let Some(obj) = free_list.pop() {
+                drop(free_list);
+                unsafe { ffi::PyObject_Init(obj.as_ptr(), subtype) };
+                return obj.as_ptr() as _;
+            }
         }
     }
 
@@ -1007,31 +1059,29 @@ pub unsafe extern "C" fn alloc_with_freelist<T: PyClassWithFreeList>(
 /// Implementation of tp_free for `freelist` classes.
 ///
 /// # Safety
-/// - `obj` must be a valid pointer to an instance of T (not a subclass).
+/// - `obj` must be a valid (non-null) pointer to an instance of T
 /// - The calling thread must be attached to the interpreter
 pub unsafe extern "C" fn free_with_freelist<T: PyClassWithFreeList>(obj: *mut c_void) {
-    let Some(obj) = NonNull::new(obj.cast()) else {
-        return;
-    };
-    unsafe {
-        debug_assert_eq!(
-            T::type_object_raw(Python::assume_attached()),
-            ffi::Py_TYPE(obj.as_ptr())
-        );
-        let mut free_list = T::get_free_list(Python::assume_attached()).lock().unwrap();
-        if let Some(obj) = free_list.insert(obj) {
-            drop(free_list);
-            let ty = ffi::Py_TYPE(obj.as_ptr());
+    // SAFETY: lifetime of `py` here does not escape this function, and the
+    // thread is attached to the interpreter.
+    let py = unsafe { Python::assume_attached() };
+    // SAFETY: `obj` is guaranteed to be a valid pointer to an instance of T
+    let obj = unsafe { Borrowed::from_ptr_unchecked(py, obj.cast()) };
 
-            // Deduce appropriate inverse of PyType_GenericAlloc
-            let free = if ffi::PyType_IS_GC(ty) != 0 {
-                ffi::PyObject_GC_Del
-            } else {
-                ffi::PyObject_Free
-            };
-            free(obj.as_ptr().cast());
-        }
+    // Can only use the freelist for exact instances, not subclasses.
+    // IS_BASETYPE false implies no subclassing allowed so can skip the check.
+    // See alloc_with_freelist for the `cfg` rationale.
+    #[cfg(not(all(windows, Py_LIMITED_API, not(Py_3_10))))]
+    if (!T::IS_BASETYPE || obj.is_exact_instance_of::<T>())
+        && T::get_free_list(py).insert(obj.as_unbound().as_non_null())
+    {
+        // Successfully inserted into the freelist
+        return;
     }
+
+    // SAFETY: `PyObject_GC_Del` is inverse of `PyType_GenericAlloc` for
+    // GC types (which all PyO3 types are)
+    unsafe { ffi::PyObject_GC_Del(obj.as_ptr().cast()) }
 }
 
 /// Method storage for `#[pyclass]`.
@@ -1169,13 +1219,17 @@ pub trait PyClassBaseType: Sized {
     type Layout<T: PyClassImpl>;
 }
 
-/// Implementation of tp_dealloc for pyclasses without gc
+/// Implementation of tp_dealloc for `#[pyclass]` types
 pub(crate) unsafe extern "C" fn tp_dealloc<T: PyClass>(obj: *mut ffi::PyObject) {
-    unsafe { crate::impl_::trampoline::dealloc(obj, <T as PyClassImpl>::Layout::tp_dealloc) }
-}
-
-/// Implementation of tp_dealloc for pyclasses with gc
-pub(crate) unsafe extern "C" fn tp_dealloc_with_gc<T: PyClass>(obj: *mut ffi::PyObject) {
+    // All PyO3 types are heap allocated and are required to implement GC traversal to
+    // enable traversing the type object at a minimum.
+    // SAFETY: `obj` is guaranteed to be a Python object (this function is called from the Python interpreter)
+    #[cfg(not(PyPy))]
+    unsafe {
+        // https://github.com/pypy/pypy/issues/5556 - PyPy incorrectly does not make
+        // Python subclasses of PyO3 types proper GC types
+        debug_assert_eq!(ffi::PyType_IS_GC(ffi::Py_TYPE(obj)), 1);
+    }
     // SAFETY: `tp_dealloc` is required to untrack GC objects before invalidating any fields
     unsafe { ffi::PyObject_GC_UnTrack(obj.cast()) };
     // SAFETY: `tp_dealloc` is called with valid `obj` by CPython, with an attached thread state
@@ -1258,12 +1312,12 @@ pub struct PyClassGetterGenerator<
 >(PhantomData<(ClassT, FieldT)>);
 
 impl<
-        ClassT: PyClass,
-        FieldT,
-        const OFFSET: usize,
-        const IS_PY_T: bool,
-        const IMPLEMENTS_INTOPYOBJECT_REF: bool,
-    > PyClassGetterGenerator<ClassT, FieldT, OFFSET, IS_PY_T, IMPLEMENTS_INTOPYOBJECT_REF>
+    ClassT: PyClass,
+    FieldT,
+    const OFFSET: usize,
+    const IS_PY_T: bool,
+    const IMPLEMENTS_INTOPYOBJECT_REF: bool,
+> PyClassGetterGenerator<ClassT, FieldT, OFFSET, IS_PY_T, IMPLEMENTS_INTOPYOBJECT_REF>
 {
     /// Safety: constructing this type requires that there exists a value of type FieldT
     /// at the calculated offset within the type ClassT.
@@ -1272,12 +1326,8 @@ impl<
     }
 }
 
-impl<
-        ClassT: PyClass,
-        U: PyTypeCheck,
-        const OFFSET: usize,
-        const IMPLEMENTS_INTOPYOBJECT_REF: bool,
-    > PyClassGetterGenerator<ClassT, Py<U>, OFFSET, true, IMPLEMENTS_INTOPYOBJECT_REF>
+impl<ClassT: PyClass, U: PyTypeCheck, const OFFSET: usize, const IMPLEMENTS_INTOPYOBJECT_REF: bool>
+    PyClassGetterGenerator<ClassT, Py<U>, OFFSET, true, IMPLEMENTS_INTOPYOBJECT_REF>
 {
     /// `Py<T>` fields have a potential optimization to use Python's "struct members" to read
     /// the field directly from the struct, rather than using a getter function.
@@ -1490,6 +1540,7 @@ impl ConvertField<false> {
 #[cfg(test)]
 #[cfg(feature = "macros")]
 mod tests {
+    use crate::impl_::pymethods::Getter;
     #[cfg(not(all(Py_LIMITED_API, Py_GIL_DISABLED)))]
     use crate::pycell::impl_::PyClassObjectContents;
 
@@ -1591,15 +1642,10 @@ mod tests {
         assert_eq!(def.name, c"my_field");
         assert_eq!(def.doc, Some(c"My field doc"));
 
-        #[cfg(fn_ptr_eq)]
-        {
-            use crate::impl_::pymethods::Getter;
-
-            assert!(core::ptr::fn_addr_eq(
-                def.meth,
-                pyo3_get_value_into_pyobject_ref::<MyClass, i32, FIELD_OFFSET> as Getter
-            ));
-        }
+        assert!(core::ptr::fn_addr_eq(
+            def.meth,
+            pyo3_get_value_into_pyobject_ref::<MyClass, i32, FIELD_OFFSET> as Getter
+        ));
 
         // generate for a field via `IntoPyObject` + `Clone`
         // SAFETY: offset is correct
@@ -1612,15 +1658,10 @@ mod tests {
         assert_eq!(def.name, c"my_field");
         assert_eq!(def.doc, Some(c"My field doc"));
 
-        #[cfg(fn_ptr_eq)]
-        {
-            use crate::impl_::pymethods::Getter;
-
-            assert!(core::ptr::fn_addr_eq(
-                def.meth,
-                pyo3_get_value_into_pyobject::<MyClass, String, FIELD_OFFSET> as Getter
-            ));
-        }
+        assert!(core::ptr::fn_addr_eq(
+            def.meth,
+            pyo3_get_value_into_pyobject::<MyClass, String, FIELD_OFFSET> as Getter
+        ));
     }
 
     #[test]
@@ -1677,14 +1718,9 @@ mod tests {
         assert_eq!(def.name, c"my_field");
         assert_eq!(def.doc, Some(c"My field doc"));
 
-        #[cfg(fn_ptr_eq)]
-        {
-            use crate::impl_::pymethods::Getter;
-
-            assert!(core::ptr::fn_addr_eq(
-                def.meth,
-                pyo3_get_value_into_pyobject_ref::<MyClass, Py<PyAny>, FIELD_OFFSET> as Getter
-            ));
-        }
+        assert!(core::ptr::fn_addr_eq(
+            def.meth,
+            pyo3_get_value_into_pyobject_ref::<MyClass, Py<PyAny>, FIELD_OFFSET> as Getter
+        ));
     }
 }

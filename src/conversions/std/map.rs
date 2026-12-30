@@ -1,15 +1,15 @@
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::{type_hint_subscript, PyStaticExpr};
-#[cfg(feature = "experimental-inspect")]
+use crate::inspect::{PyStaticExpr, type_hint_subscript};
 use crate::type_object::PyTypeInfo;
 use crate::{
+    Borrowed, FromPyObject, PyAny, PyErr, Python,
     conversion::{FromPyObjectOwned, IntoPyObject},
     instance::Bound,
-    types::{any::PyAnyMethods, dict::PyDictMethods, PyDict},
-    Borrowed, FromPyObject, PyAny, PyErr, Python,
+    types::{PyDict, any::PyAnyMethods, dict::PyDictMethods},
 };
-use alloc::collections;
-use core::{cmp, hash};
+
+use core::cmp;
+#[cfg(wip_feature_std)]
+use core::hash;
 
 #[cfg(wip_feature_std)]
 impl<'py, K, V, H> IntoPyObject<'py> for std::collections::HashMap<K, V, H>
@@ -22,7 +22,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyDict::TYPE_HINT, K::OUTPUT_TYPE, V::OUTPUT_TYPE);
 
@@ -46,7 +45,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyDict::TYPE_HINT, <&K>::OUTPUT_TYPE, <&V>::OUTPUT_TYPE);
 
@@ -59,7 +57,7 @@ where
     }
 }
 
-impl<'py, K, V> IntoPyObject<'py> for collections::BTreeMap<K, V>
+impl<'py, K, V> IntoPyObject<'py> for alloc::collections::BTreeMap<K, V>
 where
     K: IntoPyObject<'py> + cmp::Eq,
     V: IntoPyObject<'py>,
@@ -68,7 +66,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyDict::TYPE_HINT, K::OUTPUT_TYPE, V::OUTPUT_TYPE);
 
@@ -81,7 +78,7 @@ where
     }
 }
 
-impl<'a, 'py, K, V> IntoPyObject<'py> for &'a collections::BTreeMap<K, V>
+impl<'a, 'py, K, V> IntoPyObject<'py> for &'a alloc::collections::BTreeMap<K, V>
 where
     &'a K: IntoPyObject<'py> + cmp::Eq,
     &'a V: IntoPyObject<'py>,
@@ -92,7 +89,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyDict::TYPE_HINT, <&K>::OUTPUT_TYPE, <&V>::OUTPUT_TYPE);
 
@@ -114,7 +110,6 @@ where
 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(&PyDict::TYPE_HINT, K::INPUT_TYPE, V::INPUT_TYPE);
 
@@ -131,20 +126,19 @@ where
     }
 }
 
-impl<'py, K, V> FromPyObject<'_, 'py> for collections::BTreeMap<K, V>
+impl<'py, K, V> FromPyObject<'_, 'py> for alloc::collections::BTreeMap<K, V>
 where
     K: FromPyObjectOwned<'py> + cmp::Ord,
     V: FromPyObjectOwned<'py>,
 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyDict::TYPE_HINT, K::INPUT_TYPE, V::INPUT_TYPE);
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, PyErr> {
         let dict = ob.cast::<PyDict>()?;
-        let mut ret = collections::BTreeMap::new();
+        let mut ret = alloc::collections::BTreeMap::new();
         for (k, v) in dict.iter() {
             ret.insert(
                 k.extract().map_err(Into::into)?,
@@ -163,9 +157,8 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
-    #[cfg_attr(not(wip_feature_std), ignore)]
+    #[cfg(wip_feature_std)]
     fn test_hashmap_to_python() {
-        #[cfg(wip_feature_std)]
         Python::attach(|py| {
             let mut map = HashMap::<i32, i32>::new();
             map.insert(1, 1);
@@ -209,9 +202,8 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(not(wip_feature_std), ignore)]
+    #[cfg(wip_feature_std)]
     fn test_hashmap_into_python() {
-        #[cfg(wip_feature_std)]
         Python::attach(|py| {
             let mut map = HashMap::<i32, i32>::new();
             map.insert(1, 1);

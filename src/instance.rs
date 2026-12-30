@@ -4,19 +4,18 @@ use crate::call::PyCallArgs;
 use crate::conversion::IntoPyObject;
 use crate::err::{PyErr, PyResult};
 use crate::impl_::pyclass::PyClassImpl;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
 use crate::pycell::impl_::PyClassObjectLayout;
 use crate::pycell::{PyBorrowError, PyBorrowMutError};
 use crate::pyclass::boolean_struct::{False, True};
+use crate::types::{DerefToPyAny, PyDict, PyString, PyType};
 use crate::types::{any::PyAnyMethods, string::PyStringMethods, typeobject::PyTypeMethods};
-use crate::types::{DerefToPyAny, PyDict, PyString};
 use crate::{
-    ffi, CastError, CastIntoError, FromPyObject, PyAny, PyClass, PyClassInitializer, PyRef,
-    PyRefMut, PyTypeInfo, Python,
+    CastError, CastIntoError, FromPyObject, PyAny, PyClass, PyClassInitializer, PyRef, PyRefMut,
+    PyTypeInfo, Python, ffi,
 };
-use crate::{internal::state, PyTypeCheck};
+use crate::{PyTypeCheck, internal::state};
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ops::Deref;
@@ -391,6 +390,7 @@ impl<'py> Bound<'py, PyAny> {
     ///
     /// - `ptr` must be a valid pointer to a Python object
     /// - `ptr` must be a strong/owned reference
+    #[inline]
     pub(crate) unsafe fn from_owned_ptr_unchecked(
         py: Python<'py>,
         ptr: *mut ffi::PyObject,
@@ -499,6 +499,7 @@ impl<'py> Bound<'py, PyAny> {
     ///   either a borrowed reference or an owned reference, it does not matter, as this is just
     ///   `&Bound` there will never be any ownership transfer.
     #[doc(hidden)]
+    #[inline]
     pub unsafe fn ref_from_non_null<'a>(
         _py: Python<'py>,
         ptr: &'a NonNull<ffi::PyObject>,
@@ -909,26 +910,32 @@ impl<'py, T> Bound<'py, T> {
 impl<'py, T> BoundObject<'py, T> for Bound<'py, T> {
     type Any = Bound<'py, PyAny>;
 
+    #[inline]
     fn as_borrowed(&self) -> Borrowed<'_, 'py, T> {
         Bound::as_borrowed(self)
     }
 
+    #[inline]
     fn into_bound(self) -> Bound<'py, T> {
         self
     }
 
+    #[inline]
     fn into_any(self) -> Self::Any {
         self.into_any()
     }
 
+    #[inline]
     fn into_ptr(self) -> *mut ffi::PyObject {
         self.into_ptr()
     }
 
+    #[inline]
     fn as_ptr(&self) -> *mut ffi::PyObject {
         self.as_ptr()
     }
 
+    #[inline]
     fn unbind(self) -> Py<T> {
         self.unbind()
     }
@@ -982,6 +989,7 @@ impl<'a, 'py, T> Borrowed<'a, 'py, T> {
     ///     Ok(())
     /// })
     /// # }
+    #[inline]
     pub fn to_owned(self) -> Bound<'py, T> {
         (*self).clone()
     }
@@ -999,6 +1007,7 @@ impl<'a, 'py, T> Borrowed<'a, 'py, T> {
         self.0.as_ptr()
     }
 
+    #[inline]
     pub(crate) fn to_any(self) -> Borrowed<'a, 'py, PyAny> {
         Borrowed(self.0, PhantomData, self.2)
     }
@@ -1006,6 +1015,7 @@ impl<'a, 'py, T> Borrowed<'a, 'py, T> {
     /// Extracts some type from the Python object.
     ///
     /// This is a wrapper function around [`FromPyObject::extract()`](crate::FromPyObject::extract).
+    #[inline]
     pub fn extract<O>(self) -> Result<O, O::Error>
     where
         O: FromPyObject<'a, 'py>,
@@ -1256,26 +1266,32 @@ impl<T> Copy for Borrowed<'_, '_, T> {}
 impl<'a, 'py, T> BoundObject<'py, T> for Borrowed<'a, 'py, T> {
     type Any = Borrowed<'a, 'py, PyAny>;
 
+    #[inline]
     fn as_borrowed(&self) -> Borrowed<'a, 'py, T> {
         *self
     }
 
+    #[inline]
     fn into_bound(self) -> Bound<'py, T> {
         (*self).to_owned()
     }
 
+    #[inline]
     fn into_any(self) -> Self::Any {
         self.to_any()
     }
 
+    #[inline]
     fn into_ptr(self) -> *mut ffi::PyObject {
         (*self).to_owned().into_ptr()
     }
 
+    #[inline]
     fn as_ptr(&self) -> *mut ffi::PyObject {
         (*self).as_ptr()
     }
 
+    #[inline]
     fn unbind(self) -> Py<T> {
         (*self).to_owned().unbind()
     }
@@ -1573,6 +1589,11 @@ impl<T> Py<T> {
         // Safety: all Py<T> are valid Py<PyAny>
         unsafe { Py::from_non_null(ManuallyDrop::new(self).0) }
     }
+
+    #[inline]
+    pub(crate) fn as_non_null(&self) -> NonNull<ffi::PyObject> {
+        self.0
+    }
 }
 
 impl<T> Py<T>
@@ -1770,16 +1791,6 @@ impl<T> Py<T> {
         ptr::eq(self.as_ptr(), o.as_ref().as_ptr())
     }
 
-    /// Gets the reference count of the `ffi::PyObject` pointer.
-    #[inline]
-    #[deprecated(
-        since = "0.29.0",
-        note = "use `pyo3::ffi::Py_REFCNT(obj.as_ptr())` instead"
-    )]
-    pub fn get_refcnt(&self, py: Python<'_>) -> isize {
-        self._get_refcnt(py)
-    }
-
     #[inline]
     pub(crate) fn _get_refcnt(&self, _py: Python<'_>) -> isize {
         // SAFETY: Self is a valid pointer to a PyObject
@@ -1851,6 +1862,7 @@ impl<T> Py<T> {
     /// Returns whether the object is considered to be None.
     ///
     /// This is equivalent to the Python expression `self is None`.
+    #[inline]
     pub fn is_none(&self, py: Python<'_>) -> bool {
         self.bind(py).as_any().is_none()
     }
@@ -1858,6 +1870,7 @@ impl<T> Py<T> {
     /// Returns whether the object is considered to be true.
     ///
     /// This applies truth value testing equivalent to the Python expression `bool(self)`.
+    #[inline]
     pub fn is_truthy(&self, py: Python<'_>) -> PyResult<bool> {
         self.bind(py).as_any().is_truthy()
     }
@@ -1865,6 +1878,7 @@ impl<T> Py<T> {
     /// Extracts some type from the Python object.
     ///
     /// This is a wrapper function around `FromPyObject::extract()`.
+    #[inline]
     pub fn extract<'a, 'py, D>(&'a self, py: Python<'py>) -> Result<D, D::Error>
     where
         D: FromPyObject<'a, 'py>,
@@ -1895,6 +1909,7 @@ impl<T> Py<T> {
     /// #    version(sys, py).unwrap();
     /// # });
     /// ```
+    #[inline]
     pub fn getattr<'py, N>(&self, py: Python<'py>, attr_name: N) -> PyResult<Py<PyAny>>
     where
         N: IntoPyObject<'py, Target = PyString>,
@@ -1924,6 +1939,7 @@ impl<T> Py<T> {
     /// #    set_answer(ob, py).unwrap();
     /// # });
     /// ```
+    #[inline]
     pub fn setattr<'py, N, V>(&self, py: Python<'py>, attr_name: N, value: V) -> PyResult<()>
     where
         N: IntoPyObject<'py, Target = PyString>,
@@ -1935,6 +1951,7 @@ impl<T> Py<T> {
     /// Calls the object.
     ///
     /// This is equivalent to the Python expression `self(*args, **kwargs)`.
+    #[inline]
     pub fn call<'py, A>(
         &self,
         py: Python<'py>,
@@ -1950,6 +1967,7 @@ impl<T> Py<T> {
     /// Calls the object with only positional arguments.
     ///
     /// This is equivalent to the Python expression `self(*args)`.
+    #[inline]
     pub fn call1<'py, A>(&self, py: Python<'py>, args: A) -> PyResult<Py<PyAny>>
     where
         A: PyCallArgs<'py>,
@@ -1960,6 +1978,7 @@ impl<T> Py<T> {
     /// Calls the object without arguments.
     ///
     /// This is equivalent to the Python expression `self()`.
+    #[inline]
     pub fn call0(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.bind(py).as_any().call0().map(Bound::unbind)
     }
@@ -1970,6 +1989,7 @@ impl<T> Py<T> {
     ///
     /// To avoid repeated temporary allocations of Python strings, the [`intern!`](crate::intern)
     /// macro can be used to intern `name`.
+    #[inline]
     pub fn call_method<'py, N, A>(
         &self,
         py: Python<'py>,
@@ -1993,6 +2013,7 @@ impl<T> Py<T> {
     ///
     /// To avoid repeated temporary allocations of Python strings, the [`intern!`](crate::intern)
     /// macro can be used to intern `name`.
+    #[inline]
     pub fn call_method1<'py, N, A>(&self, py: Python<'py>, name: N, args: A) -> PyResult<Py<PyAny>>
     where
         N: IntoPyObject<'py, Target = PyString>,
@@ -2010,134 +2031,12 @@ impl<T> Py<T> {
     ///
     /// To avoid repeated temporary allocations of Python strings, the [`intern!`](crate::intern)
     /// macro can be used to intern `name`.
+    #[inline]
     pub fn call_method0<'py, N>(&self, py: Python<'py>, name: N) -> PyResult<Py<PyAny>>
     where
         N: IntoPyObject<'py, Target = PyString>,
     {
         self.bind(py).as_any().call_method0(name).map(Bound::unbind)
-    }
-
-    /// Create a `Py<T>` instance by taking ownership of the given FFI pointer.
-    ///
-    /// # Safety
-    ///
-    /// - `ptr` must be a valid pointer to a Python object (or null, which will cause a panic)
-    /// - `ptr` must be an owned Python reference, as the `Py<T>` will assume ownership
-    ///
-    /// # Panics
-    ///
-    /// Panics if `ptr` is null.
-    #[inline]
-    #[track_caller]
-    #[deprecated(note = "use `Bound::from_owned_ptr` instead", since = "0.28.0")]
-    pub unsafe fn from_owned_ptr(py: Python<'_>, ptr: *mut ffi::PyObject) -> Py<T> {
-        match NonNull::new(ptr) {
-            Some(nonnull_ptr) => {
-                // SAFETY: caller has upheld the safety contract, ptr is known to be non-null
-                unsafe { Self::from_non_null(nonnull_ptr) }
-            }
-            None => panic_on_null(py),
-        }
-    }
-
-    /// Create a `Py<T>` instance by taking ownership of the given FFI pointer.
-    ///
-    /// If `ptr` is null then the current Python exception is fetched as a [`PyErr`].
-    ///
-    /// # Safety
-    ///
-    /// - `ptr` must be a valid pointer to a Python object, or null
-    /// - a non-null `ptr` must be an owned Python reference, as the `Py<T>` will assume ownership
-    #[inline]
-    #[deprecated(note = "use `Bound::from_owned_ptr_or_err` instead", since = "0.28.0")]
-    pub unsafe fn from_owned_ptr_or_err(
-        py: Python<'_>,
-        ptr: *mut ffi::PyObject,
-    ) -> PyResult<Py<T>> {
-        match NonNull::new(ptr) {
-            Some(nonnull_ptr) => Ok(
-                // SAFETY: caller has upheld the safety contract, ptr is known to be non-null
-                unsafe { Self::from_non_null(nonnull_ptr) },
-            ),
-            None => Err(PyErr::fetch(py)),
-        }
-    }
-
-    /// Create a `Py<T>` instance by taking ownership of the given FFI pointer.
-    ///
-    /// If `ptr` is null then `None` is returned.
-    ///
-    /// # Safety
-    ///
-    /// - `ptr` must be a valid pointer to a Python object, or null
-    /// - a non-null `ptr` must be an owned Python reference, as the `Py<T>` will assume ownership
-    #[inline]
-    #[deprecated(note = "use `Bound::from_owned_ptr_or_opt` instead", since = "0.28.0")]
-    pub unsafe fn from_owned_ptr_or_opt(_py: Python<'_>, ptr: *mut ffi::PyObject) -> Option<Self> {
-        NonNull::new(ptr).map(|nonnull_ptr| {
-            // SAFETY: caller has upheld the safety contract
-            unsafe { Self::from_non_null(nonnull_ptr) }
-        })
-    }
-
-    /// Create a `Py<T>` instance by creating a new reference from the given FFI pointer.
-    ///
-    /// # Safety
-    /// `ptr` must be a pointer to a Python object of type T.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `ptr` is null.
-    #[inline]
-    #[track_caller]
-    #[deprecated(note = "use `Borrowed::from_borrowed_ptr` instead", since = "0.28.0")]
-    pub unsafe fn from_borrowed_ptr(py: Python<'_>, ptr: *mut ffi::PyObject) -> Py<T> {
-        // SAFETY: caller has upheld the safety contract
-        #[allow(deprecated)]
-        unsafe { Self::from_borrowed_ptr_or_opt(py, ptr) }.unwrap_or_else(|| panic_on_null(py))
-    }
-
-    /// Create a `Py<T>` instance by creating a new reference from the given FFI pointer.
-    ///
-    /// If `ptr` is null then the current Python exception is fetched as a `PyErr`.
-    ///
-    /// # Safety
-    /// `ptr` must be a pointer to a Python object of type T.
-    #[inline]
-    #[deprecated(
-        note = "use `Borrowed::from_borrowed_ptr_or_err` instead",
-        since = "0.28.0"
-    )]
-    pub unsafe fn from_borrowed_ptr_or_err(
-        py: Python<'_>,
-        ptr: *mut ffi::PyObject,
-    ) -> PyResult<Self> {
-        // SAFETY: caller has upheld the safety contract
-        #[allow(deprecated)]
-        unsafe { Self::from_borrowed_ptr_or_opt(py, ptr) }.ok_or_else(|| PyErr::fetch(py))
-    }
-
-    /// Create a `Py<T>` instance by creating a new reference from the given FFI pointer.
-    ///
-    /// If `ptr` is null then `None` is returned.
-    ///
-    /// # Safety
-    /// `ptr` must be a pointer to a Python object of type T, or null.
-    #[inline]
-    #[deprecated(
-        note = "use `Borrowed::from_borrowed_ptr_or_opt` instead",
-        since = "0.28.0"
-    )]
-    pub unsafe fn from_borrowed_ptr_or_opt(
-        _py: Python<'_>,
-        ptr: *mut ffi::PyObject,
-    ) -> Option<Self> {
-        NonNull::new(ptr).map(|nonnull_ptr| {
-            // SAFETY: ptr is a valid python object, thread is attached to the interpreter
-            unsafe { ffi::Py_INCREF(ptr) };
-            // SAFETY: caller has upheld the safety contract, and object was just made owned
-            unsafe { Self::from_non_null(nonnull_ptr) }
-        })
     }
 
     /// For internal conversions.
@@ -2199,18 +2098,21 @@ impl<T> core::convert::From<Bound<'_, T>> for Py<T> {
 }
 
 impl<'py, T> From<&Bound<'py, T>> for Bound<'py, T> {
+    #[inline]
     fn from(value: &Bound<'py, T>) -> Self {
         value.clone()
     }
 }
 
 impl<T> From<&Bound<'_, T>> for Py<T> {
+    #[inline]
     fn from(value: &Bound<'_, T>) -> Self {
         value.clone().unbind()
     }
 }
 
 impl<T> core::convert::From<Borrowed<'_, '_, T>> for Py<T> {
+    #[inline]
     fn from(value: Borrowed<'_, '_, T>) -> Self {
         value.unbind()
     }
@@ -2298,10 +2200,9 @@ impl<T> Drop for Py<T> {
 
         #[cold]
         fn drop_slow(obj: NonNull<ffi::PyObject>) {
-            // SAFETY: handing ownership of the reference to `register_decref`.
-            unsafe {
-                state::register_decref(obj);
-            }
+            // SAFETY: the Py instance being dropped will not use the pointer any more
+            let obj = unsafe { Py::from_non_null(obj) };
+            state::register_decref(obj);
         }
 
         inner(self.0)
@@ -2314,10 +2215,10 @@ where
 {
     type Error = CastError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     /// Extracts `Self` from the source `PyObject`.
+    #[inline]
     fn extract(ob: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
         ob.extract::<Bound<'py, T>>().map(Bound::unbind)
     }
@@ -2329,10 +2230,10 @@ where
 {
     type Error = CastError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     /// Extracts `Self` from the source `PyObject`.
+    #[inline]
     fn extract(ob: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
         ob.cast().map(Borrowed::to_owned)
     }
@@ -2421,6 +2322,70 @@ impl<T> Py<T> {
     }
 }
 
+/// Variant of [`Borrowed`] which doesn't have the attachment lifetime `'py` and therefore
+/// can be used in contexts where the Python interpreter is not attached, such as during
+/// GC traversal.
+///
+/// This is intended to be a private type for now as it's unlikely to have much use outside
+/// of PyO3 internals. It also has a horrible name. It comes in useful as a better
+/// alternative to `NonNull<ffi::PyObject>` because it carries the lifetime of validity
+/// plus type information.
+#[repr(transparent)]
+pub(crate) struct PyBorrowedUnbound<'a, T>(NonNull<ffi::PyObject>, PhantomData<&'a Py<T>>);
+
+impl<'a, T> Clone for PyBorrowedUnbound<'a, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<'a, T> Copy for PyBorrowedUnbound<'a, T> {}
+
+impl<'a> PyBorrowedUnbound<'a, PyAny> {
+    /// # Safety
+    ///
+    /// `ptr` must be a valid pointer to a Python object. The caller is responsible
+    /// for scoping the unbound lifetime `'a`.
+    #[inline]
+    pub(crate) unsafe fn from_non_null(ptr: NonNull<ffi::PyObject>) -> Self {
+        Self(ptr, PhantomData)
+    }
+}
+
+impl<'a> PyBorrowedUnbound<'a, PyType> {
+    /// # Safety
+    ///
+    /// `ptr` must be a valid pointer to a Python type object. The caller is
+    /// responsible for scoping the unbound lifetime `'a`.
+    pub(crate) unsafe fn from_type_ptr(ptr: NonNull<ffi::PyTypeObject>) -> Self {
+        Self(ptr.cast(), PhantomData)
+    }
+
+    pub(crate) fn as_type_ptr(self) -> *mut ffi::PyTypeObject {
+        self.as_ptr().cast()
+    }
+}
+
+impl<'a, T> PyBorrowedUnbound<'a, T> {
+    /// # Safety
+    ///
+    /// Callers must ensure that the type is valid or risk type confusion.
+    #[inline]
+    pub(crate) unsafe fn cast_unchecked<U>(self) -> PyBorrowedUnbound<'a, U> {
+        PyBorrowedUnbound(self.0, PhantomData)
+    }
+}
+
+impl<'a, T> Deref for PyBorrowedUnbound<'a, T> {
+    type Target = Py<T>;
+
+    fn deref(&self) -> &Self::Target {
+        // SAFETY: `Py<T>` has the same layout as `PyBorrowedUnbound<'a, T>` - just `NonNull<ffi::PyObject>`
+        // and both are `#[repr(transparent)]`
+        unsafe { NonNull::from(self).cast().as_ref() }
+    }
+}
+
 #[track_caller]
 #[cold]
 fn panic_on_null(py: Python<'_>) -> ! {
@@ -2432,16 +2397,18 @@ fn panic_on_null(py: Python<'_>) -> ! {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::{Bound, IntoPyObject, Py};
     #[cfg(all(feature = "macros", panic = "unwind"))]
     use crate::exceptions::PyValueError;
     #[allow(unused_imports, reason = "conditionally used")]
     use crate::platform::prelude::*;
-    use crate::test_utils::generate_unique_module_name;
     #[cfg(all(feature = "macros", panic = "unwind"))]
     use crate::test_utils::UnraisableCapture;
-    use crate::types::{dict::IntoPyDict, PyAnyMethods, PyCapsule, PyDict, PyString};
-    use crate::{ffi, Borrowed, IntoPyObjectExt, PyAny, PyResult, Python};
+    use crate::test_utils::generate_unique_module_name;
+    use crate::types::{PyAnyMethods, PyCapsule, PyDict, PyString, dict::IntoPyDict};
+    use crate::{Borrowed, IntoPyObjectExt, PyAny, PyResult, Python, ffi};
     use core::ffi::CStr;
 
     #[test]
@@ -2515,9 +2482,10 @@ mod tests {
         Python::attach(|py| {
             let obj: Py<PyAny> = PyDict::new(py).into();
             assert!(obj.call_method0(py, "asdf").is_err());
-            assert!(obj
-                .call_method(py, "nonexistent_method", (1,), None)
-                .is_err());
+            assert!(
+                obj.call_method(py, "nonexistent_method", (1,), None)
+                    .is_err()
+            );
             assert!(obj.call_method0(py, "nonexistent_method").is_err());
             assert!(obj.call_method1(py, "nonexistent_method", (1,)).is_err());
         });
@@ -2562,10 +2530,12 @@ a = A()
 
             instance.setattr(py, "foo", "bar")?;
 
-            assert!(instance
-                .getattr(py, "foo")?
-                .bind(py)
-                .eq(PyString::new(py, "bar"))?);
+            assert!(
+                instance
+                    .getattr(py, "foo")?
+                    .bind(py)
+                    .eq(PyString::new(py, "bar"))?
+            );
 
             instance.getattr(py, "foo")?;
             Ok(())
@@ -2802,16 +2772,9 @@ a = A()
         Python::attach(|py| {
             const NULL: *mut ffi::PyObject = core::ptr::null_mut();
 
-            #[expect(deprecated, reason = "Py<T> constructors")]
             // SAFETY: calling all constructors with null pointer to test panic behavior
             for constructor in unsafe {
                 [
-                    (|py| {
-                        Py::<PyAny>::from_owned_ptr(py, NULL);
-                    }) as fn(Python<'_>),
-                    (|py| {
-                        Py::<PyAny>::from_borrowed_ptr(py, NULL);
-                    }) as fn(Python<'_>),
                     (|py| {
                         Bound::from_owned_ptr(py, NULL);
                     }) as fn(Python<'_>),

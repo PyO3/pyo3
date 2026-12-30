@@ -1,18 +1,18 @@
+//! Python slices and related types.
+
 use crate::err::{PyErr, PyResult};
 use crate::ffi;
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::{PyRange, PyRangeMethods};
+use crate::{Bound, IntoPyObject, PyAny, Python};
 #[cfg(RustPython)]
 use crate::{
+    Py,
     sync::PyOnceLock,
     types::{PyType, PyTypeMethods},
-    Py,
 };
-use crate::{Bound, IntoPyObject, PyAny, Python};
 use core::convert::Infallible;
 
 /// Represents a Python `slice`.
@@ -83,20 +83,21 @@ impl PySlice {
     /// Constructs a new slice with the given elements.
     pub fn new(py: Python<'_>, start: isize, stop: isize, step: isize) -> Bound<'_, PySlice> {
         unsafe {
-            ffi::PySlice_New(
-                ffi::PyLong_FromSsize_t(start),
-                ffi::PyLong_FromSsize_t(stop),
-                ffi::PyLong_FromSsize_t(step),
-            )
-            .assume_owned(py)
-            .cast_into_unchecked()
+            let start = ffi::PyLong_FromSsize_t(start).assume_owned(py);
+            let stop = ffi::PyLong_FromSsize_t(stop).assume_owned(py);
+            let step = ffi::PyLong_FromSsize_t(step).assume_owned(py);
+            ffi::PySlice_New(start.as_ptr(), stop.as_ptr(), step.as_ptr())
+                .assume_owned(py)
+                .cast_into_unchecked()
         }
     }
 
     /// Constructs a new full slice that is equivalent to `::`.
     pub fn full(py: Python<'_>) -> Bound<'_, PySlice> {
+        // the interpreter accepts NULL as a substitute for None
+        let null = core::ptr::null_mut();
         unsafe {
-            ffi::PySlice_New(ffi::Py_None(), ffi::Py_None(), ffi::Py_None())
+            ffi::PySlice_New(null, null, null)
                 .assume_owned(py)
                 .cast_into_unchecked()
         }
@@ -151,7 +152,6 @@ impl<'py> IntoPyObject<'py> for PySliceIndices {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PySlice::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -164,7 +164,6 @@ impl<'py> IntoPyObject<'py> for &PySliceIndices {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PySlice::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {

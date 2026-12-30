@@ -200,8 +200,8 @@ use crate::conversion::IntoPyObject;
 use crate::exceptions::PyRuntimeError;
 use crate::ffi_ptr_ext::FfiPtrExt;
 use crate::platform::prelude::*;
-use crate::pyclass::{boolean_struct::False, PyClass};
-use crate::{ffi, Borrowed, Bound, PyErr, Python};
+use crate::pyclass::{PyClass, boolean_struct::False};
+use crate::{Borrowed, Bound, PyErr, Python, ffi};
 use core::convert::Infallible;
 use core::fmt;
 use core::mem::ManuallyDrop;
@@ -209,7 +209,6 @@ use core::ops::{Deref, DerefMut};
 use core::ptr::NonNull;
 
 pub(crate) mod impl_;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use impl_::{PyClassBorrowChecker, PyClassObjectBaseLayout, PyClassObjectLayout};
 
@@ -485,7 +484,6 @@ impl<'py, T: PyClass> IntoPyObject<'py> for PyRef<'py, T> {
     type Output = Bound<'py, T>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -498,7 +496,6 @@ impl<'a, 'py, T: PyClass> IntoPyObject<'py> for &'a PyRef<'py, T> {
     type Output = Borrowed<'a, 'py, T>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -672,7 +669,6 @@ impl<'py, T: PyClass<Frozen = False>> IntoPyObject<'py> for PyRefMut<'py, T> {
     type Output = Bound<'py, T>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -685,7 +681,6 @@ impl<'a, 'py, T: PyClass<Frozen = False>> IntoPyObject<'py> for &'a PyRefMut<'py
     type Output = Borrowed<'a, 'py, T>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {

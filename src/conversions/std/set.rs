@@ -1,17 +1,17 @@
-use alloc::collections;
 use alloc::vec::Vec;
-use core::{cmp, hash};
 
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::{type_hint_subscript, PyStaticExpr};
-#[cfg(feature = "experimental-inspect")]
+use core::cmp;
+#[cfg(wip_feature_std)]
+use core::hash;
+
+use crate::inspect::{PyStaticExpr, type_hint_subscript};
 use crate::type_object::PyTypeInfo;
 use crate::{
+    Borrowed, Bound, FromPyObject, PyAny, PyErr, Python,
     conversion::{FromPyObjectOwned, IntoPyObject},
     types::{
-        any::PyAnyMethods, frozenset::PyFrozenSetMethods, set::PySetMethods, PyFrozenSet, PySet,
+        PyFrozenSet, PySet, any::PyAnyMethods, frozenset::PyFrozenSetMethods, set::PySetMethods,
     },
-    Borrowed, Bound, FromPyObject, PyAny, PyErr, Python,
 };
 
 #[cfg(wip_feature_std)]
@@ -24,7 +24,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, K::OUTPUT_TYPE);
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -41,7 +40,6 @@ where
     type Target = PySet;
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, <&K>::OUTPUT_TYPE);
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -57,7 +55,6 @@ where
 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, K::INPUT_TYPE);
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -84,7 +81,7 @@ where
     }
 }
 
-impl<'py, K> IntoPyObject<'py> for collections::BTreeSet<K>
+impl<'py, K> IntoPyObject<'py> for alloc::collections::BTreeSet<K>
 where
     K: IntoPyObject<'py> + cmp::Ord,
 {
@@ -92,7 +89,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, K::OUTPUT_TYPE);
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -100,7 +96,7 @@ where
     }
 }
 
-impl<'a, 'py, K> IntoPyObject<'py> for &'a collections::BTreeSet<K>
+impl<'a, 'py, K> IntoPyObject<'py> for &'a alloc::collections::BTreeSet<K>
 where
     &'a K: IntoPyObject<'py> + cmp::Ord,
     K: 'a,
@@ -109,7 +105,6 @@ where
     type Output = Bound<'py, Self::Target>;
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, <&K>::OUTPUT_TYPE);
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -117,13 +112,12 @@ where
     }
 }
 
-impl<'py, K> FromPyObject<'_, 'py> for collections::BTreeSet<K>
+impl<'py, K> FromPyObject<'_, 'py> for alloc::collections::BTreeSet<K>
 where
     K: FromPyObjectOwned<'py> + cmp::Ord,
 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(PySet::TYPE_HINT, K::INPUT_TYPE);
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -152,16 +146,15 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::types::{any::PyAnyMethods, PyFrozenSet, PySet};
+    use crate::types::{PyFrozenSet, PySet, any::PyAnyMethods};
     use crate::{IntoPyObject, Python};
     use alloc::collections::BTreeSet;
     #[cfg(wip_feature_std)]
     use std::collections::HashSet;
 
     #[test]
-    #[cfg_attr(not(wip_feature_std), ignore)]
+    #[cfg(wip_feature_std)]
     fn test_extract_hashset() {
-        #[cfg(wip_feature_std)]
         Python::attach(|py| {
             let set = PySet::new(py, [1, 2, 3, 4, 5]).unwrap();
             let hash_set: HashSet<usize> = set.extract().unwrap();

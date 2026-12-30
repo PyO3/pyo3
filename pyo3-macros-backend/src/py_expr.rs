@@ -1,10 +1,10 @@
 //! Define a data structure for Python type hints, mixing static data from macros and call to Pyo3 constants.
 
-use crate::utils::PyO3CratePath;
+use crate::utils::{PyO3CratePath, StaticIdent};
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 use std::borrow::Cow;
-use syn::visit_mut::{visit_type_mut, VisitMut};
+use syn::visit_mut::{VisitMut, visit_type_mut};
 use syn::{Expr, ExprLit, ExprPath, Lit, Type};
 
 /// A Python expression
@@ -22,6 +22,15 @@ pub enum PyExpr {
     ArgumentType(Type),
     /// The Python type matching the given Rust type given as a function returned value
     ReturnType(Type),
+    /// The Python type `__next__` yields, without the `Option` meaning `StopIteration`
+    IterNextReturnType(Type),
+    /// The Python type `__anext__` yields, without the `Option` meaning `StopAsyncIteration`
+    AsyncIterNextReturnType(Type),
+    /// The Python type `__new__` of the class `class` returns when the Rust function returns `returned`
+    NewReturnType {
+        class: Box<Type>,
+        returned: Box<Type>,
+    },
     /// The Python type matching the given Rust type
     Type(Type),
     /// A name
@@ -43,6 +52,10 @@ pub enum PyExpr {
     Subscript { value: Box<Self>, slice: Box<Self> },
     /// A constant
     Constant(PyConstant),
+    /// The `typing` module, or `typing_extensions` when targeting a Python older than `3.{version_3_x}`
+    TypingOrExtensionsIfLess { version_3_x: u8 },
+    /// A PyO3 type expression (`PyStaticExpr::PyO3Type`), `id` is its `&'static str` introspection id
+    PyO3Type { expr: Box<Self>, id: Expr },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +127,32 @@ impl PyExpr {
     /// If self_type is set, self_type will replace Self in the given type
     pub fn from_return_type(t: Type, self_type: Option<&Type>) -> Self {
         Self::ReturnType(clean_type(t, self_type))
+    }
+
+    /// The type hint of the Rust type used as the output type of `__next__`
+    ///
+    /// If self_type is set, self_type will replace Self in the given type
+    pub fn from_iter_next_return_type(t: Type, self_type: Option<&Type>) -> Self {
+        Self::IterNextReturnType(clean_type(t, self_type))
+    }
+
+    /// The type hint of the Rust type used as the output type of `__anext__`
+    ///
+    /// If self_type is set, self_type will replace Self in the given type
+    pub fn from_async_iter_next_return_type(t: Type, self_type: Option<&Type>) -> Self {
+        Self::AsyncIterNextReturnType(clean_type(t, self_type))
+    }
+
+    /// The type hint of what `__new__` of the class `self_type` returns when its Rust
+    /// implementation returns `t`: `typing.Self` if `t` initializes a new object, otherwise the
+    /// type hint of `t`
+    ///
+    /// self_type will replace Self in the given type
+    pub fn from_new_return_type(t: Type, self_type: &Type) -> Self {
+        Self::NewReturnType {
+            class: Box::new(clean_type(self_type.clone(), None)),
+            returned: Box::new(clean_type(t, Some(self_type))),
+        }
     }
 
     /// The type hint of the Rust type `PyTypeCheck` trait.
@@ -188,6 +227,20 @@ impl PyExpr {
         Self::Constant(PyConstant::None)
     }
 
+    /// The `typing` module, or `typing_extensions` when targeting a Python older than `3.{version_3_x}`
+    ///
+    /// The choice is made by the PyO3 crate, which knows the targeted Python version.
+    pub fn typing_or_extensions_if_less(version_3_x: u8) -> Self {
+        Self::TypingOrExtensionsIfLess { version_3_x }
+    }
+
+    pub fn for_pyo3_type(expr: Self, id: Expr) -> Self {
+        Self::PyO3Type {
+            expr: Box::new(expr),
+            id,
+        }
+    }
+
     pub fn to_introspection_token_stream(&self, pyo3_crate_path: &PyO3CratePath) -> TokenStream {
         match self {
             Self::FromPyObjectType(t) => {
@@ -228,6 +281,30 @@ impl PyExpr {
                     TYPE
                 }}
             }
+            Self::IterNextReturnType(t) => iter_next_output_type(
+                pyo3_crate_path,
+                t,
+                StaticIdent::new("IterNextOutput"),
+                StaticIdent::new("IterNextTypeFallback"),
+            ),
+            Self::AsyncIterNextReturnType(t) => iter_next_output_type(
+                pyo3_crate_path,
+                t,
+                StaticIdent::new("AsyncIterNextOutput"),
+                StaticIdent::new("AsyncIterNextTypeFallback"),
+            ),
+            Self::NewReturnType { class, returned } => quote! {{
+                #[allow(
+                    unused_imports,
+                    reason = "the fallback trait is unused when the inherent consts apply"
+                )]
+                use #pyo3_crate_path::impl_::pymethods::NewOutputFallback as _;
+                #pyo3_crate_path::impl_::pymethods::new_output_type(
+                    #pyo3_crate_path::impl_::pymethods::NewObject::<#class, #returned>::VALUE
+                        || #pyo3_crate_path::impl_::pymethods::NewObjectInResult::<#class, #returned>::VALUE,
+                    #pyo3_crate_path::impl_::pymethods::NewReturned::<#returned>::OUTPUT_TYPE,
+                )
+            }},
             Self::Type(t) => {
                 quote! { <#t as #pyo3_crate_path::type_object::PyTypeCheck>::TYPE_HINT }
             }
@@ -283,8 +360,42 @@ impl PyExpr {
                     quote! { #pyo3_crate_path::inspect::PyStaticExpr::Constant { value: #pyo3_crate_path::inspect::PyStaticConstant::Ellipsis } }
                 }
             },
+            Self::TypingOrExtensionsIfLess { version_3_x } => {
+                let ident = format_ident!("typing_or_extensions_if_not_3_{version_3_x}");
+                quote! { #pyo3_crate_path::impl_::introspection::#ident() }
+            }
+            Self::PyO3Type { expr, id } => {
+                let expr = expr.to_introspection_token_stream(pyo3_crate_path);
+                quote! {
+                    #pyo3_crate_path::inspect::PyStaticExpr::PyO3Type(
+                        #pyo3_crate_path::inspect::PyStaticPyO3TypeExpr::new(
+                            &#expr,
+                            #id,
+                        )
+                    )
+                }
+            }
         }
     }
+}
+
+/// The type hint of what `__next__` / `__anext__` yields, read off the same wrapper the slot uses
+/// to convert the returned value so that the stub and the runtime agree on which return types say
+/// "iteration is over" with `None`.
+fn iter_next_output_type(
+    pyo3_crate_path: &PyO3CratePath,
+    t: &Type,
+    wrapper: StaticIdent,
+    fallback: StaticIdent,
+) -> TokenStream {
+    quote! {{
+        #[allow(
+            unused_imports,
+            reason = "the fallback trait is unused when the inherent const applies"
+        )]
+        use #pyo3_crate_path::impl_::pymethods::#fallback as _;
+        #pyo3_crate_path::impl_::pymethods::#wrapper::<#t>::OUTPUT_TYPE
+    }}
 }
 
 fn clean_type(mut t: Type, self_type: Option<&Type>) -> Type {

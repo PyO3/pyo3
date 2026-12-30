@@ -1,3 +1,9 @@
+//@revisions: default nostd inspect
+//@[default,nostd] no-experimental-inspect
+//@[inspect] with-experimental-inspect
+//@[default,inspect] with-std
+//@[nostd] no-std
+
 use pyo3::prelude::*;
 
 #[pyclass]

@@ -1,6 +1,8 @@
-//@revisions: default inspect
-//@[default] without-experimental-inspect
+//@revisions: default nostd inspect
+//@[default,nostd] no-experimental-inspect
 //@[inspect] with-experimental-inspect
+//@[default,inspect] with-std
+//@[nostd] no-std
 #![deny(deprecated)]
 
 use pyo3::prelude::*;
@@ -47,8 +49,7 @@ struct CannotBeMappingAndSequence {}
 //~^ ERROR: a `#[pyclass]` cannot be both a `mapping` and a `sequence`
 
 #[pyclass(eq)]
-//~^ ERROR: binary operation `==` cannot be applied to type `&EqOptRequiresEq`
-//~| ERROR: binary operation `!=` cannot be applied to type `&EqOptRequiresEq`
+//~^ ERROR: can't compare `EqOptRequiresEq` with `EqOptRequiresEq`
 struct EqOptRequiresEq {}
 
 #[pyclass(eq)]
@@ -75,7 +76,8 @@ impl EqOptAndManualRichCmp {
 struct NoEqInt {}
 
 #[pyclass(frozen, eq, hash)]
-//~^ ERROR: the trait bound `HashOptRequiresHash: Hash` is not satisfied
+//~[default,inspect]^ ERROR: the trait bound `HashOptRequiresHash: Hash` is not satisfied
+//~[nostd]| ERROR: `#[pyclass(hash)]` requires PyO3's `std` feature
 #[derive(PartialEq)]
 struct HashOptRequiresHash;
 
@@ -88,6 +90,7 @@ struct HashWithoutFrozenAndEq;
 #[pyclass(frozen, eq, hash)]
 //~^ ERROR: duplicate definitions with name `__pymethod___hash____`
 //~| ERROR: multiple applicable items in scope
+//~[nostd]| ERROR: `#[pyclass(hash)]` requires PyO3's `std` feature
 #[derive(PartialEq, Hash)]
 struct HashOptAndManualHash {}
 

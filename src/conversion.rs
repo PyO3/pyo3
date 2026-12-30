@@ -1,7 +1,6 @@
 //! Defines conversions between Rust and Python types.
 use crate::err::PyResult;
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::{type_hint_identifier, type_hint_subscript, PyStaticExpr};
+use crate::inspect::{PyStaticExpr, type_hint_identifier, type_hint_subscript};
 use crate::platform::prelude::*;
 use crate::pyclass::boolean_struct::False;
 use crate::pyclass::{PyClassGuardError, PyClassGuardMutError};
@@ -56,7 +55,6 @@ pub trait IntoPyObject<'py>: Sized {
     ///
     /// For most types, the return value for this method will be identical to that of [`FromPyObject::INPUT_TYPE`].
     /// It may be different for some types, such as `Dict`, to allow duck-typing: functions return `Dict` but take `Mapping` as argument.
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("_typeshed", "Incomplete");
 
     /// Performs the conversion.
@@ -94,7 +92,6 @@ pub trait IntoPyObject<'py>: Sized {
     }
 
     /// The output type of [`IntoPyObject::owned_sequence_into_pyobject`] and [`IntoPyObject::borrowed_sequence_into_pyobject`]
-    #[cfg(feature = "experimental-inspect")]
     #[doc(hidden)]
     const SEQUENCE_OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyList::TYPE_HINT, Self::OUTPUT_TYPE);
@@ -117,7 +114,6 @@ impl<'py, T: PyTypeCheck> IntoPyObject<'py> for Bound<'py, T> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -130,7 +126,6 @@ impl<'a, 'py, T: PyTypeCheck> IntoPyObject<'py> for &'a Bound<'py, T> {
     type Output = Borrowed<'a, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -143,7 +138,6 @@ impl<'a, 'py, T: PyTypeCheck> IntoPyObject<'py> for Borrowed<'a, 'py, T> {
     type Output = Borrowed<'a, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -156,7 +150,6 @@ impl<'a, 'py, T: PyTypeCheck> IntoPyObject<'py> for &Borrowed<'a, 'py, T> {
     type Output = Borrowed<'a, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, _py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -169,7 +162,6 @@ impl<'py, T: PyTypeCheck> IntoPyObject<'py> for Py<T> {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -182,7 +174,6 @@ impl<'a, 'py, T: PyTypeCheck> IntoPyObject<'py> for &'a Py<T> {
     type Output = Borrowed<'a, 'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -198,7 +189,6 @@ where
     type Output = <&'a T as IntoPyObject<'py>>::Output;
     type Error = <&'a T as IntoPyObject<'py>>::Error;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <&'a T as IntoPyObject<'py>>::OUTPUT_TYPE;
 
     #[inline]
@@ -393,9 +383,8 @@ pub trait FromPyObject<'a, 'py>: Sized {
 
     /// Provides the type hint information for this type when it appears as an argument.
     ///
-    /// For example, `Vec<u32>` would be `collections.abc.Sequence[int]`.
+    /// For example, `Vec<u32>` would be `_typeshed.SupportsGetItem[int, typing.SupportsIndex]`.
     /// The default value is `typing.Any`, which is correct for any type.
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("_typeshed", "Incomplete");
 
     /// Extracts `Self` from the bound smart pointer `obj`.
@@ -434,14 +423,15 @@ pub trait FromPyObject<'a, 'py>: Sized {
     /// `chrono::Local`, which will accept "naive" datetime objects as being in the local timezone.
     #[cfg(feature = "chrono-local")]
     #[inline]
+    #[doc(hidden)]
     fn as_local_tz(_: private::Token) -> Option<Self> {
         None
     }
 }
 
 mod from_py_object_sequence {
-    use crate::platform::prelude::*;
     use crate::PyResult;
+    use crate::platform::prelude::*;
 
     /// Private trait for implementing specialized sequence extraction for `Vec<u8>` and `[u8; N]`
     #[doc(hidden)]
@@ -516,7 +506,6 @@ where
 {
     type Error = PyClassGuardError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = <T as crate::PyTypeInfo>::TYPE_HINT;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -533,7 +522,6 @@ where
 {
     type Error = PyClassGuardMutError<'a, 'py>;
 
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = <T as crate::PyTypeInfo>::TYPE_HINT;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -549,7 +537,6 @@ impl<'py> IntoPyObject<'py> for () {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr =
         type_hint_subscript!(PyTuple::TYPE_HINT, PyStaticExpr::Tuple { elts: &[] });
 
@@ -581,7 +568,7 @@ mod tests {
     #[cfg(feature = "macros")]
     #[expect(deprecated)]
     fn test_pyclass_skip_from_py_object() {
-        use crate::{types::PyAnyMethods, FromPyObject, IntoPyObject, PyErr, Python};
+        use crate::{FromPyObject, IntoPyObject, PyErr, Python, types::PyAnyMethods};
 
         #[crate::pyclass(crate = "crate", skip_from_py_object)]
         #[derive(Clone)]
@@ -613,7 +600,7 @@ mod tests {
     #[test]
     #[cfg(feature = "macros")]
     fn test_pyclass_from_py_object() {
-        use crate::{types::PyAnyMethods, IntoPyObject, PyErr, Python};
+        use crate::{IntoPyObject, PyErr, Python, types::PyAnyMethods};
 
         #[crate::pyclass(crate = "crate", from_py_object)]
         #[derive(Clone)]

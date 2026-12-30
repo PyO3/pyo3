@@ -4,7 +4,6 @@ use core::ffi::c_int;
 
 extern_libpython! {
     #[cfg(all(not(GraalPy), not(all(Py_3_13, Py_LIMITED_API))))]
-    #[cfg_attr(PyPy, link_name = "_PyPy_EllipsisObject")]
     static mut _Py_EllipsisObject: PyObject;
 
     #[cfg(GraalPy)]
@@ -37,7 +36,6 @@ pub struct PySliceObject {
 
 #[cfg(not(RustPython))]
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPySlice_Type")]
     pub static mut PySlice_Type: PyTypeObject;
     pub static mut PyEllipsis_Type: PyTypeObject;
 }
@@ -52,7 +50,6 @@ extern_libpython! {
     #[cfg(RustPython)]
     pub fn PySlice_Check(op: *mut PyObject) -> c_int;
 
-    #[cfg_attr(PyPy, link_name = "PyPySlice_New")]
     pub fn PySlice_New(
         start: *mut PyObject,
         stop: *mut PyObject,
@@ -62,7 +59,6 @@ extern_libpython! {
     // skipped non-limited _PySlice_FromIndices
     // skipped non-limited _PySlice_GetLongIndices
 
-    #[cfg_attr(PyPy, link_name = "PyPySlice_GetIndices")]
     pub fn PySlice_GetIndices(
         r: *mut PyObject,
         length: Py_ssize_t,
@@ -91,7 +87,6 @@ pub unsafe fn PySlice_GetIndicesEx(
 }
 
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPySlice_Unpack")]
     pub fn PySlice_Unpack(
         slice: *mut PyObject,
         start: *mut Py_ssize_t,
@@ -99,7 +94,6 @@ extern_libpython! {
         step: *mut Py_ssize_t,
     ) -> c_int;
 
-    #[cfg_attr(PyPy, link_name = "PyPySlice_AdjustIndices")]
     pub fn PySlice_AdjustIndices(
         length: Py_ssize_t,
         start: *mut Py_ssize_t,

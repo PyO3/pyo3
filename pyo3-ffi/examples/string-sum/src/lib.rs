@@ -21,9 +21,9 @@ static mut METHODS: [PyMethodDef; 2] = [
     PyMethodDef {
         ml_name: c"sum_as_string".as_ptr(),
         ml_meth: PyMethodDefPointer {
-            PyCFunctionFast: sum_as_string,
+            PyCFunction: sum_as_string,
         },
-        ml_flags: METH_FASTCALL,
+        ml_flags: METH_VARARGS,
         ml_doc: c"returns the sum of two integers as a string".as_ptr(),
     },
     // A zeroed PyMethodDef to mark the end of the array.
@@ -71,91 +71,85 @@ static mut SLOTS: [PyModuleDef_Slot; SLOTS_LEN] = [
     },
 ];
 
-// The module initialization function
+/// # Safety
+/// Must be called by Python during module initialization.
 #[cfg(not(Py_3_15))]
 #[allow(non_snake_case, reason = "must be named `PyInit_<your_module>`")]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn PyInit_string_sum() -> *mut PyObject {
-    PyModuleDef_Init(&raw mut MODULE_DEF)
+    unsafe { PyModuleDef_Init(&raw mut MODULE_DEF) }
 }
 
+/// # Safety
+/// The returned slots are for Python's module loader and must not be modified.
 #[cfg(Py_3_15)]
 #[allow(non_snake_case, reason = "must be named `PyModExport_<your_module>`")]
-#[no_mangle]
-pub unsafe extern "C" fn PyModExport_string_sum() -> *mut PyModuleDef_Slot {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn PyModExport_string_sum() -> *mut PySlot {
     (&raw mut SLOTS).cast()
 }
 
 /// A helper to parse function arguments
 /// If we used PyO3's proc macros they'd handle all of this boilerplate for us :)
 unsafe fn parse_arg_as_i32(obj: *mut PyObject, n_arg: usize) -> Option<i32> {
-    if PyLong_Check(obj) == 0 {
+    if unsafe { PyLong_Check(obj) } == 0 {
         let msg = format!(
             "sum_as_string expected an int for positional argument {}\0",
             n_arg
         );
-        PyErr_SetString(PyExc_TypeError, msg.as_ptr().cast::<c_char>());
+        unsafe { PyErr_SetString(PyExc_TypeError, msg.as_ptr().cast::<c_char>()) };
         return None;
     }
 
     // Let's keep the behaviour consistent on platforms where `c_long` is bigger than 32 bits.
     // In particular, it is an i32 on Windows but i64 on most Linux systems
     let mut overflow = 0;
-    let i_long: c_long = PyLong_AsLongAndOverflow(obj, &mut overflow);
+    let i_long: c_long = unsafe { PyLong_AsLongAndOverflow(obj, &mut overflow) };
 
     #[allow(
         irrefutable_let_patterns,
+        clippy::useless_conversion,
         reason = "some platforms have c_long equal to i32"
     )]
     if overflow != 0 {
-        raise_overflowerror(obj);
+        unsafe { raise_overflowerror(obj) };
         None
     } else if let Ok(i) = i_long.try_into() {
         Some(i)
     } else {
-        raise_overflowerror(obj);
+        unsafe { raise_overflowerror(obj) };
         None
     }
 }
 
 unsafe fn raise_overflowerror(obj: *mut PyObject) {
-    let obj_repr = PyObject_Str(obj);
-    if !obj_repr.is_null() {
-        let mut size = 0;
-        let p = PyUnicode_AsUTF8AndSize(obj_repr, &mut size);
-        if !p.is_null() {
-            let s = std::str::from_utf8_unchecked(std::slice::from_raw_parts(
-                p.cast::<u8>(),
-                size as usize,
-            ));
-            let msg = format!("cannot fit {} in 32 bits\0", s);
-
-            PyErr_SetString(PyExc_OverflowError, msg.as_ptr().cast::<c_char>());
-        }
-        Py_DECREF(obj_repr);
-    }
+    unsafe {
+        PyErr_Format(
+            PyExc_OverflowError,
+            c"cannot fit %S in 32 bits".as_ptr(),
+            obj,
+        )
+    };
 }
 
-pub unsafe extern "C" fn sum_as_string(
-    _self: *mut PyObject,
-    args: *mut *mut PyObject,
-    nargs: Py_ssize_t,
-) -> *mut PyObject {
-    if nargs != 2 {
-        PyErr_SetString(
-            PyExc_TypeError,
-            c"sum_as_string expected 2 positional arguments".as_ptr(),
-        );
+unsafe extern "C" fn sum_as_string(_self: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
+    if unsafe { PyTuple_Size(args) } != 2 {
+        unsafe {
+            PyErr_SetString(
+                PyExc_TypeError,
+                c"sum_as_string expected 2 positional arguments".as_ptr(),
+            )
+        };
         return std::ptr::null_mut();
     }
 
-    let (first, second) = (*args, *args.add(1));
+    let (first, second) = unsafe { (PyTuple_GetItem(args, 0), PyTuple_GetItem(args, 1)) };
 
-    let first = match parse_arg_as_i32(first, 1) {
+    let first = match unsafe { parse_arg_as_i32(first, 1) } {
         Some(x) => x,
         None => return std::ptr::null_mut(),
     };
-    let second = match parse_arg_as_i32(second, 2) {
+    let second = match unsafe { parse_arg_as_i32(second, 2) } {
         Some(x) => x,
         None => return std::ptr::null_mut(),
     };
@@ -163,10 +157,12 @@ pub unsafe extern "C" fn sum_as_string(
     match first.checked_add(second) {
         Some(sum) => {
             let string = sum.to_string();
-            PyUnicode_FromStringAndSize(string.as_ptr().cast::<c_char>(), string.len() as isize)
+            unsafe {
+                PyUnicode_FromStringAndSize(string.as_ptr().cast::<c_char>(), string.len() as isize)
+            }
         }
         None => {
-            PyErr_SetString(PyExc_OverflowError, c"arguments too large to add".as_ptr());
+            unsafe { PyErr_SetString(PyExc_OverflowError, c"arguments too large to add".as_ptr()) };
             std::ptr::null_mut()
         }
     }

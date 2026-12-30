@@ -44,6 +44,7 @@
 //! }
 //!
 //! #[pymodule]
+//! # #[pyo3(name = "example_num_complex")]
 //! fn my_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 //!     m.add_function(wrap_pyfunction!(get_eigenvalues, m)?)?;
 //!     Ok(())
@@ -93,13 +94,11 @@
 //! result = get_eigenvalues(m11,m12,m21,m22)
 //! assert result == [complex(1,-1), complex(-2,0)]
 //! ```
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_hint_identifier;
 use crate::{
-    ffi, ffi_ptr_ext::FfiPtrExt, types::PyComplex, Borrowed, Bound, FromPyObject, PyAny, PyErr,
-    Python,
+    Borrowed, Bound, FromPyObject, PyAny, PyErr, Python, ffi, ffi_ptr_ext::FfiPtrExt,
+    types::PyComplex,
 };
 use core::ffi::c_double;
 use num_complex::Complex;
@@ -127,7 +126,6 @@ macro_rules! complex_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = core::convert::Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = type_hint_identifier!("builtins", "complex");
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -149,7 +147,6 @@ macro_rules! complex_conversion {
             type Output = Bound<'py, Self::Target>;
             type Error = core::convert::Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <Complex<$float>>::OUTPUT_TYPE;
 
             #[inline]
@@ -162,7 +159,6 @@ macro_rules! complex_conversion {
         impl FromPyObject<'_, '_> for Complex<$float> {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = type_hint_identifier!("builtins", "complex");
 
             fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Complex<$float>, Self::Error> {
@@ -216,10 +212,10 @@ complex_conversion!(f64);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::IntoPyObject;
     use crate::test_utils::generate_unique_module_name;
     use crate::types::PyAnyMethods as _;
-    use crate::types::{complex::PyComplexMethods, PyModule};
-    use crate::IntoPyObject;
+    use crate::types::{PyModule, complex::PyComplexMethods};
 
     #[test]
     fn from_complex() {

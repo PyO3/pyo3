@@ -36,6 +36,7 @@
 //! }
 //!
 //! #[pymodule]
+//! # #[pyo3(name = "example_ordered_float")]
 //! fn my_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 //!     m.add_function(wrap_pyfunction!(add_not_nans, m)?)?;
 //!     m.add_function(wrap_pyfunction!(add_ordered_floats, m)?)?;
@@ -53,7 +54,6 @@
 
 use crate::conversion::IntoPyObject;
 use crate::exceptions::PyValueError;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::PyStaticExpr;
 use crate::platform::prelude::*;
 use crate::types::PyFloat;
@@ -66,7 +66,6 @@ macro_rules! float_conversions {
         impl<'a, 'py> FromPyObject<'a, 'py> for $wrapper<$float_type> {
             type Error = <$float_type as FromPyObject<'a, 'py>>::Error;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = <$float_type>::INPUT_TYPE;
 
             fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
@@ -80,7 +79,6 @@ macro_rules! float_conversions {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$float_type>::OUTPUT_TYPE;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -93,7 +91,6 @@ macro_rules! float_conversions {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$wrapper<$float_type>>::OUTPUT_TYPE;
 
             #[inline]
@@ -113,8 +110,8 @@ float_conversions!(NotNan, f64, |val| NotNan::new(val)
 #[cfg(test)]
 mod test_ordered_float {
     use super::*;
-    use crate::types::dict::IntoPyDict;
     use crate::types::PyAnyMethods;
+    use crate::types::dict::IntoPyDict;
     use alloc::ffi::CString;
     use core::ffi::CStr;
 

@@ -1,0 +1,59 @@
+name: Build WASI
+description: Build the cached CPython WASI environment
+inputs:
+  save-cache:
+    description: Whether to save caches
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Select Python
+      shell: bash
+      run: echo "UV_PYTHON=3.15" >> "$GITHUB_ENV"
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        save-cache: ${{ inputs.save-cache }}
+    - name: Install Rust toolchain
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target wasm32-wasip1
+        rustup default stable
+    - name: Install wasmtime
+      uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+    - name: Resolve CPython version
+      id: python
+      shell: bash
+      run: |
+        version=$(uv run --no-project --python "$UV_PYTHON" python -c 'import sys; print(sys.version.split()[0])')
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Restore build cache
+      if: inputs.save-cache != 'true'
+      id: cache-restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .nox/wasi
+        key: wasi-${{ hashFiles('wasm/wasi/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
+    - name: Restore and save build cache
+      if: inputs.save-cache == 'true'
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .nox/wasi
+        key: wasi-${{ hashFiles('wasm/wasi/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        save-if: ${{ inputs.save-cache }}
+    - name: Prepare CPython source
+      id: prepare
+      shell: bash
+      run: uv run --isolated --only-group nox nox -s prepare-wasm
+    - name: Install WASI SDK
+      uses: bytecodealliance/setup-wasi-sdk-action@77d09f3df1e8da344d8403cf8631af8977938b4c # v1.0.0
+      with:
+        version: ${{ steps.prepare.outputs.wasi-sdk-version }}
+        add-to-path: false
+    - name: Build
+      if: steps.cache.outputs.cache-hit != 'true' && steps.cache-restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: uv run --isolated --only-group nox nox -s build-wasm

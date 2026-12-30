@@ -23,6 +23,18 @@ pub mod subclassing {
         }
     }
 
+    // `#[new]` returns an existing object, so calling a Python subclass gives an instance of this class
+    #[pyclass(subclass)]
+    pub struct SubclassableReturningExisting {}
+
+    #[pymethods]
+    impl SubclassableReturningExisting {
+        #[new]
+        fn new(py: Python<'_>) -> PyResult<Py<Self>> {
+            Py::new(py, Self {})
+        }
+    }
+
     #[pyclass(extends = Subclassable)]
     pub struct Subclass {}
 

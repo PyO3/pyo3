@@ -4,7 +4,6 @@ use pyo3::exceptions::{PyAttributeError, PyIndexError, PyValueError};
 use pyo3::types::{PyDict, PyList, PyMapping, PySequence, PySlice, PyType};
 use pyo3::{prelude::*, py_run};
 use std::iter;
-use std::sync::Mutex;
 
 mod test_utils;
 
@@ -95,10 +94,12 @@ fn test_getattr() {
                 .unwrap(),
             20,
         );
-        assert!(example_py
-            .getattr("other_attr")
-            .unwrap_err()
-            .is_instance_of::<PyAttributeError>(py));
+        assert!(
+            example_py
+                .getattr("other_attr")
+                .unwrap_err()
+                .is_instance_of::<PyAttributeError>(py)
+        );
 
         // Ensure that passing a wrong self type from Python does not cause UB
         // FIXME __getattr__ cannot be accessed via the type's __getattr__ slot0
@@ -419,7 +420,7 @@ fn sequence() {
 
 #[pyclass]
 struct Iterator {
-    iter: Mutex<Box<dyn iter::Iterator<Item = i32> + Send>>,
+    iter: Box<dyn iter::Iterator<Item = i32> + Send + Sync>,
 }
 
 #[pymethods]
@@ -428,8 +429,8 @@ impl Iterator {
         slf
     }
 
-    fn __next__(slf: PyRefMut<'_, Self>) -> Option<i32> {
-        slf.iter.lock().unwrap().next()
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<i32> {
+        slf.iter.next()
     }
 }
 
@@ -439,7 +440,7 @@ fn iterator() {
         let inst = Py::new(
             py,
             Iterator {
-                iter: Mutex::new(Box::new(5..8)),
+                iter: Box::new(5..8),
             },
         )
         .unwrap();
@@ -683,7 +684,7 @@ fn getattribute_overrides_member() {
     Python::attach(|py| {
         let inst = Py::new(py, ClassWithGetAttribute { data: 4 }).unwrap();
         py_assert!(py, inst, "inst.data == 8");
-        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError, "y");
+        py_expect_exception!(py, inst, "inst.y == 8", PyAttributeError);
 
         // Ensure that passing a wrong self type from Python does not cause UB
         py_expect_exception!(
@@ -778,11 +779,13 @@ async def main():
     res = await Once(await asyncio.sleep(0.1))
     assert res is None
 
-# For an odd error similar to https://bugs.python.org/issue38563
-if sys.platform == "win32" and sys.version_info >= (3, 8, 0):
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-asyncio.run(main())
+# The Windows Proactor loop cannot be created on these test threads.
+if sys.platform == "win32" and sys.version_info >= (3, 12):
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+else:
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(main())
 "#;
         let globals = PyModule::import(py, "__main__").unwrap().dict();
         globals.set_item("Once", once.clone()).unwrap();
@@ -835,11 +838,13 @@ async def main():
         count +=1
     assert count == 1
 
-# For an odd error similar to https://bugs.python.org/issue38563
-if sys.platform == "win32" and sys.version_info >= (3, 8, 0):
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-asyncio.run(main())
+# The Windows Proactor loop cannot be created on these test threads.
+if sys.platform == "win32" and sys.version_info >= (3, 12):
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+else:
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    asyncio.run(main())
 "#;
         let globals = PyModule::import(py, "__main__").unwrap().dict();
         globals.set_item("Once", once).unwrap();

@@ -1,21 +1,21 @@
-use crate::{vectorcallfunc, PyObject, Py_TYPE, Py_ssize_t};
-#[cfg(all(any(not(PyPy), not(Py_3_11)), not(Py_3_12)))]
+use crate::{Py_TYPE, Py_ssize_t, PyObject, vectorcallfunc};
+#[cfg(not(Py_3_12))]
 use core::ffi::c_char;
 #[cfg(not(Py_3_11))]
 use core::ffi::c_int;
 
 #[cfg(not(any(PyPy, GraalPy)))]
 use crate::{
-    PyListObject, PyList_Check, PyList_GET_ITEM, PyList_GET_SIZE, PyTupleObject, PyTuple_GET_ITEM,
-    PyTuple_GET_SIZE,
+    PyList_Check, PyList_GET_ITEM, PyList_GET_SIZE, PyListObject, PyTuple_GET_ITEM,
+    PyTuple_GET_SIZE, PyTupleObject,
 };
 
 #[cfg(not(Py_3_11))]
 use crate::Py_buffer;
 
-#[cfg(not(any(PyPy, Py_3_11)))]
-use crate::{PyCallable_Check, PyType_HasFeature, Py_TPFLAGS_HAVE_VECTORCALL};
-#[cfg(not(any(Py_3_12, PyPy)))]
+#[cfg(not(Py_3_11))]
+use crate::{Py_TPFLAGS_HAVE_VECTORCALL, PyCallable_Check, PyType_HasFeature};
+#[cfg(not(Py_3_12))]
 use crate::{PyThreadState, PyThreadState_GET, PyTuple_Check};
 use libc::size_t;
 
@@ -24,7 +24,6 @@ use libc::size_t;
 
 #[cfg(not(Py_3_12))]
 extern_libpython! {
-    #[cfg(not(PyPy))]
     fn _Py_CheckFunctionResult(
         tstate: *mut PyThreadState,
         callable: *mut PyObject,
@@ -32,7 +31,6 @@ extern_libpython! {
         where_: *const c_char,
     ) -> *mut PyObject;
 
-    #[cfg(not(PyPy))]
     fn _PyObject_MakeTpCall(
         tstate: *mut PyThreadState,
         callable: *mut PyObject,
@@ -56,13 +54,13 @@ pub unsafe fn PyVectorcall_NARGS(n: size_t) -> Py_ssize_t {
     n.try_into().expect("cannot fail due to mask")
 }
 
-#[cfg(any(PyPy, Py_3_11))]
+#[cfg(Py_3_11)]
 extern_libpython! {
     #[cfg_attr(PyPy, link_name = "PyPyVectorcall_Function")]
     pub fn PyVectorcall_Function(callable: *mut PyObject) -> Option<vectorcallfunc>;
 }
 
-#[cfg(not(any(PyPy, Py_3_11)))]
+#[cfg(not(Py_3_11))]
 #[inline(always)]
 pub unsafe fn PyVectorcall_Function(callable: *mut PyObject) -> Option<vectorcallfunc> {
     assert!(!callable.is_null());
@@ -78,7 +76,6 @@ pub unsafe fn PyVectorcall_Function(callable: *mut PyObject) -> Option<vectorcal
 }
 
 #[cfg(not(Py_3_12))]
-#[cfg(not(PyPy))]
 #[inline(always)]
 unsafe fn _PyObject_VectorcallTstate(
     tstate: *mut PyThreadState,
@@ -102,7 +99,7 @@ unsafe fn _PyObject_VectorcallTstate(
     }
 }
 
-#[cfg(not(any(PyPy, GraalPy, Py_3_11)))] // exported as a function from 3.11, see abstract.rs
+#[cfg(not(any(GraalPy, Py_3_11)))] // exported as a function from 3.11, see abstract.rs
 #[inline(always)]
 pub unsafe fn PyObject_Vectorcall(
     callable: *mut PyObject,
@@ -123,7 +120,7 @@ extern_libpython! {
     ) -> *mut PyObject;
 }
 
-#[cfg(not(any(Py_3_12, PyPy)))]
+#[cfg(not(Py_3_12))]
 #[inline(always)]
 pub unsafe fn PyObject_CallOneArg(func: *mut PyObject, arg: *mut PyObject) -> *mut PyObject {
     assert!(!arg.is_null());
@@ -135,7 +132,7 @@ pub unsafe fn PyObject_CallOneArg(func: *mut PyObject, arg: *mut PyObject) -> *m
 }
 
 extern_libpython! {
-    #[cfg(any(Py_3_12, PyPy))]
+    #[cfg(Py_3_12)]
     #[cfg_attr(PyPy, link_name = "PyPyObject_CallOneArg")]
     pub fn PyObject_CallOneArg(func: *mut PyObject, arg: *mut PyObject) -> *mut PyObject;
 }
@@ -182,23 +179,18 @@ extern_libpython! {
 
 #[cfg(not(Py_3_11))] // moved to src/buffer.rs from 3.11
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPyObject_GetBuffer")]
     pub fn PyObject_GetBuffer(obj: *mut PyObject, view: *mut Py_buffer, flags: c_int) -> c_int;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_GetPointer")]
     pub fn PyBuffer_GetPointer(
         view: *mut Py_buffer,
         indices: *mut Py_ssize_t,
     ) -> *mut core::ffi::c_void;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_SizeFromFormat")]
     pub fn PyBuffer_SizeFromFormat(format: *const c_char) -> Py_ssize_t;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_ToContiguous")]
     pub fn PyBuffer_ToContiguous(
         buf: *mut core::ffi::c_void,
         view: *mut Py_buffer,
         len: Py_ssize_t,
         order: c_char,
     ) -> c_int;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_FromContiguous")]
     pub fn PyBuffer_FromContiguous(
         view: *mut Py_buffer,
         buf: *mut core::ffi::c_void,
@@ -206,7 +198,6 @@ extern_libpython! {
         order: c_char,
     ) -> c_int;
     pub fn PyObject_CopyData(dest: *mut PyObject, src: *mut PyObject) -> c_int;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_IsContiguous")]
     pub fn PyBuffer_IsContiguous(view: *const Py_buffer, fort: c_char) -> c_int;
     pub fn PyBuffer_FillContiguousStrides(
         ndims: c_int,
@@ -215,7 +206,6 @@ extern_libpython! {
         itemsize: c_int,
         fort: c_char,
     );
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_FillInfo")]
     pub fn PyBuffer_FillInfo(
         view: *mut Py_buffer,
         o: *mut PyObject,
@@ -224,7 +214,6 @@ extern_libpython! {
         readonly: c_int,
         flags: c_int,
     ) -> c_int;
-    #[cfg_attr(PyPy, link_name = "PyPyBuffer_Release")]
     pub fn PyBuffer_Release(view: *mut Py_buffer);
 }
 

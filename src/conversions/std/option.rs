@@ -1,13 +1,10 @@
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::{type_hint_union, PyStaticExpr};
-#[cfg(feature = "experimental-inspect")]
+use crate::inspect::{PyStaticExpr, type_hint_union};
 use crate::type_object::PyTypeInfo;
-#[cfg(feature = "experimental-inspect")]
 use crate::types::PyNone;
-use crate::{
-    conversion::IntoPyObject, types::any::PyAnyMethods, BoundObject, FromPyObject, PyAny, Python,
-};
 use crate::{Borrowed, Bound};
+use crate::{
+    BoundObject, FromPyObject, PyAny, Python, conversion::IntoPyObject, types::any::PyAnyMethods,
+};
 
 impl<'py, T> IntoPyObject<'py> for Option<T>
 where
@@ -16,7 +13,6 @@ where
     type Target = PyAny;
     type Output = Bound<'py, Self::Target>;
     type Error = T::Error;
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = type_hint_union!(&T::OUTPUT_TYPE, PyNone::TYPE_HINT);
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -38,7 +34,6 @@ where
     type Target = PyAny;
     type Output = Bound<'py, Self::Target>;
     type Error = <&'a T as IntoPyObject<'py>>::Error;
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = <Option<&T>>::OUTPUT_TYPE;
 
     #[inline]
@@ -52,7 +47,6 @@ where
     T: FromPyObject<'a, 'py>,
 {
     type Error = T::Error;
-    #[cfg(feature = "experimental-inspect")]
     const INPUT_TYPE: PyStaticExpr = type_hint_union!(T::INPUT_TYPE, PyNone::TYPE_HINT);
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {

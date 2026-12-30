@@ -5,13 +5,9 @@ use crate::object::*;
 use crate::pyport::Py_ssize_t;
 
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPyObject_Malloc")]
     pub fn PyObject_Malloc(size: size_t) -> *mut c_void;
-    #[cfg_attr(PyPy, link_name = "PyPyObject_Calloc")]
     pub fn PyObject_Calloc(nelem: size_t, elsize: size_t) -> *mut c_void;
-    #[cfg_attr(PyPy, link_name = "PyPyObject_Realloc")]
     pub fn PyObject_Realloc(ptr: *mut c_void, new_size: size_t) -> *mut c_void;
-    #[cfg_attr(PyPy, link_name = "PyPyObject_Free")]
     pub fn PyObject_Free(ptr: *mut c_void);
 
     // skipped PyObject_MALLOC
@@ -20,9 +16,7 @@ extern_libpython! {
     // skipped PyObject_Del
     // skipped PyObject_DEL
 
-    #[cfg_attr(PyPy, link_name = "PyPyObject_Init")]
     pub fn PyObject_Init(arg1: *mut PyObject, arg2: *mut PyTypeObject) -> *mut PyObject;
-    #[cfg_attr(PyPy, link_name = "PyPyObject_InitVar")]
     pub fn PyObject_InitVar(
         arg1: *mut PyVarObject,
         arg2: *mut PyTypeObject,
@@ -32,9 +26,7 @@ extern_libpython! {
     // skipped PyObject_INIT
     // skipped PyObject_INIT_VAR
 
-    #[cfg_attr(PyPy, link_name = "_PyPyObject_New")]
     fn _PyObject_New(typeobj: *mut PyTypeObject) -> *mut PyObject;
-    #[cfg_attr(PyPy, link_name = "_PyPyObject_NewVar")]
     fn _PyObject_NewVar(typeobj: *mut PyTypeObject, n: Py_ssize_t) -> *mut PyVarObject;
 }
 
@@ -53,19 +45,15 @@ pub unsafe fn PyObject_NewVar<T>(typeobj: *mut PyTypeObject, n: Py_ssize_t) -> *
 // skipped PyObject_NEW_VAR
 
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPyGC_Collect")]
     pub fn PyGC_Collect() -> Py_ssize_t;
 
     #[cfg(Py_3_10)]
-    #[cfg_attr(PyPy, link_name = "PyPyGC_Enable")]
     pub fn PyGC_Enable() -> c_int;
 
     #[cfg(Py_3_10)]
-    #[cfg_attr(PyPy, link_name = "PyPyGC_Disable")]
     pub fn PyGC_Disable() -> c_int;
 
     #[cfg(Py_3_10)]
-    #[cfg_attr(PyPy, link_name = "PyPyGC_IsEnabled")]
     pub fn PyGC_IsEnabled() -> c_int;
 }
 
@@ -84,9 +72,7 @@ pub unsafe fn PyObject_GC_Resize<T>(op: *mut PyObject, n: Py_ssize_t) -> *mut T 
 }
 
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "_PyPyObject_GC_New")]
     fn _PyObject_GC_New(typeobj: *mut PyTypeObject) -> *mut PyObject;
-    #[cfg_attr(PyPy, link_name = "_PyPyObject_GC_NewVar")]
     fn _PyObject_GC_NewVar(typeobj: *mut PyTypeObject, n: Py_ssize_t) -> *mut PyVarObject;
 
     #[cfg(not(PyPy))]
@@ -108,7 +94,6 @@ pub unsafe fn PyObject_GC_Track(_: *mut c_void) {}
 pub unsafe fn PyObject_GC_UnTrack(_: *mut c_void) {}
 
 extern_libpython! {
-    #[cfg_attr(PyPy, link_name = "PyPyObject_GC_Del")]
     pub fn PyObject_GC_Del(arg1: *mut c_void);
 }
 
@@ -123,11 +108,7 @@ pub unsafe fn PyObject_GC_NewVar<T>(typeobj: *mut PyTypeObject, n: Py_ssize_t) -
 }
 
 extern_libpython! {
-    #[cfg(any(not(PyPy), Py_3_10))] // added in 3.9, or 3.10 on PyPy
-    #[cfg_attr(PyPy, link_name = "PyPyObject_GC_IsTracked")]
     pub fn PyObject_GC_IsTracked(arg1: *mut PyObject) -> c_int;
-    #[cfg(any(not(PyPy), Py_3_10))] // added in 3.9, or 3.10 on PyPy
-    #[cfg_attr(PyPy, link_name = "PyPyObject_GC_IsFinalized")]
     pub fn PyObject_GC_IsFinalized(arg1: *mut PyObject) -> c_int;
 }
 

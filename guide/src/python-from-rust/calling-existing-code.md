@@ -141,7 +141,9 @@ The macro **must** be invoked _before_ initializing Python.
 
 As an example, the below adds the module `foo` to the embedded interpreter:
 
-```rust
+<!-- uses `standalone_crate` because `append_to_inittab` requires a fresh interpreter. -->
+
+```rust,standalone_crate
 use pyo3::prelude::*;
 
 #[pymodule]
@@ -236,8 +238,7 @@ def bar():
 The example below shows:
 
 - how to include content of `app.py` and `utils/foo.py` into your rust binary
-- how to call function `run()` (declared in `app.py`) that needs function
-  imported from `utils/foo.py`
+- how to call function `run()` (declared in `app.py`) that needs function imported from `utils/foo.py`
 
 `src/main.rs`:
 
@@ -245,6 +246,9 @@ The example below shows:
 use pyo3::prelude::*;
 use pyo3_ffi::c_str;
 
+# #[cfg(not(wip_feature_std))]
+# fn main() {}
+# #[cfg(wip_feature_std)]
 fn main() -> PyResult<()> {
     let py_foo = c_str!(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -266,22 +270,28 @@ fn main() -> PyResult<()> {
 
 The example below shows:
 
-- how to load content of `app.py` at runtime so that it sees its dependencies
-  automatically
-- how to call function `run()` (declared in `app.py`) that needs function
-  imported from `utils/foo.py`
+- how to load content of `app.py` at runtime so that it sees its dependencies automatically
+- how to call function `run()` (declared in `app.py`) that needs function imported from `utils/foo.py`
 
 It is recommended to use absolute paths because then your binary can be run from anywhere as long as your `app.py` is in the expected directory (in this example that directory is `/usr/share/python_app`).
 
 `src/main.rs`:
 
 ```rust,no_run
+# #[cfg(wip_feature_std)]
 use pyo3::prelude::*;
+# #[cfg(wip_feature_std)]
 use pyo3::types::PyList;
+# #[cfg(wip_feature_std)]
 use std::fs;
+# #[cfg(wip_feature_std)]
 use std::path::Path;
+# #[cfg(wip_feature_std)]
 use std::ffi::CString;
 
+# #[cfg(not(wip_feature_std))]
+# fn main() {}
+# #[cfg(wip_feature_std)]
 fn main() -> PyResult<()> {
     let path = Path::new("/usr/share/python_app");
     let py_app = CString::new(fs::read_to_string(path.join("app.py"))?)?;
@@ -371,7 +381,9 @@ See also [the FAQ entry](../faq.md#ctrl-c-doesnt-do-anything-while-my-rust-code-
 
 Alternatively, set Python's `signal` module to take the default action for a signal:
 
-```rust
+<!-- uses `standalone_crate` because this modifies the global signal handler -->
+
+```rust,standalone_crate
 use pyo3::prelude::*;
 
 # fn main() -> PyResult<()> {

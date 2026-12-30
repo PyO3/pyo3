@@ -79,8 +79,8 @@
 //!
 //! `pyo3-ffi` supports the following Python distributions:
 //!   - CPython 3.9 or greater
-//!   - PyPy 7.3 (Python 3.11+)
-//!   - GraalPy 24.0 or greater (Python 3.10+)
+//!   - PyPy 7.3 (Python 3.12+)
+//!   - GraalPy 25.4 or greater (Python 3.13+)
 //!
 //! # Example: Building Python Native modules
 //!
@@ -201,14 +201,14 @@
 //! // The module initialization function
 //! #[cfg(not(Py_3_15))]
 //! #[allow(non_snake_case, reason = "must be named `PyInit_<your_module>`")]
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn PyInit_string_sum() -> *mut PyObject {
 //!     PyModuleDef_Init(&raw mut MODULE_DEF)
 //! }
 //!
 //! #[cfg(Py_3_15)]
 //! #[allow(non_snake_case, reason = "must be named `PyModExport_<your_module>`")]
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn PyModExport_string_sum() -> *mut PySlot {
 //!     (&raw mut SLOTS).cast()
 //! }
@@ -430,14 +430,15 @@ pub const fn _cstr_from_utf8_with_nul_checked(s: &str) -> &core::ffi::CStr {
 }
 
 // Macros for declaring `extern` blocks that link against libpython.
-// See `impl_/macros.rs` for the implementation.
-include!("impl_/macros.rs");
+#[path = "impl_/macros.rs"]
+#[macro_use]
+mod macros;
 
 pub mod compat;
 mod impl_;
 
 pub use self::abstract_::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::bltinmodule::*;
 pub use self::boolobject::*;
 pub use self::bytearrayobject::*;
@@ -452,7 +453,7 @@ pub use self::critical_section::*;
 pub use self::datetime::*;
 pub use self::descrobject::*;
 pub use self::dictobject::*;
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 pub use self::enumobject::*;
 pub use self::fileobject::*;
 pub use self::fileutils::*;
@@ -470,7 +471,7 @@ pub use self::moduleobject::*;
 pub use self::object::*;
 pub use self::objimpl::*;
 pub use self::osmodule::*;
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 pub use self::pyarena::*;
 #[cfg(Py_3_11)]
 pub use self::pybuffer::*;
@@ -484,6 +485,7 @@ pub use self::pyport::*;
 pub use self::pystate::*;
 pub use self::pystrtod::*;
 pub use self::pythonrun::*;
+pub use self::pythread::*;
 pub use self::pytypedefs::*;
 pub use self::rangeobject::*;
 pub use self::refcount::*;
@@ -503,7 +505,7 @@ pub use self::weakrefobject::*;
 mod abstract_;
 // skipped asdl.h
 // skipped ast.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod bltinmodule;
 mod boolobject;
 mod bytearrayobject;
@@ -520,7 +522,7 @@ pub(crate) mod datetime;
 mod descrobject;
 mod dictobject;
 // skipped dynamic_annotations.h
-#[cfg(not(RustPython))]
+#[cfg(not(any(RustPython, all(GraalPy, windows))))]
 mod enumobject;
 // skipped errcode.h
 // skipped exports.h
@@ -551,7 +553,7 @@ mod osmodule;
 // skipped picklebufobject.h
 // skipped pyctype.h
 // skipped py_curses.h
-#[cfg(not(any(PyPy, Py_LIMITED_API, Py_3_10)))]
+#[cfg(not(any(Py_LIMITED_API, Py_3_10)))]
 mod pyarena;
 #[cfg(Py_3_11)]
 mod pybuffer;
@@ -574,7 +576,7 @@ mod pythonrun;
 // skipped pystrhex.h
 // skipped pystrcmp.h
 mod pystrtod;
-// skipped pythread.h
+mod pythread;
 // skipped pytime.h
 mod pytypedefs;
 mod rangeobject;

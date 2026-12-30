@@ -1,7 +1,11 @@
-use std::collections::{BTreeMap, HashMap};
+mod bench_utils;
+
+use std::collections::BTreeMap;
+#[cfg(wip_feature_std)]
+use std::collections::HashMap;
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::types::IntoPyDict;
 use pyo3::{prelude::*, types::PyMapping};
@@ -56,6 +60,7 @@ fn dict_get_item(b: &mut Bencher<'_>) {
     });
 }
 
+#[cfg(wip_feature_std)]
 fn extract_hashmap(b: &mut Bencher<'_>) {
     Python::attach(|py| {
         const LEN: usize = 100_000;
@@ -103,10 +108,12 @@ fn mapping_from_dict(b: &mut Bencher<'_>) {
     });
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("iter_dict", iter_dict);
     c.bench_function("dict_new", dict_new);
     c.bench_function("dict_get_item", dict_get_item);
+    #[cfg(wip_feature_std)]
     c.bench_function("extract_hashmap", extract_hashmap);
     c.bench_function("extract_btreemap", extract_btreemap);
     c.bench_function("mapping_from_dict", mapping_from_dict);

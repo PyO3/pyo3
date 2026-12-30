@@ -1,31 +1,33 @@
 use crate::attributes::KeywordAttribute;
 use crate::combine_errors::CombineErrors;
 #[cfg(feature = "experimental-inspect")]
-use crate::introspection::{function_introspection_code, introspection_id_const};
+use crate::introspection::{
+    function_introspection_code, introspection_id_const, new_introspection_id,
+};
 #[cfg(feature = "experimental-inspect")]
 use crate::py_expr::PyExpr;
+use crate::utils::Ctx;
 #[cfg(feature = "experimental-inspect")]
 use crate::utils::get_doc;
-use crate::utils::Ctx;
 use crate::{
     attributes::{
-        self, get_pyo3_options, take_attributes, take_pyo3_options, CrateAttribute,
-        FromPyWithAttribute, NameAttribute, TextSignatureAttribute,
+        self, CrateAttribute, FromPyWithAttribute, NameAttribute, TextSignatureAttribute,
+        get_pyo3_options, take_attributes, take_pyo3_options,
     },
     method::{self, CallingConvention, ClassMethodReceiver, FnArg, SelfConversionPolicy},
     pymethod::check_generic,
 };
 use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote, ToTokens};
+use quote::{ToTokens, format_ident, quote};
 use std::cmp::PartialEq;
 use std::ffi::CString;
 #[cfg(feature = "experimental-inspect")]
 use std::iter::empty;
-use syn::parse::{Parse, ParseStream};
-use syn::punctuated::Punctuated;
 #[cfg(feature = "experimental-inspect")]
 use syn::ReturnType;
-use syn::{ext::IdentExt, spanned::Spanned, LitCStr, LitStr, Path, Result, Token};
+use syn::parse::{Parse, ParseStream};
+use syn::punctuated::Punctuated;
+use syn::{LitCStr, LitStr, Path, Result, Token, ext::IdentExt, spanned::Spanned};
 
 mod signature;
 
@@ -63,33 +65,32 @@ impl PyFunctionArgPyO3Attributes {
             cancel_handle: None,
         };
         take_attributes(attrs, |attr| {
-            if let Some(pyo3_attrs) = get_pyo3_options(attr)? {
-                for attr in pyo3_attrs {
-                    match attr {
-                        PyFunctionArgPyO3Attribute::FromPyWith(from_py_with) => {
-                            ensure_spanned!(
-                                attributes.from_py_with.is_none(),
-                                from_py_with.span() => "`from_py_with` may only be specified once per argument"
-                            );
-                            attributes.from_py_with = Some(from_py_with);
-                        }
-                        PyFunctionArgPyO3Attribute::CancelHandle(cancel_handle) => {
-                            ensure_spanned!(
-                                attributes.cancel_handle.is_none(),
-                                cancel_handle.span() => "`cancel_handle` may only be specified once per argument"
-                            );
-                            attributes.cancel_handle = Some(cancel_handle);
-                        }
+            let Some(pyo3_attrs) = get_pyo3_options(attr)? else {
+                return Ok(false);
+            };
+            for attr in pyo3_attrs {
+                match attr {
+                    PyFunctionArgPyO3Attribute::FromPyWith(from_py_with) => {
+                        ensure_spanned!(
+                            attributes.from_py_with.is_none(),
+                            from_py_with.span() => "`from_py_with` may only be specified once per argument"
+                        );
+                        attributes.from_py_with = Some(from_py_with);
                     }
-                    ensure_spanned!(
-                        attributes.from_py_with.is_none() || attributes.cancel_handle.is_none(),
-                        attributes.cancel_handle.unwrap().span() => "`from_py_with` and `cancel_handle` cannot be specified together"
-                    );
+                    PyFunctionArgPyO3Attribute::CancelHandle(cancel_handle) => {
+                        ensure_spanned!(
+                            attributes.cancel_handle.is_none(),
+                            cancel_handle.span() => "`cancel_handle` may only be specified once per argument"
+                        );
+                        attributes.cancel_handle = Some(cancel_handle);
+                    }
                 }
-                Ok(true)
-            } else {
-                Ok(false)
+                ensure_spanned!(
+                    attributes.from_py_with.is_none() || attributes.cancel_handle.is_none(),
+                    attributes.cancel_handle.unwrap().span() => "`from_py_with` and `cancel_handle` cannot be specified together"
+                );
             }
+            Ok(true)
         })?;
         Ok(attributes)
     }
@@ -356,7 +357,7 @@ pub fn impl_wrap_pyfunction(
 
     let python_name = name
         .as_ref()
-        .map_or_else(|| &func.sig.ident, |name| &name.value.0)
+        .map_or(&func.sig.ident, |name| &name.value.0)
         .unraw();
 
     let tp = if pass_module.is_some() {
@@ -408,29 +409,28 @@ pub fn impl_wrap_pyfunction(
     let name = &func.sig.ident;
 
     #[cfg(feature = "experimental-inspect")]
-    let introspection = function_introspection_code(
-        pyo3_path,
-        Some(name),
-        // `name` is the Rust identifier, which `#[pyo3(name = "...")]` overrides for Python
-        &spec.python_name.to_string(),
-        &spec.signature,
-        None,
-        match &func.sig.output {
-            ReturnType::Type(_, t) => PyExpr::from_return_type((**t).clone(), None),
-            ReturnType::Default => PyExpr::none(),
-        },
-        empty(),
-        func.sig.asyncness.is_some(),
-        false,
-        get_doc(&func.attrs, None).as_ref(),
-        None,
-    );
+    let (introspection, introspection_id) = {
+        let id = new_introspection_id();
+        let introspection = function_introspection_code(
+            pyo3_path,
+            Some(&id),
+            &spec.python_name.to_string(),
+            &spec.signature,
+            None,
+            match &func.sig.output {
+                ReturnType::Type(_, t) => PyExpr::from_return_type((**t).clone(), None),
+                ReturnType::Default => PyExpr::none(),
+            },
+            empty(),
+            func.sig.asyncness.is_some(),
+            false,
+            get_doc(&func.attrs, None).as_ref(),
+            None,
+        );
+        (introspection, introspection_id_const(&id))
+    };
     #[cfg(not(feature = "experimental-inspect"))]
-    let introspection = quote! {};
-    #[cfg(feature = "experimental-inspect")]
-    let introspection_id = introspection_id_const();
-    #[cfg(not(feature = "experimental-inspect"))]
-    let introspection_id = quote! {};
+    let (introspection, introspection_id) = (quote! {}, quote! {});
 
     let wrapper_ident = format_ident!("__pyfunction_{}", spec.name);
     if spec.asyncness.is_some() {
@@ -477,7 +477,6 @@ pub fn impl_wrap_pyfunction(
                 #pyo3_path::impl_::pyfunction::PyFunctionDef::from_method_def(#methoddef);
         }
 
-        #[allow(non_snake_case)]
         #wrapper
 
         #introspection

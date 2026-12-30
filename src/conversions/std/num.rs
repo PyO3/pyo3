@@ -4,23 +4,23 @@
 use crate::conversion::private::Reference;
 use crate::conversion::{FromPyObjectSequence, IntoPyObject};
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
-use crate::inspect::PyStaticExpr;
+use crate::inspect::{PyStaticExpr, type_hint_identifier};
 use crate::platform::prelude::*;
 use crate::py_result_ext::PyResultExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::{PyByteArray, PyByteArrayMethods, PyBytes, PyInt};
-use crate::{exceptions, ffi, Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python};
+use crate::{Borrowed, Bound, FromPyObject, PyAny, PyErr, PyResult, Python, exceptions, ffi};
 use core::convert::Infallible;
 use core::ffi::c_long;
 use core::mem::MaybeUninit;
 use core::num::{
-    NonZeroI128, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI8, NonZeroIsize, NonZeroU128,
-    NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU8, NonZeroUsize,
+    NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI128, NonZeroIsize, NonZeroU8,
+    NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
 };
 
 use super::array::invalid_sequence_length;
+
+pub(crate) const INT_INPUT_TYPE: PyStaticExpr = type_hint_identifier!("typing", "SupportsIndex");
 
 macro_rules! int_fits_larger_int {
     ($rust_type:ty, $larger_type:ty) => {
@@ -29,7 +29,6 @@ macro_rules! int_fits_larger_int {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$larger_type>::OUTPUT_TYPE;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -42,7 +41,6 @@ macro_rules! int_fits_larger_int {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$larger_type>::OUTPUT_TYPE;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -53,7 +51,6 @@ macro_rules! int_fits_larger_int {
         impl FromPyObject<'_, '_> for $rust_type {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = <$larger_type>::INPUT_TYPE;
 
             fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -70,24 +67,34 @@ macro_rules! extract_int {
         extract_int!($obj, $error_val, $pylong_as, false)
     };
 
-    ($obj:ident, $error_val:expr, $pylong_as:expr, $force_index_call: literal) => {
+    ($obj:ident, $error_val:expr, $pylong_as:expr, $force_index_call: literal) => {{
         // `PyLong_AsLong` and friends take care of calling `PyNumber_Index`,
         // however 3.9 does lossy conversion of floats, hence we only use the
         // simplest logic for 3.10+ where that was fixed - python/cpython#82180.
         // `PyLong_AsUnsignedLongLong` does not call `PyNumber_Index`, hence the `force_index_call` argument
         // See https://github.com/PyO3/pyo3/pull/3742 for details
-        if cfg!(Py_3_10) && !$force_index_call {
-            err_if_invalid_value($obj.py(), $error_val, unsafe { $pylong_as($obj.as_ptr()) })
-        } else if let Ok(long) = $obj.cast::<crate::types::PyInt>() {
-            // fast path - checking for subclass of `int` just checks a bit in the type $object
-            err_if_invalid_value($obj.py(), $error_val, unsafe { $pylong_as(long.as_ptr()) })
-        } else {
-            unsafe {
-                let num = nb_index(&$obj)?;
-                err_if_invalid_value($obj.py(), $error_val, $pylong_as(num.as_ptr()))
+        //
+        // An `int` which is held in one digit is read from the object without a call. One which
+        // is out of range, as a negative one is for an unsigned type, is left to `$pylong_as` to
+        // raise for.
+        let from_int = |long: &Bound<'_, crate::types::PyInt>| match long
+            .compact_value()
+            .and_then(|value| value.try_into().ok())
+        {
+            Some(value) => Ok(value),
+            None => {
+                err_if_invalid_value(long.py(), $error_val, unsafe { $pylong_as(long.as_ptr()) })
             }
+        };
+        // checking for subclass of `int` just checks a bit in the type object
+        if let Ok(long) = $obj.cast::<crate::types::PyInt>() {
+            from_int(&long)
+        } else if cfg!(Py_3_10) && !$force_index_call {
+            err_if_invalid_value($obj.py(), $error_val, unsafe { $pylong_as($obj.as_ptr()) })
+        } else {
+            from_int(&nb_index(&$obj)?)
         }
-    };
+    }};
 }
 
 macro_rules! int_convert_u64_or_i64 {
@@ -97,7 +104,6 @@ macro_rules! int_convert_u64_or_i64 {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -113,7 +119,6 @@ macro_rules! int_convert_u64_or_i64 {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$rust_type>::OUTPUT_TYPE;
 
             #[inline]
@@ -124,8 +129,7 @@ macro_rules! int_convert_u64_or_i64 {
         impl FromPyObject<'_, '_> for $rust_type {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
-            const INPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
+            const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
             fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<$rust_type, Self::Error> {
                 extract_int!(obj, !0, $pylong_as_ll_or_ull, $force_index_call)
@@ -141,7 +145,6 @@ macro_rules! int_fits_c_long {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
             fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -158,7 +161,6 @@ macro_rules! int_fits_c_long {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$rust_type>::OUTPUT_TYPE;
 
             #[inline]
@@ -170,11 +172,11 @@ macro_rules! int_fits_c_long {
         impl<'py> FromPyObject<'_, 'py> for $rust_type {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
-            const INPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
+            const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
             fn extract(obj: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
                 let val: c_long = extract_int!(obj, -1, ffi::PyLong_AsLong)?;
+                #[allow(unreachable_code, reason = "error type might be !")]
                 <$rust_type>::try_from(val)
                     .map_err(|e| exceptions::PyOverflowError::new_err(e.to_string()))
             }
@@ -187,7 +189,6 @@ impl<'py> IntoPyObject<'py> for u8 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -210,7 +211,6 @@ impl<'py> IntoPyObject<'py> for u8 {
         Ok(PyBytes::new(py, iter.as_ref()).into_any())
     }
 
-    #[cfg(feature = "experimental-inspect")]
     const SEQUENCE_OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 }
 
@@ -219,7 +219,6 @@ impl<'py> IntoPyObject<'py> for &'_ u8 {
     type Output = Bound<'py, Self::Target>;
     type Error = Infallible;
 
-    #[cfg(feature = "experimental-inspect")]
     const OUTPUT_TYPE: PyStaticExpr = u8::OUTPUT_TYPE;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -239,15 +238,13 @@ impl<'py> IntoPyObject<'py> for &'_ u8 {
         Ok(PyBytes::new(py, iter.as_ref()).into_any())
     }
 
-    #[cfg(feature = "experimental-inspect")]
     const SEQUENCE_OUTPUT_TYPE: PyStaticExpr = PyBytes::TYPE_HINT;
 }
 
 impl<'py> FromPyObject<'_, 'py> for u8 {
     type Error = PyErr;
 
-    #[cfg(feature = "experimental-inspect")]
-    const INPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
+    const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
     fn extract(obj: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
         let val: c_long = extract_int!(obj, -1, ffi::PyLong_AsLong)?;
@@ -361,18 +358,20 @@ int_convert_u64_or_i64!(
 pub(crate) const PYLONG_BITS_IN_DIGIT: usize = 30;
 
 #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
-pub(crate) fn is_30bit_layout() -> bool {
-    static DIGITS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+pub(crate) fn is_30bit_layout(py: Python<'_>) -> bool {
+    use crate::sync::PyOnceLock;
+
+    static DIGITS: PyOnceLock<bool> = PyOnceLock::new();
 
     const PYLONG_DIGIT_SIZE: u8 = 4;
     const PYLONG_DIGITS_ORDER: i8 = -1;
 
-    #[cfg(target_endian = "little")]
-    const NATIVE_DIGIT_ENDIANNESS: i8 = -1;
-    #[cfg(target_endian = "big")]
-    const NATIVE_DIGIT_ENDIANNESS: i8 = 1;
+    const NATIVE_DIGIT_ENDIANNESS: i8 = cfg_select! {
+        target_endian = "little" => -1,
+        target_endian = "big" => 1,
+    };
 
-    *DIGITS.get_or_init(|| {
+    *DIGITS.get_or_init(py, || {
         let layout = unsafe { &*ffi::PyLong_GetNativeLayout() };
         layout.bits_per_digit == PYLONG_BITS_IN_DIGIT as u8
             && layout.digit_size == PYLONG_DIGIT_SIZE
@@ -394,12 +393,41 @@ impl Drop for ExportGuard {
 // Builds an int from an iterator of 30-bit digits
 #[cfg(any(all(Py_3_14, not(Py_LIMITED_API)), Py_3_15))]
 #[inline]
-pub(crate) fn pylong_from_digits<'py, I: ExactSizeIterator<Item = u32>>(
-    py: Python<'py>,
+pub(crate) fn pylong_from_digits<I: ExactSizeIterator<Item = u32>>(
+    py: Python<'_>,
     negative: bool,
     digits: I,
-) -> Bound<'py, PyInt> {
+) -> Bound<'_, PyInt> {
     let digits_len = digits.len();
+
+    if digits_len == 0 {
+        // Return the constant 0 as a fast path
+        return unsafe {
+            ffi::Py_GetConstant(ffi::Py_CONSTANT_ZERO)
+                .assume_owned(py)
+                .cast_into_unchecked()
+        };
+    } else if digits_len == 1 {
+        // Using the direct constructors for small integers
+        // is lower overhead than the writer API; the writer output
+        // is likely to be dropped for an immoratal value anyway.
+        let digit = digits.into_iter().next().unwrap();
+        if negative {
+            return unsafe {
+                // NB digit has at most 30 bits so this can't overflow i32
+                ffi::PyLong_FromInt32(-(digit as i32))
+                    .assume_owned(py)
+                    .cast_into_unchecked()
+            };
+        } else {
+            return unsafe {
+                ffi::PyLong_FromUInt32(digit)
+                    .assume_owned(py)
+                    .cast_into_unchecked()
+            };
+        }
+    }
+
     let mut ptr = core::ptr::null_mut();
     let writer = unsafe {
         ffi::PyLongWriter_Create(negative.into(), digits_len as ffi::Py_ssize_t, &mut ptr)
@@ -425,29 +453,68 @@ pub(crate) fn pylong_visit_digits<R>(
 ) -> PyResult<R> {
     let mut long_export = MaybeUninit::<ffi::PyLongExport>::uninit();
     unsafe {
-        crate::err::error_on_minusone(
+        crate::err::error_on_negative(
             obj.py(),
             ffi::PyLong_Export(obj.as_ptr(), long_export.as_mut_ptr()),
         )?;
     }
-    let export_guard = ExportGuard(unsafe { long_export.assume_init() });
-    let long_export_ref = &export_guard.0;
-    let value = long_export_ref.value;
-    if long_export_ref.digits.is_null() {
-        let negative = long_export_ref.value < 0;
-        f(negative, value, None)
-    } else {
-        let negative = long_export_ref.negative != 0;
-        let n_digits = long_export_ref.ndigits as usize;
-        let ptr = long_export_ref.digits.cast::<u32>();
-        let digits = unsafe { core::slice::from_raw_parts(ptr, n_digits) };
-        f(negative, value, Some(digits))
+    let long_export = unsafe { long_export.assume_init() };
+    let ptr = long_export.digits.cast::<u32>();
+
+    if ptr.is_null() {
+        // `value` is only valid when `digits` is NULL, and `PyLong_FreeExport()`
+        // is optional in that case
+        //
+        // See: https://docs.python.org/3/c-api/long.html#c.PyLong_FreeExport
+        return f(long_export.value < 0, long_export.value, None);
     }
+    // Keep the export alive while `digits` borrows the exported buffer
+    let export_guard = ExportGuard(long_export);
+
+    let negative = export_guard.0.negative != 0;
+    let n_digits = export_guard.0.ndigits as usize;
+    let digits = unsafe { core::slice::from_raw_parts(ptr, n_digits) };
+
+    f(negative, 0, Some(digits))
 }
 
 #[cfg(any(not(Py_LIMITED_API), Py_3_15))]
 mod fast_128bit_int_conversion {
     use super::*;
+
+    #[cfg(Py_3_14)]
+    struct U128DigitIterator {
+        inner: u128,
+    }
+
+    #[cfg(Py_3_14)]
+    impl Iterator for U128DigitIterator {
+        type Item = u32;
+
+        fn next(&mut self) -> Option<u32> {
+            const DIGIT_MASK: u32 = (1 << PYLONG_BITS_IN_DIGIT) - 1;
+
+            if self.inner == 0 {
+                return None;
+            }
+            let digit = (self.inner as u32) & DIGIT_MASK;
+            self.inner >>= PYLONG_BITS_IN_DIGIT;
+            Some(digit)
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            let digit_count = self.len();
+            (digit_count, Some(digit_count))
+        }
+    }
+
+    #[cfg(Py_3_14)]
+    impl ExactSizeIterator for U128DigitIterator {
+        fn len(&self) -> usize {
+            let bit_count = u128::BITS - self.inner.leading_zeros();
+            (bit_count as usize).div_ceil(PYLONG_BITS_IN_DIGIT)
+        }
+    }
 
     // for 128bit Integers
     macro_rules! int_convert_128 {
@@ -457,14 +524,12 @@ mod fast_128bit_int_conversion {
                 type Output = Bound<'py, Self::Target>;
                 type Error = Infallible;
 
-                #[cfg(feature = "experimental-inspect")]
                 const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
                 fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
                     #[cfg(Py_3_14)]
                     {
-                        if is_30bit_layout() {
-                            const DIGIT_MASK: u32 = (1 << PYLONG_BITS_IN_DIGIT) - 1;
+                        if is_30bit_layout(py) {
                             let signed = self as i128;
                             let negative = $is_signed && signed < 0;
                             let abs = if negative {
@@ -472,23 +537,24 @@ mod fast_128bit_int_conversion {
                             } else {
                                 self as u128
                             };
-                            let bits = 128 - abs.leading_zeros() as usize;
-                            let n_digits = bits.div_ceil(PYLONG_BITS_IN_DIGIT).max(1);
-                            let digits = (0..n_digits)
-                                .map(|i| (abs >> (i * PYLONG_BITS_IN_DIGIT)) as u32 & DIGIT_MASK);
-                            return Ok(pylong_from_digits(py, negative, digits));
+
+                            return Ok(pylong_from_digits(
+                                py,
+                                negative,
+                                U128DigitIterator { inner: abs },
+                            ));
                         }
                     }
-                    #[cfg(Py_3_13)]
-                    {
-                        let bytes = self.to_ne_bytes();
-                        Ok(int_from_ne_bytes::<{ $is_signed }>(py, &bytes))
-                    }
-                    #[cfg(not(Py_3_13))]
-                    {
-                        let bytes = self.to_le_bytes();
-                        Ok(int_from_le_bytes::<{ $is_signed }>(py, &bytes))
-                    }
+
+                    let bytes = cfg_select! {
+                        Py_3_13 => self.to_ne_bytes(),
+                        not(Py_3_13) => self.to_le_bytes(),
+                    };
+
+                    Ok(cfg_select! {
+                        Py_3_13 => int_from_ne_bytes::<{ $is_signed }>(py, &bytes),
+                        not(Py_3_13) => int_from_le_bytes::<{ $is_signed }>(py, &bytes),
+                    })
                 }
             }
 
@@ -497,7 +563,6 @@ mod fast_128bit_int_conversion {
                 type Output = Bound<'py, Self::Target>;
                 type Error = Infallible;
 
-                #[cfg(feature = "experimental-inspect")]
                 const OUTPUT_TYPE: PyStaticExpr = <$rust_type>::OUTPUT_TYPE;
 
                 #[inline]
@@ -509,14 +574,13 @@ mod fast_128bit_int_conversion {
             impl FromPyObject<'_, '_> for $rust_type {
                 type Error = PyErr;
 
-                #[cfg(feature = "experimental-inspect")]
-                const INPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
+                const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
                 fn extract(ob: Borrowed<'_, '_, PyAny>) -> Result<$rust_type, Self::Error> {
                     let num = nb_index(&ob)?;
                     #[cfg(Py_3_14)]
                     {
-                        if is_30bit_layout() {
+                        if is_30bit_layout(ob.py()) {
                             let overflow = || {
                                 exceptions::PyOverflowError::new_err(
                                     "Python int larger than 128 bits",
@@ -569,7 +633,7 @@ mod fast_128bit_int_conversion {
                     let mut buffer = [0u8; core::mem::size_of::<$rust_type>()];
                     #[cfg(not(Py_3_13))]
                     {
-                        crate::err::error_on_minusone(ob.py(), unsafe {
+                        crate::err::error_on_negative(ob.py(), unsafe {
                             ffi::_PyLong_AsByteArray(
                                 num.as_ptr() as *mut ffi::PyLongObject,
                                 buffer.as_mut_ptr(),
@@ -665,7 +729,6 @@ mod slow_128bit_int_conversion {
                 type Output = Bound<'py, Self::Target>;
                 type Error = Infallible;
 
-                #[cfg(feature = "experimental-inspect")]
                 const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
                 fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
@@ -688,7 +751,6 @@ mod slow_128bit_int_conversion {
                 type Output = Bound<'py, Self::Target>;
                 type Error = Infallible;
 
-                #[cfg(feature = "experimental-inspect")]
                 const OUTPUT_TYPE: PyStaticExpr = <$rust_type>::OUTPUT_TYPE;
 
                 #[inline]
@@ -700,8 +762,7 @@ mod slow_128bit_int_conversion {
             impl FromPyObject<'_, '_> for $rust_type {
                 type Error = PyErr;
 
-                #[cfg(feature = "experimental-inspect")]
-                const INPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
+                const INPUT_TYPE: PyStaticExpr = INT_INPUT_TYPE;
 
                 fn extract(ob: Borrowed<'_, '_, PyAny>) -> Result<$rust_type, Self::Error> {
                     let py = ob.py();
@@ -749,7 +810,6 @@ macro_rules! nonzero_int_impl {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = PyInt::TYPE_HINT;
 
             #[inline]
@@ -763,7 +823,6 @@ macro_rules! nonzero_int_impl {
             type Output = Bound<'py, Self::Target>;
             type Error = Infallible;
 
-            #[cfg(feature = "experimental-inspect")]
             const OUTPUT_TYPE: PyStaticExpr = <$nonzero_type>::OUTPUT_TYPE;
 
             #[inline]
@@ -775,7 +834,6 @@ macro_rules! nonzero_int_impl {
         impl FromPyObject<'_, '_> for $nonzero_type {
             type Error = PyErr;
 
-            #[cfg(feature = "experimental-inspect")]
             const INPUT_TYPE: PyStaticExpr = <$primitive_type>::INPUT_TYPE;
 
             fn extract(obj: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
@@ -1028,6 +1086,68 @@ mod test_128bit_integers {
 mod tests {
     use crate::types::PyAnyMethods;
     use crate::{IntoPyObject, Python};
+
+    #[test]
+    fn test_extract_around_compact_limit() {
+        use crate::types::PyDict;
+
+        Python::attach(|py| {
+            let globals = PyDict::new(py);
+            py.run(
+                c"class Sub(int): pass\nclass Index:\n    def __init__(self, x): self.x = x\n    def __index__(self): return self.x",
+                Some(&globals),
+                None,
+            )
+            .unwrap();
+            let sub = globals.get_item("Sub").unwrap();
+            let index = globals.get_item("Index").unwrap();
+
+            // one digit holds up to 2**30 - 1
+            let limit = 1i64 << 30;
+            for value in [
+                0,
+                1,
+                -1,
+                255,
+                -256,
+                limit - 1,
+                limit,
+                limit + 1,
+                1 - limit,
+                -limit,
+                i64::MAX,
+                i64::MIN,
+            ] {
+                let obj = value.into_pyobject(py).unwrap();
+                assert_eq!(obj.extract::<i64>().unwrap(), value);
+                assert_eq!(obj.extract::<isize>().ok(), isize::try_from(value).ok());
+                assert_eq!(obj.extract::<i32>().ok(), i32::try_from(value).ok());
+                assert_eq!(obj.extract::<i8>().ok(), i8::try_from(value).ok());
+                assert_eq!(obj.extract::<u8>().ok(), u8::try_from(value).ok());
+                assert_eq!(obj.extract::<u32>().ok(), u32::try_from(value).ok());
+                assert_eq!(obj.extract::<u64>().ok(), u64::try_from(value).ok());
+                assert_eq!(obj.extract::<usize>().ok(), usize::try_from(value).ok());
+                assert_eq!(obj.extract::<i128>().unwrap(), i128::from(value));
+
+                // an `int` subclass, and an object which is only an `int` through `__index__`
+                for obj in [sub.call1((value,)).unwrap(), index.call1((value,)).unwrap()] {
+                    assert_eq!(obj.extract::<i64>().unwrap(), value);
+                    assert_eq!(obj.extract::<i32>().ok(), i32::try_from(value).ok());
+                    assert_eq!(obj.extract::<u64>().ok(), u64::try_from(value).ok());
+                }
+            }
+
+            let err = (-1i64)
+                .into_pyobject(py)
+                .unwrap()
+                .extract::<u64>()
+                .unwrap_err();
+            assert!(err.is_instance_of::<crate::exceptions::PyOverflowError>(py));
+            assert_eq!(true.into_pyobject(py).unwrap().extract::<i64>().unwrap(), 1);
+            assert_eq!(false.into_pyobject(py).unwrap().extract::<u8>().unwrap(), 0);
+            assert!(1.5f64.into_pyobject(py).unwrap().extract::<i64>().is_err());
+        });
+    }
     use core::num::*;
 
     #[test]

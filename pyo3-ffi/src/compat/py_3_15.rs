@@ -11,7 +11,7 @@ compat_function!(
     ) -> *mut PyBytesWriter {
 
         if size < 0 {
-            crate::PyErr_SetString(crate::PyExc_ValueError, c"size must be >= 0".as_ptr() as *const _);
+            crate::PyErr_SetString(crate::PyExc_ValueError, c"size must be >= 0".as_ptr());
             return core::ptr::null_mut();
         }
 
@@ -24,7 +24,7 @@ compat_function!(
         (*writer).obj = core::ptr::null_mut();
         (*writer).size = 0;
 
-        if size >=1 {
+        if size >= 1 {
             if _PyBytesWriter_Resize_impl(writer, size, 0) < 0 {
                 PyBytesWriter_Discard(writer);
                 return core::ptr::null_mut();
@@ -68,14 +68,20 @@ compat_function!(
 
     #[inline]
     pub unsafe fn PyBytesWriter_FinishWithSize(writer: *mut PyBytesWriter, size: crate::Py_ssize_t) -> *mut crate::PyObject {
+        if size < 0 || size > (*writer).size {
+            crate::PyErr_SetString(crate::PyExc_ValueError, c"size out of range".as_ptr());
+            PyBytesWriter_Discard(writer);
+            return core::ptr::null_mut();
+        }
+
         let result = if size == 0 {
             crate::PyBytes_FromStringAndSize(c"".as_ptr(), 0)
         } else if (*writer).obj.is_null() {
-            crate::PyBytes_FromStringAndSize((*writer).small_buffer.as_ptr(), size)
+            crate::PyBytes_FromStringAndSize(PyBytesWriter_GetData(writer).cast(), size)
         } else {
             if size != crate::PyBytes_Size((*writer).obj) && crate::_PyBytes_Resize(&mut (*writer).obj, size) < 0 {
-                    PyBytesWriter_Discard(writer);
-                    return core::ptr::null_mut();
+                PyBytesWriter_Discard(writer);
+                return core::ptr::null_mut();
             }
             core::mem::replace(&mut (*writer).obj, core::ptr::null_mut())
         };
@@ -92,9 +98,9 @@ compat_function!(
     #[inline]
     pub unsafe fn PyBytesWriter_GetData(writer: *mut PyBytesWriter) -> *mut core::ffi::c_void {
         if (*writer).obj.is_null() {
-            (*writer).small_buffer.as_ptr() as *mut _
+            (&raw mut (*writer).small_buffer).cast()
         } else {
-                crate::PyBytes_AS_STRING((*writer).obj) as *mut _
+            crate::PyBytes_AsString((*writer).obj).cast()
         }
     }
 );
@@ -130,6 +136,9 @@ compat_function!(
 #[repr(C)]
 #[cfg(not(any(Py_3_15, Py_LIMITED_API)))]
 pub struct PyBytesWriter {
+    // NB this buffer is not always initialized, avoiding `MaybeUninit` keeps
+    // the code looking "more like" the C API but we have to be careful to not
+    // take references to it.
     small_buffer: [core::ffi::c_char; 256],
     obj: *mut crate::PyObject,
     size: crate::Py_ssize_t,
@@ -146,7 +155,12 @@ unsafe fn _PyBytesWriter_Resize_impl(
     assert!(size >= 0);
 
     let allocated = if (*writer).obj.is_null() {
-        core::mem::size_of_val(&(*writer).small_buffer) as _
+        // TODO: can use `core::mem::size_of_val_raw` with MSRV above 1.99
+        const fn size_of_val_raw<T>(_: *const T) -> usize {
+            core::mem::size_of::<T>()
+        }
+
+        size_of_val_raw(&raw const (*writer).small_buffer) as _
     } else {
         crate::PyBytes_Size((*writer).obj)
     };
@@ -167,27 +181,22 @@ unsafe fn _PyBytesWriter_Resize_impl(
         }
     }
 
-    if !(*writer).obj.is_null() {
-        if crate::_PyBytes_Resize(&mut (*writer).obj, size) > 0 {
-            return -1;
-        }
-        assert!(!(*writer).obj.is_null())
-    } else {
-        (*writer).obj = crate::PyBytes_FromStringAndSize(core::ptr::null_mut(), size);
-        if (*writer).obj.is_null() {
-            return -1;
-        }
-
-        if resize > 0 {
-            assert!((size as usize) > core::mem::size_of_val(&(*writer).small_buffer));
-
-            core::ptr::copy_nonoverlapping(
-                (*writer).small_buffer.as_ptr(),
-                crate::PyBytes_AS_STRING((*writer).obj) as *mut _,
-                core::mem::size_of_val(&(*writer).small_buffer),
-            );
-        }
+    // NB don't use `_PyBytes_Resize` here because it will destroy the buffer on error, which
+    // diverges from the behavior of `PyBytesWriter_Resize` in CPython. So just always allocate
+    // a fresh buffer and copy over.
+    let obj = crate::PyBytes_FromStringAndSize(core::ptr::null(), size);
+    if obj.is_null() {
+        return -1;
     }
+
+    if (*writer).size > 0 {
+        core::ptr::copy_nonoverlapping(
+            PyBytesWriter_GetData(writer).cast(),
+            crate::PyBytes_AsString(obj),
+            (*writer).size as usize,
+        );
+    }
+    crate::Py_XDECREF(core::mem::replace(&mut (*writer).obj, obj));
 
     0
 }
