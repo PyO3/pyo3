@@ -497,7 +497,7 @@ pub const SSTATE_INTERNED_IMMORTAL: c_uint = 2;
 #[cfg(Py_3_12)]
 pub const SSTATE_INTERNED_IMMORTAL_STATIC: c_uint = 3;
 
-#[cfg(not(Py_GIL_DISABLED))]
+#[cfg(all(not(Py_GIL_DISABLED), not(GraalPy)))]
 #[inline]
 pub unsafe fn PyUnicode_CHECK_INTERNED(op: *mut PyObject) -> c_uint {
     let ptr = _PyASCIIObject_CAST(op);
