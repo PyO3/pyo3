@@ -259,10 +259,7 @@ pub unsafe fn Py_IS_TYPE(ob: *mut PyObject, tp: *mut PyTypeObject) -> c_int {
 #[inline]
 #[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
 pub unsafe fn Py_SET_TYPE(ob: *mut PyObject, ty: *mut PyTypeObject) {
-    // SAFETY: The caller guarantees that `ob` points to a valid Python object.
-    unsafe {
-        (*ob).ob_type = ty;
-    }
+    (*ob).ob_type = ty;
 }
 
 #[cfg(all(Py_LIMITED_API, Py_3_15, not(any(PyPy, GraalPy, RustPython))))]
@@ -274,22 +271,16 @@ extern_libpython! {
 #[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
 pub unsafe fn Py_SET_SIZE(ob: *mut PyVarObject, size: Py_ssize_t) {
     let py_object = ob.cast::<PyObject>();
-    // SAFETY: The caller guarantees that `ob` points to a valid Python object.
-    unsafe {
-        debug_assert_ne!(Py_TYPE(py_object), &raw mut PyLong_Type);
-        debug_assert_ne!(Py_TYPE(py_object), &raw mut PyBool_Type);
-    }
+    debug_assert_ne!(Py_TYPE(py_object), &raw mut PyLong_Type);
+    debug_assert_ne!(Py_TYPE(py_object), &raw mut PyBool_Type);
 
-    // SAFETY: The caller guarantees that `ob` remains valid for the size update.
-    unsafe {
-        #[cfg(Py_GIL_DISABLED)]
-        (&*core::ptr::addr_of_mut!((*ob).ob_size).cast::<AtomicIsize>())
-            .store(size, core::sync::atomic::Ordering::Relaxed);
+    #[cfg(Py_GIL_DISABLED)]
+    (&*core::ptr::addr_of_mut!((*ob).ob_size).cast::<AtomicIsize>())
+        .store(size, core::sync::atomic::Ordering::Relaxed);
 
-        #[cfg(not(Py_GIL_DISABLED))]
-        {
-            (*ob).ob_size = size;
-        }
+    #[cfg(not(Py_GIL_DISABLED))]
+    {
+        (*ob).ob_size = size;
     }
 }
 
@@ -703,23 +694,7 @@ pub enum PySendResult {
     PYGEN_NEXT = 1,
 }
 
-#[inline]
-pub unsafe fn Py_RETURN_RICHCOMPARE<T, U>(val1: T, val2: U, op: c_int) -> *mut PyObject
-where
-    T: PartialEq<U> + PartialOrd<U>,
-{
-    let result = match op {
-        Py_EQ => val1 == val2,
-        Py_NE => val1 != val2,
-        Py_LT => val1 < val2,
-        Py_GT => val1 > val2,
-        Py_LE => val1 <= val2,
-        Py_GE => val1 >= val2,
-        _ => unreachable!("invalid rich comparison operator"),
-    };
-    // SAFETY: The caller guarantees an attached thread state.
-    unsafe { crate::PyBool_FromLong(if result { 1 } else { 0 }) }
-}
+// skipped Py_RETURN_RICHCOMPARE
 
 #[inline]
 pub unsafe fn PyType_HasFeature(ty: *mut PyTypeObject, feature: c_ulong) -> c_int {
