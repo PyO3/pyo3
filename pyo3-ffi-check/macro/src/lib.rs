@@ -607,10 +607,6 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
         "Py_SET_TYPE",
         "all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15)))",
     ),
-    (
-        "Py_SET_SIZE",
-        "all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15)))",
-    ),
     ("Py_SIZE", "not(Py_3_15)"), // symbol added for stable abi on 3.15
     ("Py_True", ""),
     ("Py_TYPE", "not(Py_3_14)"),
