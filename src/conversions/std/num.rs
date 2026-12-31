@@ -299,10 +299,13 @@ impl BytesSequenceExtractor<'_, '_> {
 impl FromPyObjectSequence for BytesSequenceExtractor<'_, '_> {
     type Target = u8;
 
+    // Not inlined: the caller lends a result slot and reads the `Vec` back out
+    // of it, so the caller's loop is a type check, one call and that read-back.
+    // This function only dispatches on the variant and tail-calls the copier.
     fn to_vec(&self) -> Vec<Self::Target> {
         match self {
-            BytesSequenceExtractor::Bytes(b) => b.as_bytes().to_vec(),
-            BytesSequenceExtractor::ByteArray(b) => b.to_vec(),
+            BytesSequenceExtractor::Bytes(b) => bytes_to_vec(*b),
+            BytesSequenceExtractor::ByteArray(b) => byte_array_to_vec(*b),
         }
     }
 
@@ -319,6 +322,34 @@ impl FromPyObjectSequence for BytesSequenceExtractor<'_, '_> {
         // Safety: `out` is fully initialized
         Ok(unsafe { out.assume_init() })
     }
+}
+
+/// Copies the contents of `bytes` into a new `Vec<u8>`.
+///
+/// Kept out of line: the caller lends a slot for the result and reads the
+/// `Vec` back out of it, so its own loop is a type check, one call and that
+/// read-back. The empty case needs neither a stack frame nor saved registers;
+/// only the copying path pays for them.
+#[inline(never)]
+fn bytes_to_vec(bytes: Borrowed<'_, '_, PyBytes>) -> Vec<u8> {
+    let data = bytes.as_bytes();
+    if data.is_empty() {
+        Vec::new()
+    } else {
+        copy_to_vec(data)
+    }
+}
+
+#[inline(never)]
+#[cold]
+fn copy_to_vec(data: &[u8]) -> Vec<u8> {
+    data.to_vec()
+}
+
+/// Copies the contents of a `bytearray` into a new `Vec<u8>`.
+#[inline(never)]
+fn byte_array_to_vec(byte_array: Borrowed<'_, '_, PyByteArray>) -> Vec<u8> {
+    byte_array.to_vec()
 }
 
 int_fits_c_long!(i8);
