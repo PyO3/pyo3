@@ -468,7 +468,7 @@ struct Imports {
 impl Imports {
     /// This generates a map from the builtin or module name to the actual alias used in the file
     ///
-    /// For Python builtins and elements declared by the module the alias is always the actual name.
+    /// Local elements keep their names. Builtins may be qualified if shadowed.
     ///
     /// For other elements, we can alias them using the `from X import Y as Z` syntax.
     /// So, we first list all builtins and local elements, then iterate on imports
@@ -574,6 +574,35 @@ impl Imports {
                 .collect::<Vec<_>>();
             submodules.sort();
             imports.push(format!("from . import {}", submodules.join(", ")));
+        }
+
+        // Qualify shadowed builtins after allocating imports to preserve existing
+        // aliases, which may be referenced by quoted annotations.
+        let mut builtins = "builtins".to_owned();
+        while local_name_to_module_and_attribute.contains_key(&builtins)
+            || referenced_names.class_members.contains(&builtins)
+        {
+            builtins.push('_');
+        }
+        let mut needs_builtins = false;
+        for ((module, name), alias) in &mut renaming {
+            if module != "builtins" {
+                continue;
+            }
+            let root = alias
+                .split_once('.')
+                .map_or(alias.as_str(), |(root, _)| root);
+            if referenced_names.class_members.contains(root) {
+                *alias = format!("{builtins}.{name}");
+                needs_builtins = true;
+            }
+        }
+        if needs_builtins {
+            imports.push(if builtins == "builtins" {
+                "import builtins".into()
+            } else {
+                format!("import builtins as {builtins}")
+            });
         }
 
         imports.sort(); // We make sure they are sorted
@@ -691,6 +720,7 @@ impl Imports {
 
 /// Collects the names referenced by the expressions emitted in a module's stub
 struct ReferencedNames {
+    class_members: HashSet<String>,
     /// module -> name where module is global (from the root of the interpreter).
     module_to_name: BTreeMap<String, BTreeSet<String>>,
 }
@@ -698,6 +728,7 @@ struct ReferencedNames {
 impl ReferencedNames {
     fn new() -> Self {
         Self {
+            class_members: HashSet::new(),
             module_to_name: BTreeMap::new(),
         }
     }
@@ -732,12 +763,15 @@ impl ReferencedNames {
             self.walk_expr(decorator);
         }
         for method in emitted_methods(class) {
+            self.class_members.insert(method.name.clone());
             self.walk_function(method);
         }
         for attr in &class.attributes {
+            self.class_members.insert(attr.name.clone());
             self.walk_attribute(attr);
         }
         for class in &class.inner_classes {
+            self.class_members.insert(class.name.clone());
             self.walk_class(class);
         }
     }
@@ -1484,6 +1518,37 @@ mod tests {
             module_stubs(&module, &[]),
             "from math import inf, nan\n\n__all__ = [\"X\", \"func\"]\n\nX = inf\ndef func(a=nan): ...\n"
         );
+    }
+
+    #[test]
+    fn class_members_shadowing_builtins() {
+        let mut module = populated_module();
+        module.functions[0].returns = Some(Expr::Name { id: "bytes".into() });
+        let mut method = module.functions[0].clone();
+        method.name = "bytes".into();
+        method.arguments.positional_only_arguments.push(Argument {
+            name: "self".into(),
+            annotation: None,
+            default_value: None,
+        });
+        module.classes[0].methods.push(method);
+
+        // Use the same spelling in the class and at module level.
+        let stub = module_stubs(&module, &[]);
+        assert!(stub.contains("import builtins\n"));
+        assert!(stub.contains("def bytes(self, /) -> builtins.bytes: ..."));
+        assert!(stub.contains("def func() -> builtins.bytes: ..."));
+
+        // The class can also shadow the module name itself.
+        module.classes[0].attributes.push(Attribute {
+            name: "builtins".into(),
+            annotation: Some(Expr::Name { id: "int".into() }),
+            value: None,
+            docstring: None,
+        });
+        let stub = module_stubs(&module, &[]);
+        assert!(stub.contains("import builtins as builtins_\n"));
+        assert!(stub.contains("def bytes(self, /) -> builtins_.bytes: ..."));
     }
 
     /// A class named like the root module used to be imported from itself and shadowed by builtins
