@@ -38,13 +38,21 @@ impl<'a> Enum<'a> {
                 if let Some(rename_all) = &options.rename_all {
                     ensure_spanned!(
                         variant_options.rename_all.is_none(),
-                        variant_options.rename_all.span() => "Useless variant `rename_all` - enum is already annotated with `rename_all"
+                        variant_options.rename_all.span() => "Useless variant `rename_all` - enum is already annotated with `rename_all`"
                     );
                     variant_options.rename_all = Some(rename_all.clone());
 
                 }
+                if let Some(unit_as_str) = &options.unit_as_str {
+                    ensure_spanned!(
+                        variant_options.unit_as_str.is_none(),
+                        variant_options.unit_as_str.span() => "Useless variant `unit_as_str` - enum is already annotated with `unit_as_str`"
+                    );
+                    variant_options.unit_as_str = Some(*unit_as_str);
+                }
                 let var_ident = &variant.ident;
                 Container::new(
+                    ContainerParentType::Enum,
                     &variant.fields,
                     parse_quote!(#ident::#var_ident),
                     variant_options,
@@ -122,6 +130,16 @@ struct TupleStructField {
     ty: syn::Type,
 }
 
+/// Parent type of a container
+///
+/// When building `Container`, the behaviour of `syn::Fields` depend on this context
+enum ContainerParentType {
+    /// The current container is an enum variant
+    Enum,
+    /// The current container is a struct field
+    Struct,
+}
+
 /// Container Style
 ///
 /// Covers Structs, Tuplestructs and corresponding Newtypes.
@@ -145,6 +163,11 @@ enum ContainerType<'a> {
     /// The wrapped field is directly extracted from the object.
     #[cfg_attr(not(feature = "experimental-inspect"), allow(unused))]
     TupleNewtype(Option<FromPyWithAttribute>, Box<syn::Type>),
+    /// Unit variant for enums
+    ///
+    /// This is NOT used as a "type" for unit struct `struct Foo;` like how `syn::DataStruct` uses `syn::Fields::Unit`,
+    /// for which deriving `FromPyObject` is not supported.
+    Unit,
 }
 
 /// Data container
@@ -161,7 +184,12 @@ impl<'a> Container<'a> {
     /// Construct a container based on fields, identifier and attributes.
     ///
     /// Fails if the variant has no fields or incompatible attributes.
-    fn new(fields: &'a Fields, path: syn::Path, options: ContainerAttributes) -> Result<Self> {
+    fn new(
+        parent_type: ContainerParentType,
+        fields: &'a Fields,
+        path: syn::Path,
+        options: ContainerAttributes,
+    ) -> Result<Self> {
         let style = match fields {
             Fields::Unnamed(unnamed) if !unnamed.unnamed.is_empty() => {
                 ensure_spanned!(
@@ -259,9 +287,31 @@ impl<'a> Container<'a> {
                     ContainerType::Struct(struct_fields)
                 }
             }
-            _ => bail_spanned!(
-                fields.span() => "cannot derive FromPyObject for empty structs and variants"
-            ),
+            Fields::Unit if matches!(parent_type, ContainerParentType::Enum) => {
+                ensure_spanned!(
+                    options.from_item_all.is_none(),
+                    fields.span() => "Nothing for `from_item_all` to extract"
+                );
+                ensure_spanned!(
+                    options.transparent.is_none(),
+                    fields.span() => "No inner type for `transparent` to extract"
+                );
+                ensure_spanned!(
+                    options.unit_as_str.is_some(),
+                    fields.span() => "Unit enum variants are not derivable as empty structs; \
+                        Use `#[pyo3(unit_as_str)]` to extract them from literal strings"
+                );
+                ContainerType::Unit
+            }
+            Fields::Unnamed(_) if matches!(parent_type, ContainerParentType::Enum) => {
+                bail_spanned!(fields.span() => "cannot derive `FromPyObject` for `()` enum branch");
+            }
+            Fields::Named(_) if matches!(parent_type, ContainerParentType::Enum) => {
+                bail_spanned!(fields.span() => "cannot derive `FromPyObject` for `{}` enum branch");
+            }
+            _ => {
+                bail_spanned!(fields.span() => "cannot derive `FromPyObject` for empty struct");
+            }
         };
         let err_name = options.annotation.map_or_else(
             || path.segments.last().unwrap().ident.to_string(),
@@ -299,6 +349,7 @@ impl<'a> Container<'a> {
             }
             ContainerType::Tuple(tups) => self.build_tuple_struct(tups, ctx),
             ContainerType::Struct(tups) => self.build_struct(tups, ctx),
+            ContainerType::Unit => self.build_unit(ctx),
         }
     }
 
@@ -456,6 +507,20 @@ impl<'a> Container<'a> {
         quote!(::core::result::Result::Ok(#self_ty{#fields}))
     }
 
+    fn build_unit(&self, ctx: &Ctx) -> TokenStream {
+        let Ctx { pyo3_path, .. } = ctx;
+        let self_ty = &self.path;
+        let qualified_name = self.name();
+        let variant_name = self.path.segments.last().unwrap().ident.to_string();
+        let name = self
+            .rename_rule
+            .map(|rule| utils::apply_renaming_rule(rule, &variant_name));
+        let variant_name = name.as_deref().unwrap_or(&variant_name);
+        quote! {
+            #pyo3_path::impl_::frompyobject::extract_unit_enum_variant(obj, #qualified_name, #variant_name).map(|_| #self_ty)
+        }
+    }
+
     #[cfg(feature = "experimental-inspect")]
     fn input_type(&self) -> PyExpr {
         match &self.ty {
@@ -475,6 +540,7 @@ impl<'a> Container<'a> {
                 // TODO: implement using a Protocol?
                 PyExpr::module_attr("_typeshed", "Incomplete")
             }
+            ContainerType::Unit => PyExpr::builtin("str"),
         }
     }
 
@@ -532,19 +598,29 @@ pub fn build_derive_from_pyobject(tokens: &DeriveInput) -> Result<TokenStream> {
 
     let derives = match &tokens.data {
         syn::Data::Enum(en) => {
-            if options.transparent.is_some() || options.annotation.is_some() {
-                bail_spanned!(tokens.span() => "`transparent` or `annotation` is not supported \
-                                                at top level for enums");
+            if options.transparent.is_some() {
+                bail_spanned!(options.transparent.span() => "`transparent` is not supported at top level for enums");
+            }
+            if options.annotation.is_some() {
+                bail_spanned!(options.annotation.span() => "`annotation` is not supported at top level for enums");
             }
             let en = Enum::new(en, &tokens.ident, options.clone())?;
             en.build(ctx)
         }
         syn::Data::Struct(st) => {
-            if let Some(lit_str) = &options.annotation {
-                bail_spanned!(lit_str.span() => "`annotation` is unsupported for structs");
+            if options.unit_as_str.is_some() {
+                bail_spanned!(options.unit_as_str.span() => "`unit_as_str` is unsupported for structs");
+            }
+            if options.annotation.is_some() {
+                bail_spanned!(options.annotation.span() => "`annotation` is unsupported for structs");
             }
             let ident = &tokens.ident;
-            let st = Container::new(&st.fields, parse_quote!(#ident), options.clone())?;
+            let st = Container::new(
+                ContainerParentType::Struct,
+                &st.fields,
+                parse_quote!(#ident),
+                options.clone(),
+            )?;
             st.build(ctx)
         }
         syn::Data::Union(_) => bail_spanned!(
@@ -559,7 +635,13 @@ pub fn build_derive_from_pyobject(tokens: &DeriveInput) -> Result<TokenStream> {
             syn::Data::Enum(en) => Enum::new(en, &tokens.ident, options)?.input_type(),
             syn::Data::Struct(st) => {
                 let ident = &tokens.ident;
-                Container::new(&st.fields, parse_quote!(#ident), options.clone())?.input_type()
+                Container::new(
+                    ContainerParentType::Struct,
+                    &st.fields,
+                    parse_quote!(#ident),
+                    options.clone(),
+                )?
+                .input_type()
             }
             syn::Data::Union(_) => {
                 // Not supported at this point

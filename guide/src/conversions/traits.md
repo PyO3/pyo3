@@ -30,7 +30,7 @@ They work like the reference wrappers of `std::cell::RefCell` and ensure (at run
 
 [`FromPyObject`] can be automatically derived for many kinds of structs and enums if the member types themselves implement `FromPyObject`.
 This even includes members with a generic type `T: FromPyObject`.
-Derivation for empty enums, enum variants and structs is not supported.
+Derivation for empty enums and structs is not supported.
 
 ### Deriving [`FromPyObject`] for structs
 
@@ -446,6 +446,106 @@ enum RustyEnum {
 
 If the input is neither a string nor an integer, the error message will be: `"'<INPUT_TYPE>' is not an instance of 'str | int'"`.
 
+### Deriving `FromPyObject` for unit enum variants
+
+Because normally unit variants are tried to be derived as empty structs, this is not allowed.
+However, with attribute `#[pyo3(unit_as_str)]`, it is possible to change this behaviour and extract them from `Literal["VariantName"]` instead:
+
+```rust
+use pyo3::prelude::*;
+
+// On python side: type Mode = Literal["Full", "CertOnly", "DryRun"]
+#[derive(FromPyObject)]
+# #[derive(Debug, PartialEq)]
+#[pyo3(unit_as_str)]
+enum Mode {
+    Full,
+    CertOnly,
+    DryRun
+}
+#
+# fn main() -> PyResult<()> {
+#     Python::attach(|py| -> PyResult<()> {
+#         for (value, expected) in [
+#             ("Full", Mode::Full),
+#             ("CertOnly", Mode::CertOnly),
+#             ("DryRun", Mode::DryRun),
+#         ] {
+#             let obj = value.into_pyobject(py)?;
+#             assert_eq!(obj.extract::<Mode>()?, expected);
+#         }
+#
+#         assert!("full".into_pyobject(py)?.extract::<Mode>().is_err());
+#
+#         Ok(())
+#     })
+# }
+```
+
+You may also use `#[pyo3(rename_all = "...")]` to change the python side string style:
+
+```rust
+use pyo3::prelude::*;
+
+// On python side: type Mode = Literal["full", "cert_only", "dry_run"]
+#[derive(FromPyObject)]
+# #[derive(Debug, PartialEq)]
+#[pyo3(unit_as_str, rename_all = "snake_case")]
+enum Mode {
+    Full,
+    CertOnly,
+    DryRun
+}
+#
+# fn main() -> PyResult<()> {
+#     Python::attach(|py| -> PyResult<()> {
+#         for (value, expected) in [
+#             ("full", Mode::Full),
+#             ("cert_only", Mode::CertOnly),
+#             ("dry_run", Mode::DryRun),
+#         ] {
+#             let obj = value.into_pyobject(py)?;
+#             assert_eq!(obj.extract::<Mode>()?, expected);
+#         }
+#
+#         assert!("Full".into_pyobject(py)?.extract::<Mode>().is_err());
+#
+#         Ok(())
+#     })
+# }
+```
+
+Mixed extraction is also supported:
+
+```rust
+use pyo3::prelude::*;
+
+// On python side: type Number = int | Literal["Inf", "NegInf"]
+#[derive(FromPyObject)]
+# #[derive(Debug, PartialEq)]
+#[pyo3(unit_as_str)]
+enum Number {
+    Value(isize),
+    Inf,
+    NegInf,
+}
+#
+# fn main() -> PyResult<()> {
+#     Python::attach(|py| -> PyResult<()> {
+#         let value = 42isize.into_pyobject(py)?;
+#         assert_eq!(value.extract::<Number>()?, Number::Value(42isize));
+#
+#         let inf = "Inf".into_pyobject(py)?;
+#         assert_eq!(inf.extract::<Number>()?, Number::Inf);
+#
+#         let neg_inf = "NegInf".into_pyobject(py)?;
+#         assert_eq!(neg_inf.extract::<Number>()?, Number::NegInf);
+#
+#         Ok(())
+#     })
+# }
+```
+
 ### `#[derive(FromPyObject)]` Container Attributes
 
 - `pyo3(transparent)`
@@ -456,8 +556,12 @@ If the input is neither a string nor an integer, the error message will be: `"'<
   - changes the name of the failed variant in the generated error message in case of failure.
   - e.g. `pyo3("int")` reports the variant's type as `int`.
   - only supported for enum variants
+- `pyo3(unit_as_str)`
+  - extraction succeeds only on an exact value match of `str`
+  - not supported for structs and empty tuple / struct enum variants
+  - ignored for non-empty enum variants (so top-level attributing is more convenient)
 - `pyo3(rename_all = "...")`
-  - renames all attributes/item keys according to the specified renaming rule
+  - renames all attributes / item keys and unit variant literals according to the specified renaming rule
   - Possible values are: "camelCase", "kebab-case", "lowercase", "PascalCase", "SCREAMING-KEBAB-CASE", "SCREAMING_SNAKE_CASE", "snake_case", "UPPERCASE".
   - fields with an explicit renaming via `attribute(...)`/`item(...)` are not affected
 
@@ -609,6 +713,7 @@ struct TransparentStruct<'py> {
 ```
 
 For `enum`s each variant is converted according to the rules for `struct`s above.
+Unit variants can have `#[pyo3(unit_as_str)]` derives similar to `FromPyObject`.
 
 ```rust,no_run
 # #![allow(dead_code)]
@@ -625,7 +730,9 @@ enum Enum<'a, 'py, K: Hash + Eq, V> { // enums are supported and convert using t
     #[pyo3(transparent)]
     TransparentStruct { inner: Bound<'py, PyAny> },
     Tuple(&'a str, HashMap<K, V>),
-    Struct { count: usize, obj: Py<PyAny> }
+    Struct { count: usize, obj: Py<PyAny> },
+    #[pyo3(unit_as_str)]  // This will be derived as Literal["Unit"]
+    Unit
 }
 ```
 

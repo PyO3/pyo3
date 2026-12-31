@@ -2,7 +2,7 @@ use crate::attributes::{IntoPyWithAttribute, RenamingRule};
 use crate::derive_attributes::{ContainerAttributes, FieldAttributes};
 #[cfg(feature = "experimental-inspect")]
 use crate::py_expr::PyExpr;
-use crate::utils::{self, Ctx};
+use crate::utils::{self, Ctx, apply_renaming_rule};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
@@ -37,6 +37,16 @@ struct TupleStructField<'a> {
     into_py_with: Option<IntoPyWithAttribute>,
 }
 
+/// Parent type of a container
+///
+/// When building `Container`, the behaviour of `syn::Fields` depend on this context
+enum ContainerParentType {
+    /// The current container is an enum variant
+    Enum,
+    /// The current container is a struct field
+    Struct,
+}
+
 /// Container Style
 ///
 /// Covers Structs, Tuplestructs and corresponding Newtypes.
@@ -58,6 +68,11 @@ enum ContainerType<'a> {
     ///
     /// The wrapped field is directly extracted from the object.
     TupleNewtype(&'a syn::Field),
+    /// Unit variant for enums
+    ///
+    /// This is NOT used as a "type" for unit struct `struct Foo;` like how `syn::DataStruct` uses `syn::Fields::Unit`,
+    /// for which deriving `IntoPyObject` is not supported.
+    Unit,
 }
 
 /// Data container
@@ -75,6 +90,7 @@ impl<'a, const REF: bool> Container<'a, REF> {
     ///
     /// Fails if the variant has no fields or incompatible attributes.
     fn new(
+        parent_type: ContainerParentType,
         receiver: Option<Ident>,
         fields: &'a Fields,
         path: syn::Path,
@@ -171,9 +187,27 @@ impl<'a, const REF: bool> Container<'a, REF> {
                     ContainerType::Struct(struct_fields)
                 }
             }
-            _ => bail_spanned!(
-                fields.span() => "cannot derive `IntoPyObject` for empty structs"
-            ),
+            Fields::Unit if matches!(parent_type, ContainerParentType::Enum) => {
+                ensure_spanned!(
+                    options.transparent.is_none(),
+                    fields.span() => "No field to convert for `transparent`"
+                );
+                ensure_spanned!(
+                    options.unit_as_str.is_some(),
+                    fields.span() => "Unit enum variants are not derivable as empty structs; \
+                        Use `#[pyo3(unit_as_str)]` to convert them to literal strings"
+                );
+                ContainerType::Unit
+            }
+            Fields::Unnamed(_) if matches!(parent_type, ContainerParentType::Enum) => {
+                bail_spanned!(fields.span() => "cannot derive `IntoPyObject` for `()` enum branch");
+            }
+            Fields::Named(_) if matches!(parent_type, ContainerParentType::Enum) => {
+                bail_spanned!(fields.span() => "cannot derive `IntoPyObject` for `{}` enum branch");
+            }
+            _ => {
+                bail_spanned!(fields.span() => "cannot derive `IntoPyObject` for empty struct");
+            }
         };
 
         let v = Container {
@@ -207,6 +241,7 @@ impl<'a, const REF: bool> Container<'a, REF> {
                 quote! { #(#i: #idents,)* }
             }
             ContainerType::TupleNewtype(_) => quote!(0: arg0),
+            ContainerType::Unit => quote!(),
         };
 
         quote! { #path{ #pattern } }
@@ -220,6 +255,7 @@ impl<'a, const REF: bool> Container<'a, REF> {
             }
             ContainerType::Tuple(fields) => self.build_tuple_struct(fields, ctx),
             ContainerType::Struct(fields) => self.build_struct(fields, ctx),
+            ContainerType::Unit => self.build_unit(ctx),
         }
     }
 
@@ -362,6 +398,28 @@ impl<'a, const REF: bool> Container<'a, REF> {
         }
     }
 
+    fn build_unit(&self, ctx: &Ctx) -> IntoPyObjectImpl {
+        let Ctx { pyo3_path, .. } = ctx;
+
+        let variant_name = self.path.segments.last().unwrap().ident.to_string();
+
+        let variant_name = self
+            .rename_rule
+            .map(|rule| apply_renaming_rule(rule, &variant_name))
+            .unwrap_or(variant_name);
+
+        IntoPyObjectImpl {
+            types: IntoPyObjectTypes::Opaque {
+                target: quote!(#pyo3_path::types::PyString),
+                output: quote!(#pyo3_path::Bound<'py, Self::Target>),
+                error: quote!(#pyo3_path::PyErr),
+            },
+            body: quote! {
+                ::core::result::Result::Ok::<_, #pyo3_path::PyErr>(#pyo3_path::types::PyString::new(py, #variant_name))
+            },
+        }
+    }
+
     #[cfg(feature = "experimental-inspect")]
     fn output_type(&self) -> PyExpr {
         match &self.ty {
@@ -394,6 +452,7 @@ impl<'a, const REF: bool> Container<'a, REF> {
                     PyExpr::tuple([key_type, value_type]),
                 )
             }
+            ContainerType::Unit => PyExpr::builtin("str"),
         }
     }
 
@@ -434,7 +493,11 @@ impl<'a, const REF: bool> Enum<'a, REF> {
     ///
     /// `data_enum` is the `syn` representation of the input enum, `ident` is the
     /// `Identifier` of the enum.
-    fn new(data_enum: &'a DataEnum, ident: &'a Ident) -> Result<Self> {
+    fn new(
+        data_enum: &'a DataEnum,
+        ident: &'a Ident,
+        options: ContainerAttributes,
+    ) -> Result<Self> {
         ensure_spanned!(
             !data_enum.variants.is_empty(),
             ident.span() => "cannot derive `IntoPyObject` for empty enum"
@@ -443,15 +506,25 @@ impl<'a, const REF: bool> Enum<'a, REF> {
             .variants
             .iter()
             .map(|variant| {
-                let attrs = ContainerAttributes::from_attrs(&variant.attrs)?;
+                let mut attrs = ContainerAttributes::from_attrs(&variant.attrs)?;
+                if let Some(rename_all) = &options.rename_all {
+                    ensure_spanned!(
+                        attrs.rename_all.is_none(),
+                        attrs.rename_all.span() => "Useless variant `rename_all` - enum is already annotated with `rename_all`"
+                    );
+                    attrs.rename_all = Some(rename_all.clone());
+                }
+                if let Some(unit_as_str) = &options.unit_as_str {
+                    ensure_spanned!(
+                        attrs.unit_as_str.is_none(),
+                        attrs.unit_as_str.span() => "Useless variant `unit_as_str` - enum is already annotated with `unit_as_str`"
+                    );
+                    attrs.unit_as_str = Some(*unit_as_str);
+                }
                 let var_ident = &variant.ident;
 
-                ensure_spanned!(
-                    !variant.fields.is_empty(),
-                    variant.ident.span() => "cannot derive `IntoPyObject` for empty variants"
-                );
-
                 Container::new(
+                    ContainerParentType::Enum,
                     None,
                     &variant.fields,
                     parse_quote!(#ident::#var_ident),
@@ -544,18 +617,21 @@ pub fn build_derive_into_pyobject<const REF: bool>(tokens: &DeriveInput) -> Resu
 
     let IntoPyObjectImpl { types, body } = match &tokens.data {
         syn::Data::Enum(en) => {
-            if options.transparent.is_some() {
-                bail_spanned!(tokens.span() => "`transparent` is not supported at top level for enums");
-            }
-            if let Some(rename_all) = options.rename_all {
-                bail_spanned!(rename_all.span() => "`rename_all` is not supported at top level for enums");
-            }
-            let en = Enum::<REF>::new(en, &tokens.ident)?;
+            ensure_spanned!(
+                options.transparent.is_none(),
+                options.transparent.span() => "`transparent` is not supported at top level for enums"
+            );
+            let en = Enum::<REF>::new(en, &tokens.ident, options.clone())?;
             en.build(ctx)
         }
         syn::Data::Struct(st) => {
+            ensure_spanned!(
+                options.unit_as_str.is_none(),
+                options.unit_as_str.span() => "`unit_as_str` is unsupported for structs"
+            );
             let ident = &tokens.ident;
             let st = Container::<REF>::new(
+                ContainerParentType::Struct,
                 Some(Ident::new("self", Span::call_site())),
                 &st.fields,
                 parse_quote!(#ident),
@@ -602,10 +678,11 @@ pub fn build_derive_into_pyobject<const REF: bool>(tokens: &DeriveInput) -> Resu
     let output_type = {
         let pyo3_crate_path = &ctx.pyo3_path;
         let output_type = match &tokens.data {
-            syn::Data::Enum(en) => Enum::<REF>::new(en, &tokens.ident)?.output_type(),
+            syn::Data::Enum(en) => Enum::<REF>::new(en, &tokens.ident, options)?.output_type(),
             syn::Data::Struct(st) => {
                 let ident = &tokens.ident;
                 Container::<REF>::new(
+                    ContainerParentType::Struct,
                     Some(Ident::new("self", Span::call_site())),
                     &st.fields,
                     parse_quote!(#ident),

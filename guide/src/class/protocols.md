@@ -54,8 +54,8 @@ The given signatures should be interpreted as follows:
   Objects that compare equal must have the same hash value.
   Any type up to 64 bits may be returned instead of `isize`, PyO3 will convert to an isize automatically (wrapping unsigned types like `u64` and `usize`).
 
-  <details>
   <summary>Disabling Python's default hash</summary>
+  <details>
 
   By default, all `#[pyclass]` types have a default hash implementation from Python.
   Types which should not be hashable can override this by setting `__hash__` to `None`.

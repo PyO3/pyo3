@@ -11,6 +11,8 @@ use syn::{Attribute, LitStr, Result, Token, parenthesized};
 pub enum ContainerAttribute {
     /// Treat the Container as a Wrapper, operate directly on its field
     Transparent(attributes::kw::transparent),
+    /// Convert unit enum variants as identifier literal string
+    UnitAsStr(attributes::kw::unit_as_str),
     /// Force every field to be extracted from item of source Python object.
     ItemAll(attributes::kw::from_item_all),
     /// Change the name of an enum variant in the generated error message.
@@ -27,6 +29,9 @@ impl Parse for ContainerAttribute {
         if lookahead.peek(attributes::kw::transparent) {
             let kw: attributes::kw::transparent = input.parse()?;
             Ok(ContainerAttribute::Transparent(kw))
+        } else if lookahead.peek(attributes::kw::unit_as_str) {
+            let kw: attributes::kw::unit_as_str = input.parse()?;
+            Ok(ContainerAttribute::UnitAsStr(kw))
         } else if lookahead.peek(attributes::kw::from_item_all) {
             let kw: attributes::kw::from_item_all = input.parse()?;
             Ok(ContainerAttribute::ItemAll(kw))
@@ -48,6 +53,10 @@ impl Parse for ContainerAttribute {
 pub struct ContainerAttributes {
     /// Treat the Container as a Wrapper, operate directly on its field
     pub transparent: Option<attributes::kw::transparent>,
+    /// Only effective on unit enum variants.
+    ///
+    /// Convert the identifier as python literal string.
+    pub unit_as_str: Option<attributes::kw::unit_as_str>,
     /// Force every field to be extracted from item of source Python object.
     pub from_item_all: Option<attributes::kw::from_item_all>,
     /// Change the name of an enum variant in the generated error message.
@@ -87,6 +96,7 @@ impl ContainerAttributes {
 
         match option {
             ContainerAttribute::Transparent(transparent) => set_option!(transparent),
+            ContainerAttribute::UnitAsStr(unit_as_str) => set_option!(unit_as_str),
             ContainerAttribute::ItemAll(from_item_all) => set_option!(from_item_all),
             ContainerAttribute::ErrorAnnotation(annotation) => set_option!(annotation),
             ContainerAttribute::Crate(krate) => set_option!(krate),
