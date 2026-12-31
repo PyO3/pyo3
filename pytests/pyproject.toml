@@ -4,6 +4,7 @@ build-backend = "maturin"
 
 [tool.pytest.ini_options]
 addopts = "--benchmark-disable"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests", "../examples/recipes/*/tests"]
 
 [project]

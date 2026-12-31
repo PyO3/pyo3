@@ -766,6 +766,13 @@ mod slow_128bit_int_conversion {
 
                 fn extract(ob: Borrowed<'_, '_, PyAny>) -> Result<$rust_type, Self::Error> {
                     let py = ob.py();
+                    // Python 3.9's PyLong_AsUnsignedLongLongMask calls `__int__` on floats,
+                    // we call it manually to avoid the deprecation warning when floats enter
+                    // the `PyLong_AsUnsignedLongLongMask` call.
+                    let ob = cfg_select! {
+                        not(Py_3_10) => nb_index(&ob)?,
+                        Py_3_10 => ob,
+                    };
                     unsafe {
                         let lower = err_if_invalid_value(
                             py,
