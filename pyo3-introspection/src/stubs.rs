@@ -57,7 +57,7 @@ fn module_stubs(module: &Module, parents: &[&str]) -> String {
         elements.push(attribute_stubs(attribute, &imports));
     }
     for class in &module.classes {
-        elements.push(class_stubs(class, &imports));
+        elements.push(class_stubs(class, false, &imports));
     }
     for function in &module.functions {
         elements.push(function_stubs(function, &imports, None));
@@ -188,7 +188,30 @@ fn is_type_check_only(class: &Class) -> bool {
     })
 }
 
-fn class_stubs(class: &Class, imports: &Imports) -> String {
+fn class_hierarchical_name(class: &Class, is_inner: bool, imports: &Imports) -> String {
+    if is_inner {
+        let mut buffer = String::new();
+        for base in &class.bases {
+            buffer.push('_');
+            imports.serialize_expr(base, &mut buffer)
+        }
+        buffer.push('_');
+        buffer.push_str(&class.name);
+        buffer
+    } else {
+        class.name.clone()
+    }
+}
+
+fn nested_class_placeholder_stub(class: &Class, imports: &Imports) -> String {
+    format!(
+        "{}: Final[type[{}]] = ...",
+        class.name,
+        class_hierarchical_name(class, true, imports)
+    )
+}
+
+fn class_stubs(class: &Class, is_inner: bool, imports: &Imports) -> String {
     let methods = emitted_methods(class).collect::<Vec<_>>();
     let mut buffer = String::new();
     for decorator in &class.decorators {
@@ -197,7 +220,7 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
         buffer.push('\n');
     }
     buffer.push_str("class ");
-    buffer.push_str(&class.name);
+    buffer.push_str(&class_hierarchical_name(class, is_inner, imports));
     if !class.bases.is_empty() {
         buffer.push('(');
         for (i, base) in class.bases.iter().enumerate() {
@@ -236,7 +259,11 @@ fn class_stubs(class: &Class, imports: &Imports) -> String {
     for inner_class in &class.inner_classes {
         // We do the indentation
         buffer.push_str("\n    ");
-        push_indented(&mut buffer, "    ", &class_stubs(inner_class, imports));
+        buffer.push_str(&nested_class_placeholder_stub(inner_class, imports));
+    }
+    for inner_class in &class.inner_classes {
+        buffer.push_str("\n\n");
+        buffer.push_str(&class_stubs(inner_class, true, imports));
     }
     buffer
 }
