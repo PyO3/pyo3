@@ -31,3 +31,23 @@ build-backend = "maturin"
 
 [tool.maturin]
 bindings = "bin"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "LICENSE-APACHE" },
+    { file = "LICENSE-MIT" },
+    { file = "src/**" },
+    # Maturin puts pyproject.toml at the sdist root and keeps the crate nested.
+    { file = "pyo3-introspection/Cargo.toml" },
+    { file = "pyo3-introspection/src/**" },
+    # The workspace manifest and lockfile also apply in the checkout.
+    { file = "../Cargo.toml" },
+    { file = "../Cargo.lock" },
+    { env = "MATURIN_PEP517_ARGS" },
+    { env = "CARGO_BUILD_TARGET" },
+    { env = "CARGO_ENCODED_RUSTFLAGS" },
+    { env = "RUSTFLAGS" },
+]

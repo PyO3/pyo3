@@ -49,7 +49,9 @@ updates:
   # uv & npm used for development tools (locally and in CI)
 
   - package-ecosystem: "uv"
-    directory: "/"
+    directories:
+      - "/"
+      - "/pyo3-ffi/examples/sequential"
     schedule:
       interval: "quarterly"
     cooldown:

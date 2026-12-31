@@ -232,16 +232,16 @@ def test_py(session: nox.Session) -> None:
 
     _run(session, "nox", "-f", "pytests/noxfile.py", *extra_args, external=True)
 
+    # In the repository, require the checked-in lockfiles. Generated projects
+    # run their own Nox sessions and can create a local lockfile instead.
     for example in glob("pyo3-ffi/examples/*/noxfile.py"):
-        _run(session, "nox", "-f", example, external=True)
+        _run(session, "nox", "-f", example, external=True, env={"UV_LOCKED": "1"})
 
     for example in glob("examples/templates/*/noxfile.py"):
         if _is_no_std() and example.startswith(
             "examples/templates/setuptools-rust-starter"
         ):
             continue
-        # In the repository, use the workspace lockfile. Generated projects
-        # run their own Nox sessions and can create a local lockfile instead.
         _run(
             session,
             "nox",
