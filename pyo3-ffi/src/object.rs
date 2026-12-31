@@ -252,9 +252,33 @@ pub unsafe fn Py_IS_TYPE(ob: *mut PyObject, tp: *mut PyTypeObject) -> c_int {
     (Py_TYPE(ob) == tp) as c_int
 }
 
-// skipped Py_SET_TYPE
+#[inline]
+#[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
+pub unsafe fn Py_SET_TYPE(ob: *mut PyObject, ty: *mut PyTypeObject) {
+    (*ob).ob_type = ty;
+}
 
-// skipped Py_SET_SIZE
+#[cfg(all(Py_LIMITED_API, Py_3_15, not(any(PyPy, GraalPy, RustPython))))]
+extern_libpython! {
+    pub fn Py_SET_SIZE(ob: *mut PyVarObject, size: Py_ssize_t);
+}
+
+#[inline]
+#[cfg(all(not(GraalPy), not(RustPython), not(all(Py_LIMITED_API, Py_3_15))))]
+pub unsafe fn Py_SET_SIZE(ob: *mut PyVarObject, size: Py_ssize_t) {
+    let py_object = ob.cast::<PyObject>();
+    debug_assert_ne!(Py_TYPE(py_object), &raw mut PyLong_Type);
+    debug_assert_ne!(Py_TYPE(py_object), &raw mut PyBool_Type);
+
+    #[cfg(Py_GIL_DISABLED)]
+    (&*core::ptr::addr_of_mut!((*ob).ob_size).cast::<AtomicIsize>())
+        .store(size, core::sync::atomic::Ordering::Relaxed);
+
+    #[cfg(not(Py_GIL_DISABLED))]
+    {
+        (*ob).ob_size = size;
+    }
+}
 
 pub type unaryfunc = unsafe extern "C" fn(*mut PyObject) -> *mut PyObject;
 pub type binaryfunc = unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject;
@@ -625,8 +649,6 @@ pub unsafe fn Py_IsNone(x: *mut PyObject) -> c_int {
     Py_Is(x, Py_None())
 }
 
-// skipped Py_RETURN_NONE
-
 extern_libpython! {
     #[cfg(all(not(GraalPy), not(all(Py_3_13, Py_LIMITED_API))))]
     static mut _Py_NotImplementedStruct: PyObject;
@@ -634,6 +656,8 @@ extern_libpython! {
     #[cfg(GraalPy)]
     static mut _Py_NotImplementedStructReference: *mut PyObject;
 }
+
+// skipped Py_RETURN_NONE
 
 #[inline]
 pub unsafe fn Py_NotImplemented() -> *mut PyObject {
