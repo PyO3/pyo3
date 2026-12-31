@@ -174,7 +174,7 @@ impl PyModuleInitInfo {
 
 /// Error returned by [`Python::initialize_from_init_config`](crate::Python::initialize_from_init_config)
 #[derive(Debug)]
-pub enum InitializeFromConfigError {
+pub(crate) enum InitializeFromConfigError {
     /// The interpreter requested exiting with
     Exit(c_int),
 

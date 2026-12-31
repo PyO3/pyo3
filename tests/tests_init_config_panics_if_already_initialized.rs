@@ -7,5 +7,5 @@ use pyo3::prelude::Python;
 #[should_panic(expected = "already initialized")]
 fn panics_if_already_init() {
     Python::initialize();
-    Python::initialize_from_init_config(PyInitConfig::default()).unwrap();
+    Python::initialize_from_init_config(PyInitConfig::default());
 }

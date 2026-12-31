@@ -12,7 +12,7 @@ fn test_add_module() {
     config
         .add_module(pymodule_init_info!(m))
         .expect("failed to add module");
-    Python::initialize_from_init_config(config).expect("failed to initialize interpreter");
+    Python::initialize_from_init_config(config);
     Python::attach(|py| {
         let m = py.import("m").expect("failed to import module");
         let get_42 = m.getattr("get_42").expect("failed to get attribute");

@@ -7,6 +7,6 @@ use pyo3::prelude::Python;
 #[test]
 fn test_initializes_interpreter() {
     let config = PyInitConfig::default();
-    Python::initialize_from_init_config(config).unwrap();
+    Python::initialize_from_init_config(config);
     assert_ne!(unsafe { pyo3::ffi::Py_IsInitialized() }, 0);
 }
