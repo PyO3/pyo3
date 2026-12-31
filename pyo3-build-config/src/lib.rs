@@ -311,7 +311,12 @@ pub mod pyo3_build_script_impl {
         let is_zos = target.operating_system == OperatingSystem::Zos;
         // webassembly targets generally don't support rpath, emscripten is the only exception currently aware of:
         // https://github.com/emscripten-core/emscripten/issues/22126
-        if is_linking_libpython && !is_windows && !is_cygwin && !is_zos && (!is_wasm || is_emscripten) {
+        if is_linking_libpython
+            && !is_windows
+            && !is_cygwin
+            && !is_zos
+            && (!is_wasm || is_emscripten)
+        {
             if let Some(lib_dir) = interpreter_config.lib_dir() {
                 println!("cargo:rustc-link-arg=-Wl,-rpath,{lib_dir}");
             }
