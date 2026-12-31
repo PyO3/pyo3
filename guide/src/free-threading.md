@@ -166,14 +166,17 @@ RuntimeError: Already borrowed
 We may allow user-selectable semantics for mutable pyclass definitions in a future version of PyO3, allowing some form of opt-in locking to emulate the GIL if that is needed.
 For now you should explicitly add locking, possibly using conditional compilation or using the critical section API, to avoid creating deadlocks with the GIL.
 
-### Cannot build extension modules using the limited API
+### Building extension modules using the limited API
 
-The free-threaded build uses a completely new ABI and there is not yet an equivalent to the limited API for the free-threaded ABI.
-That means if your crate depends on PyO3 using the `abi3` feature or an `abi3-pyxx` feature, PyO3 will print a warning and ignore that setting when building extension modules using the free-threaded interpreter.
+The free-threaded build of CPython does not support the limited API before Python 3.15.
+When building for the free-threaded build of an older version, PyO3 ignores the `abi3` and `abi3t` features and produces a version-specific extension module.
+This means that if you use the limited API to upload only one wheel for each release of your package, you will also need to upload a version-specific free-threaded wheel to support Python 3.14.
 
-This means that if your package makes use of the ABI forward compatibility provided by the limited API to upload only one wheel for each release of your package, you will need to update your release procedure to also upload a version-specific free-threaded wheel.
+Python 3.15 adds a new stable ABI, `abi3t`, which both the free-threaded and the GIL-enabled builds can load.
+Enable PyO3's `abi3t` feature to target it.
+The `abi3` feature alone is not enough: with a free-threaded interpreter it still produces a version-specific extension module.
 
-See [the guide section](./building-and-distribution/multiple-python-versions.md) for more details about supporting multiple different Python versions, including the free-threaded build.
+See [the section on `abi3` and `abi3t`](./building-and-distribution.md#py_limited_apiabi3abi3t) for which wheels to build, and [the guide section](./building-and-distribution/multiple-python-versions.md) for more details about supporting multiple different Python versions, including the free-threaded build.
 
 ### Thread-safe single initialization
 
