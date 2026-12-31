@@ -271,6 +271,8 @@ pub struct PyASCIIObject {
     pub ob_base: PyObject,
     pub length: Py_ssize_t,
     pub hash: Py_hash_t,
+    #[cfg(pyodide_js_string)]
+    pub js_string: usize,
     /// A bit field with various properties.
     ///
     /// Rust doesn't expose bitfields. So we have accessor functions for
