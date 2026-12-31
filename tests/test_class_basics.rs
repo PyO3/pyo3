@@ -258,97 +258,98 @@ fn class_with_hash() {
     });
 }
 
-#[pyclass(unsendable, subclass)]
-struct UnsendableBase {
-    value: std::rc::Rc<usize>,
-}
+#[expect(deprecated, reason = "unsendable is deprecated")]
+mod test_unsendable {
+    use super::*;
+    #[pyclass(unsendable, subclass)]
+    struct UnsendableBase {
+        value: std::rc::Rc<usize>,
+    }
 
-#[pymethods]
-impl UnsendableBase {
-    #[new]
-    fn new(value: usize) -> UnsendableBase {
-        Self {
-            value: std::rc::Rc::new(value),
+    #[pymethods]
+    impl UnsendableBase {
+        #[new]
+        fn new(value: usize) -> UnsendableBase {
+            Self {
+                value: std::rc::Rc::new(value),
+            }
+        }
+
+        #[getter]
+        fn value(&self) -> usize {
+            *self.value
         }
     }
 
-    #[getter]
-    fn value(&self) -> usize {
-        *self.value
+    #[pyclass(extends=UnsendableBase)]
+    struct UnsendableChild {}
+
+    #[pymethods]
+    impl UnsendableChild {
+        #[new]
+        fn new(value: usize) -> PyClassInitializer<Self> {
+            PyClassInitializer::from(UnsendableBase::new(value)).add_subclass(UnsendableChild {})
+        }
     }
-}
 
-#[pyclass(extends=UnsendableBase)]
-struct UnsendableChild {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn test_unsendable<T: PyClass + 'static>(py: Python<'_>) -> PyResult<()> {
+        let obj: Py<T> = PyType::new::<T>(py).call1((5,))?.extract()?;
 
-#[pymethods]
-impl UnsendableChild {
-    #[new]
-    fn new(value: usize) -> PyClassInitializer<Self> {
-        PyClassInitializer::from(UnsendableBase::new(value)).add_subclass(UnsendableChild {})
-    }
-}
+        // Accessing the value inside this thread should not panic
+        let caught_panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
+                assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
+                Ok(())
+            }))
+            .is_err();
 
-#[cfg(not(target_arch = "wasm32"))]
-fn test_unsendable<T: PyClass + 'static>(py: Python<'_>) -> PyResult<()> {
-    let obj: Py<T> = PyType::new::<T>(py).call1((5,))?.extract()?;
+        assert!(!caught_panic);
 
-    // Accessing the value inside this thread should not panic
-    let caught_panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<_> {
-        assert_eq!(obj.getattr(py, "value")?.extract::<usize>(py)?, 5);
-        Ok(())
-    }))
-    .is_err();
+        // Nesting with `py.detach()` is necessary, rather than separate
+        // `Python::attach()` calls for the creation above and drop below,
+        // because if the `Python::attach` calls
+        // are at top level they own (and so delete) the Python thread state.
+        //
+        // ... and then on free-threaded Python, once the thread state is
+        // torn down it's possible for the object's allocation to be
+        // marked as owned by a different thread. This will then cause
+        // the decref to be treated as non-local, which may defer it until a
+        // later refcount merge on that other thread.
+        py.detach(|| {
+            let caught_panic = std::thread::scope(|s| {
+                s.spawn(|| {
+                    // This access must panic
+                    Python::attach(|py| {
+                        let _ = obj.borrow(py);
+                    });
+                })
+                .join()
+            });
 
-    assert!(!caught_panic);
-
-    // Nesting with `py.detach()` is necessary, rather than separate
-    // `Python::attach()` calls for the creation above and drop below,
-    // because if the `Python::attach` calls
-    // are at top level they own (and so delete) the Python thread state.
-    //
-    // ... and then on free-threaded Python, once the thread state is
-    // torn down it's possible for the object's allocation to be
-    // marked as owned by a different thread. This will then cause
-    // the decref to be treated as non-local, which may defer it until a
-    // later refcount merge on that other thread.
-    py.detach(|| {
-        let caught_panic = std::thread::scope(|s| {
-            s.spawn(|| {
-                // This access must panic
-                Python::attach(|py| {
-                    let _ = obj.borrow(py);
-                });
-            })
-            .join()
+            panic!(
+                "{}",
+                caught_panic.unwrap_err().downcast_ref::<String>().unwrap()
+            );
         });
 
-        panic!(
-            "{}",
-            caught_panic.unwrap_err().downcast_ref::<String>().unwrap()
-        );
-    });
+        Ok(())
+    }
 
-    Ok(())
-}
+    /// If a class is marked as `unsendable`, it panics when accessed by another thread.
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    #[should_panic(expected = "UnsendableBase is unsendable, but sent to another thread")]
+    fn panic_unsendable_base() {
+        Python::attach(test_unsendable::<UnsendableBase>).unwrap();
+    }
 
-/// If a class is marked as `unsendable`, it panics when accessed by another thread.
-#[test]
-#[cfg(not(target_arch = "wasm32"))]
-#[should_panic(
-    expected = "test_class_basics::UnsendableBase is unsendable, but sent to another thread"
-)]
-fn panic_unsendable_base() {
-    Python::attach(test_unsendable::<UnsendableBase>).unwrap();
-}
-
-#[test]
-#[cfg(not(target_arch = "wasm32"))]
-#[should_panic(
-    expected = "test_class_basics::UnsendableBase is unsendable, but sent to another thread"
-)]
-fn panic_unsendable_child() {
-    Python::attach(test_unsendable::<UnsendableChild>).unwrap();
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    #[should_panic(expected = "UnsendableBase is unsendable, but sent to another thread")]
+    fn panic_unsendable_child() {
+        Python::attach(test_unsendable::<UnsendableChild>).unwrap();
+    }
 }
 
 fn get_length(obj: &Bound<'_, PyAny>) -> PyResult<usize> {
@@ -682,6 +683,7 @@ fn access_frozen_class_without_gil() {
 }
 
 #[test]
+#[expect(deprecated, reason = "unsendable is deprecated")]
 #[cfg_attr(target_arch = "wasm32", ignore)]
 fn drop_unsendable_elsewhere() {
     use std::sync::{
@@ -743,6 +745,7 @@ fn drop_unsendable_elsewhere() {
 }
 
 #[test]
+#[expect(deprecated, reason = "unsendable is deprecated")]
 fn test_unsendable_dict() {
     #[pyclass(dict, unsendable)]
     struct UnsendableDictClass {}
@@ -762,6 +765,7 @@ fn test_unsendable_dict() {
 }
 
 #[test]
+#[expect(deprecated, reason = "unsendable is deprecated")]
 fn test_unsendable_dict_with_weakref() {
     #[pyclass(dict, unsendable, weakref)]
     struct UnsendableDictClassWithWeakRef {}
