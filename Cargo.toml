@@ -1,6 +1,17 @@
+[workspace.package]
+authors = ["PyO3 Project and Contributors <https://github.com/PyO3>"]
+categories = ["api-bindings", "development-tools::ffi"]
+edition = "2024"
+homepage = "https://pyo3.rs/"
+keywords = ["pyo3", "python", "cpython", "ffi"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pyo3/pyo3"
+rust-version = "1.85"
+version = "0.31.0"
+
 [package]
 name = "pyo3"
-version = "0.31.0-dev"
+version.workspace = true
 description = "Bindings to Python interpreter"
 readme = "README.md"
 documentation = "https://docs.rs/crate/pyo3/"
@@ -37,10 +48,10 @@ libc = "0.2.62"
 once_cell = "1.21"
 
 # ffi bindings to the python interpreter, split into a separate crate so they can be used independently
-pyo3-ffi = { path = "pyo3-ffi", version = "=0.31.0-dev" }
+pyo3-ffi = { path = "pyo3-ffi", version = "=0.31.0" }
 
 # support crate for macros feature
-pyo3-macros = { path = "pyo3-macros", version = "=0.30.0", optional = true }
+pyo3-macros = { path = "pyo3-macros", version = "=0.31.0", optional = true }
 
 # support crate for multiple-pymethods feature
 inventory = { version = "0.3.5", optional = true }
@@ -96,7 +107,7 @@ regex = "1.12.3"
 ctrlc = "3.5.2"
 
 [build-dependencies]
-pyo3-build-config = { path = "pyo3-build-config", version = "=0.30.0" }
+pyo3-build-config = { path = "pyo3-build-config", version = "=0.31.0" }
 
 [features]
 default = ["macros"]
@@ -207,16 +218,6 @@ exclude = [
     # FIXME: Meson doesn't support workspace path dependencies cleanly yet
     "examples/templates/meson-starter",
 ]
-
-[workspace.package]
-authors = ["PyO3 Project and Contributors <https://github.com/PyO3>"]
-keywords = ["pyo3", "python", "cpython", "ffi"]
-homepage = "https://pyo3.rs/"
-repository = "https://github.com/pyo3/pyo3"
-categories = ["api-bindings", "development-tools::ffi"]
-license = "MIT OR Apache-2.0"
-edition = "2024"
-rust-version = "1.85"
 
 [package.metadata.docs.rs]
 no-default-features = true

@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3"
-version = "0.31.0-dev"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "assert_approx_eq",
@@ -1134,14 +1134,14 @@ dependencies = [
 
 [[package]]
 name = "pyo3-build-config"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "target-lexicon",
 ]
 
 [[package]]
 name = "pyo3-ffi"
-version = "0.31.0-dev"
+version = "0.31.0"
 dependencies = [
  "libc",
  "paste",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3-introspection"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "anyhow",
  "goblin",
@@ -1161,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3-macros"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "proc-macro2",
  "pyo3-macros-backend",
@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "pyo3-macros-backend"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "heck",
  "proc-macro2",
