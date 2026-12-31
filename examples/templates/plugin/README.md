@@ -24,7 +24,7 @@ cd plugin_api
 maturin build
 ```
 
-Alternatively, install nox and run the tests inside an isolated environment:
+Alternatively, install Nox and [uv](https://docs.astral.sh/uv/) and run the tests inside an isolated environment:
 
 ```shell
 nox

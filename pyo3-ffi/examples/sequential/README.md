@@ -4,21 +4,15 @@ A project built using only `pyo3_ffi`, without any of PyO3's safe api. It suppor
 
 ## Building and Testing
 
-To build this package, first install `maturin`:
+With Python 3.12 or later and `uv`, build and test the example from this directory:
 
 ```shell
-pip install maturin
+uv run --locked --no-default-groups --extra dev pytest
 ```
 
-To build and test use `maturin develop`:
+This uses the example's own `uv.lock`. In a newly generated project, omit `--locked` on the first run to create a lockfile.
 
-```shell
-pip install -r requirements-dev.txt
-maturin develop
-pytest
-```
-
-Alternatively, install nox and run the tests inside an isolated environment:
+Alternatively, with Nox and `uv` installed, run the tests in a Nox session:
 
 ```shell
 nox

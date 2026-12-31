@@ -41,20 +41,14 @@ jobs:
         with:
           python-version: ${{ env.UV_PYTHON }}
 
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          components: rust-src
           workspaces: ${{ matrix.lang == 'rust' && 'pyo3-benches' || '.' }}
           key: ${{ matrix.lang }}-${{ matrix.abi }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-          cache-all-crates: "true"
-          cache-workspace-crates: "true"
 
-      - uses: taiki-e/install-action@v2.91.9
+      - uses: taiki-e/install-action@v2.91.10
         if: matrix.lang == 'rust'
         with:
           tool: cargo-codspeed

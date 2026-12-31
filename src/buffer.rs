@@ -643,12 +643,30 @@ impl PyUntypedBuffer {
 
     /// Gets a pointer to the specified item.
     ///
-    /// If `indices.len() < self.dimensions()`, returns the start address of the sub-array at the specified dimension.
+    /// If `indices.len() < self.dimensions()`, any missing trailing indices are treated as zero,
+    /// and this returns the start address of the sub-array selected by the supplied indices.
     pub fn get_ptr(&self, indices: &[usize]) -> *mut c_void {
         let shape = &self.shape()[..indices.len()];
         for i in 0..indices.len() {
             assert!(indices[i] < shape[i]);
         }
+
+        // `PyBuffer_GetPointer` reads exactly `ndim` indices. Zero-pad shorter slices so that it
+        // never reads past the supplied slice, and keep the padded storage alive across the call.
+        let dimensions = self.dimensions();
+        let mut padded_indices = Vec::new();
+        let indices_ptr = if indices.len() < dimensions {
+            padded_indices.reserve(dimensions);
+            padded_indices.extend_from_slice(indices);
+            padded_indices.resize(dimensions, 0);
+            padded_indices.as_ptr()
+        } else {
+            indices.as_ptr()
+        };
+        // SAFETY: `PyBuffer_GetPointer` reads `ndim` indices. The pointer refers to either the
+        // validated full-length slice or `padded_indices`, which holds exactly `ndim` entries.
+        // `Py_ssize_t` has the same size as `usize`, and every supplied index is below a
+        // non-negative `Py_ssize_t` shape entry, so each value fits in a `Py_ssize_t`.
         unsafe {
             ffi::PyBuffer_GetPointer(
                 #[cfg(Py_3_11)]
@@ -656,9 +674,9 @@ impl PyUntypedBuffer {
                 #[cfg(not(Py_3_11))]
                 ptr::from_ref(self.raw()).cast_mut(),
                 #[cfg(Py_3_11)]
-                indices.as_ptr().cast(),
+                indices_ptr.cast(),
                 #[cfg(not(Py_3_11))]
-                indices.as_ptr().cast_mut().cast(),
+                indices_ptr.cast_mut().cast(),
             )
         }
     }

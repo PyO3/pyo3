@@ -168,6 +168,12 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             .strip_suffix(".html")
             .unwrap();
 
+        // PyDateTimeAPI is a per-header local static not an extern static, so we
+        // don't care about checking it against the libpython address.
+        if static_name == "PyDateTimeAPI" {
+            continue;
+        }
+
         if static_name == "PyStructSequence_UnnamedField"
             && pyo3_build_config::get().target_abi().version() < PY_3_11
         {
@@ -199,11 +205,9 @@ pub fn for_all_statics(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
             &BINDGEN_STATIC_NAMES,
         );
         let static_ident = Ident::new(static_name, Span::call_site());
-        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) {
-            if is_pypy {
-                // As with functions, PyPy may not yet offer all of the declared symbols.
-                continue;
-            }
+        if !BINDGEN_STATIC_NAMES.contains(&bindgen_name) && is_pypy {
+            // As with functions, PyPy may not yet offer all of the declared symbols.
+            continue;
         }
 
         if implementation == PythonImplementation::GraalPy
@@ -431,7 +435,6 @@ const MACRO_EXCLUSIONS: &[(&str, &str)] = &[
     ("PyDate_Check", "not(PyPy)"),
     ("PyDate_CheckExact", "not(PyPy)"),
     ("PyDate_FromDate", ""),
-    ("PyDateTimeAPI", ""),
     ("PyDateTime_Check", "not(PyPy)"),
     ("PyDateTime_CheckExact", "not(PyPy)"),
     ("PyDateTime_DATE_GET_FOLD", ""),

@@ -36,6 +36,7 @@ except ImportError:
         toml = None
 
 nox.options.sessions = ["test", "clippy", "rustfmt", "ruff", "rumdl", "docs", "typos"]
+nox.options.default_venv_backend = "uv"
 
 PYO3_DIR = Path(__file__).parent
 PYO3_TARGET = Path(os.environ.get("CARGO_TARGET_DIR", PYO3_DIR / "target")).absolute()
@@ -45,6 +46,30 @@ PYO3_DOCS_TARGET = PYO3_TARGET / "doc"
 FREE_THREADED_BUILD = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
 
 Implementation = Literal["cpython", "pypy", "graalpy"]
+
+
+def uv_sync(
+    session: nox.Session,
+    groups: Iterable[str] = (),
+    packages: Iterable[str] = (),
+    no_install_project: bool = False,
+    reinstall_package: str | None = None,
+) -> None:
+    cmd = ["uv", "sync", "--locked", "--no-default-groups"]
+    cmd.extend([f"--group={g}" for g in groups])
+    cmd.extend([f"--package={p}" for p in packages])
+    if no_install_project:
+        cmd.append("--no-install-project")
+    if reinstall_package:
+        cmd.append(f"--reinstall-package={reinstall_package}")
+    session.run_install(
+        *cmd,
+        external=True,
+        env={
+            "UV_PROJECT_ENVIRONMENT": session.virtualenv.location,
+            "UV_PYTHON": session.virtualenv.location,
+        },
+    )
 
 
 def _get_output(*args: str, env: dict[str, str] | None = None) -> str:
@@ -207,15 +232,25 @@ def test_py(session: nox.Session) -> None:
 
     _run(session, "nox", "-f", "pytests/noxfile.py", *extra_args, external=True)
 
+    # In the repository, require the checked-in lockfiles. Generated projects
+    # run their own Nox sessions and can create a local lockfile instead.
     for example in glob("pyo3-ffi/examples/*/noxfile.py"):
-        _run(session, "nox", "-f", example, external=True)
+        _run(session, "nox", "-f", example, external=True, env={"UV_LOCKED": "1"})
 
     for example in glob("examples/templates/*/noxfile.py"):
         if _is_no_std() and example.startswith(
             "examples/templates/setuptools-rust-starter"
         ):
             continue
-        _run(session, "nox", "-f", example, *extra_args, external=True)
+        _run(
+            session,
+            "nox",
+            "-f",
+            example,
+            *extra_args,
+            env={"UV_LOCKED": "1"},
+            external=True,
+        )
 
 
 @nox.session(venv_backend="none")
@@ -453,7 +488,7 @@ def bench(session: nox.Session) -> bool:
     _run_cargo(session, "bench", _BENCHES, *session.posargs)
 
 
-@nox.session()
+@nox.session
 def codspeed(session: nox.Session) -> None:
     codspeed_rust(session)
     codspeed_python(session)
@@ -475,7 +510,9 @@ def codspeed_python(session: nox.Session) -> None:
     session.chdir(PYO3_DIR / "pytests")
     if args.features:
         session.env["MATURIN_PEP517_ARGS"] = f"--features={args.features}"
-    session.install(".[dev]", "pytest-codspeed")
+    # This build can use different Cargo features from the regular test session.
+    uv_sync(session, groups=["test"], reinstall_package="pyo3-pytests")
+    session.install("pytest-codspeed")
     _run(session, "pytest", "--codspeed", external=True)
 
 
@@ -1926,10 +1963,11 @@ def update_ui_tests(session: nox.Session):
 @nox.session(name="test-introspection", python="3.15")
 def test_introspection(session: nox.Session):
     with tempfile.TemporaryDirectory() as stub_dir:
+        uv_sync(
+            session, groups=["test"], packages=["pyo3-pytests"], no_install_project=True
+        )
         session.install("maturin")
         session.install("ruff")
-        # `pytest-benchmark` backs the `--benchmark-disable` in `pytests/pyproject.toml`
-        session.install("pytest", "pytest-benchmark")
         options = []
         target = os.environ.get("CARGO_BUILD_TARGET")
         if target is not None:

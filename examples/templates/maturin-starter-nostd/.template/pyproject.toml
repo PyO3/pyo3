@@ -6,5 +6,18 @@ build-backend = "maturin"
 name = "{{project-name}}"
 version = "0.1.0"
 
-[project.optional-dependencies]
-dev = ["pytest"]
+[dependency-groups]
+test = ["pytest"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**" },
+    { file = "maturin_starter_nostd/**/*.py" },
+    { env = "MATURIN_PEP517_ARGS" },
+    { env = "CARGO_BUILD_TARGET" },
+    { env = "CARGO_ENCODED_RUSTFLAGS" },
+    { env = "RUSTFLAGS" },
+]

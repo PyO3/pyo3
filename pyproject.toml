@@ -67,8 +67,22 @@ style = "fenced"
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = [
+  "pytests",
+  "pyo3-introspection",
+  "examples/templates/maturin-starter",
+  "examples/templates/maturin-starter-nostd",
+  "examples/templates/plugin/plugin_api",
+  "examples/templates/setuptools-rust-starter",
+  "pyo3-ffi/examples/string-sum",
+  # TODO: Add pyo3-ffi/examples/sequential when PyO3 drops Python 3.11 support,
+  # then remove its standalone uv.lock.
+]
+
 [tool.uv.dependency-groups]
 codecov = { requires-python = ">=3.14" }
+# Workspace members use `test` to avoid imposing this limit on their test sessions.
 dev = { requires-python = ">=3.14" }
 
 [dependency-groups]

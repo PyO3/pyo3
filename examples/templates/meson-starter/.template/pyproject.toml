@@ -12,5 +12,21 @@ version = "0.1.0"
 [project.optional-dependencies]
 dev = ["pytest"]
 
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "meson.build" },
+    { file = "meson.options" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**" },
+    { file = "meson_starter/**/*.py" },
+    { file = "subprojects/*.wrap" },
+    { env = "CC" },
+    { env = "CFLAGS" },
+    { env = "LDFLAGS" },
+    { env = "RUSTFLAGS" },
+]
+
 [tool.meson-python.args]
 setup = ["--vsenv"]

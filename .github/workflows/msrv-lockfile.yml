@@ -47,7 +47,7 @@ jobs:
       - uses: actions/download-artifact@v8.0.2
         with:
           name: msrv-lockfile
-      - uses: peter-evans/create-pull-request@v8.1.4
+      - uses: peter-evans/create-pull-request@v8.1.5
         with:
           add-paths: Cargo.msrv.lock
           branch: automation/msrv-lockfile

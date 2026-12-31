@@ -1,5 +1,5 @@
 use crate::pyport::Py_ssize_t;
-use core::sync::atomic::{AtomicIsize, Ordering};
+use core::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
 // skipped _Py_atomic_add_int
 // skipped _Py_atomic_add_int8
@@ -28,7 +28,26 @@ use core::sync::atomic::{AtomicIsize, Ordering};
 // skipped _Py_atomic_compare_exchange_uint64
 // skipped _Py_atomic_compare_exchange_uintptr
 // skipped _Py_atomic_compare_exchange_ssize
-// skipped _Py_atomic_compare_exchange_ptr
+
+#[inline]
+pub(crate) unsafe fn _Py_atomic_compare_exchange_ptr<T>(
+    value: *mut *mut T,
+    expected: &mut *mut T,
+    new_value: *mut T,
+) -> bool {
+    match AtomicPtr::from_ptr(value).compare_exchange(
+        *expected,
+        new_value,
+        Ordering::SeqCst,
+        Ordering::SeqCst,
+    ) {
+        Ok(_) => true,
+        Err(actual) => {
+            *expected = actual;
+            false
+        }
+    }
+}
 
 // skipped _Py_atomic_exchange_int
 // skipped _Py_atomic_exchange_int8
@@ -70,7 +89,11 @@ use core::sync::atomic::{AtomicIsize, Ordering};
 // skipped _Py_atomic_load_uintptr
 // skipped _Py_atomic_load_uint
 // skipped _Py_atomic_load_ssize
-// skipped _Py_atomic_load_ptr
+
+#[inline]
+pub(crate) unsafe fn _Py_atomic_load_ptr<T>(value: *const *mut T) -> *mut T {
+    AtomicPtr::from_ptr(value.cast_mut()).load(Ordering::SeqCst)
+}
 
 // skipped _Py_atomic_load_int_relaxed
 // skipped _Py_atomic_load_char_relaxed

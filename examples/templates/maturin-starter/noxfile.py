@@ -13,5 +13,17 @@ def python(session):
     if args.features:
         session.env["MATURIN_PEP517_ARGS"] += f" --features={args.features}"
 
-    session.install(".[dev]")
+    session.run_install(
+        "uv",
+        "sync",
+        "--group=test",
+        "--no-default-groups",
+        "--reinstall",
+        external=True,
+        env={
+            "UV_PROJECT_ENVIRONMENT": session.virtualenv.location,
+            "UV_PYTHON": session.virtualenv.location,
+        },
+    )
+
     session.run("pytest")
