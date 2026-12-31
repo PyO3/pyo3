@@ -19,7 +19,7 @@ use crate::combine_errors::CombineErrors;
 #[cfg(feature = "experimental-inspect")]
 use crate::introspection::{
     attribute_introspection_code, class_introspection_code, function_introspection_code,
-    introspection_id_const,
+    introspection_id_const, new_introspection_id,
 };
 use crate::konst::{ConstAttributes, ConstSpec};
 use crate::method::{FnArg, FnSpec, PyArg, RegularArg};
@@ -428,32 +428,16 @@ fn get_class_python_name<'a>(cls: &'a Ident, args: &'a PyClassArgs) -> Cow<'a, I
 }
 
 #[cfg(feature = "experimental-inspect")]
-fn get_class_type_hint(cls: &Ident, args: &PyClassArgs, ctx: &Ctx) -> TokenStream {
-    let pyo3_path = &ctx.pyo3_path;
+fn get_class_type_hint(cls: &Ident, args: &PyClassArgs) -> PyExpr {
     let name = get_class_python_name(cls, args).to_string();
-    if let Some(module) = &args.options.module {
-        let module = module.value.value();
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Attribute {
-                    value: &#pyo3_path::inspect::PyStaticExpr::Name {
-                        id: #module
-                    },
-                    attr: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    } else {
-        quote! {
-            #pyo3_path::inspect::PyStaticExpr::PyClass(#pyo3_path::inspect::PyClassNameStaticExpr::new(
-                &#pyo3_path::inspect::PyStaticExpr::Name {
-                    id: #name
-                },
-                Self::_PYO3_INTROSPECTION_ID
-            ))
-        }
-    }
+    PyExpr::for_pyo3_type(
+        if let Some(module) = &args.options.module {
+            PyExpr::module_attr(module.value.value(), name)
+        } else {
+            PyExpr::builtin(name)
+        },
+        parse_quote!(Self::_PYO3_INTROSPECTION_ID),
+    )
 }
 
 fn impl_class(
@@ -2289,7 +2273,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 
     #[cfg(feature = "experimental-inspect")]
     let type_hint = {
-        let type_hint = get_class_type_hint(cls, attr, ctx);
+        let type_hint = get_class_type_hint(cls, attr).to_introspection_token_stream(pyo3_path);
         quote! { const TYPE_HINT: #pyo3_path::inspect::PyStaticExpr = #type_hint; }
     };
     #[cfg(not(feature = "experimental-inspect"))]
@@ -2313,7 +2297,7 @@ fn impl_pytypeinfo(cls: &Ident, attr: &PyClassArgs, ctx: &Ctx) -> TokenStream {
 fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Option<TokenStream>> {
     let Ctx { pyo3_path, .. } = ctx;
 
-    let Some(eq) = options.eq else {
+    if options.eq.is_none() {
         if let Some(eq_int) = options.eq_int {
             bail_spanned!(eq_int.span() => "The `eq_int` option requires the `eq` option.");
         }
@@ -2321,16 +2305,12 @@ fn pyclass_richcmp_expr(options: &PyClassPyO3Options, ctx: &Ctx) -> Result<Optio
             bail_spanned!(ord.span() => "The `ord` option requires the `eq` option.");
         }
         return Ok(None);
-    };
+    }
 
-    Ok(Some(if let Some(ord) = options.ord {
-        quote_spanned! { ord.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op)
-        }
+    Ok(Some(if options.ord.is_some() {
+        quote! { #pyo3_path::impl_::pyclass::compare_eq_ord(py, self_val, other, op) }
     } else {
-        quote_spanned! { eq.span() =>
-            #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op)
-        }
+        quote! { #pyo3_path::impl_::pyclass::compare_eq(py, self_val, other, op) }
     }))
 }
 
@@ -2346,8 +2326,8 @@ fn pyclass_richcmp_simple_enum(
         return Ok((None, None));
     };
 
-    let eq = options.eq.map(|eq| {
-        quote_spanned! { eq.span() =>
+    let eq = options.eq.map(|_| {
+        quote! {
             let self_val = self;
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#pyo3_path::PyClassGuard<'_, Self>>(other) {
                 let other = &*other;
@@ -2356,8 +2336,8 @@ fn pyclass_richcmp_simple_enum(
         }
     });
 
-    let eq_int = options.eq_int.map(|eq_int| {
-        quote_spanned! { eq_int.span() =>
+    let eq_int = options.eq_int.map(|_| {
+        quote! {
             if let ::core::result::Result::Ok(other) = #pyo3_path::types::PyAnyMethods::extract::<#repr_type>(other) {
                 let self_val = &self.__pyo3__int__();
                 let other = &other;
@@ -2495,7 +2475,7 @@ fn pyclass_hash(
             #[cfg(wip_feature_std)]
             let mut hash_impl = parse_quote_spanned! { opt.span() =>
                 fn __pyo3__generated____hash__(&self) -> u64 {
-                    let mut s = std::collections::hash_map::DefaultHasher::new();
+                    let mut s = ::std::collections::hash_map::DefaultHasher::new();
                     ::core::hash::Hash::hash(self, &mut s);
                     ::core::hash::Hasher::finish(&s)
                 }
@@ -3109,9 +3089,11 @@ impl<'a> PyClassImplsBuilder<'a> {
         let Ctx { pyo3_path, .. } = ctx;
         let name = get_class_python_name(self.cls_name, self.attr).to_string();
         let ident = self.cls_ident;
+        let id = new_introspection_id();
         let static_introspection = class_introspection_code(
             pyo3_path,
             ident,
+            &id,
             &name,
             self.attr.options.extends.as_ref().map(|attr| {
                 PyExpr::from_type(
@@ -3127,7 +3109,7 @@ impl<'a> PyClassImplsBuilder<'a> {
             parent.map(|p| parse_quote!(#p)).as_ref(),
             self.doc.as_ref(),
         );
-        let introspection_id = introspection_id_const();
+        let introspection_id = introspection_id_const(&id);
         quote! {
             #static_introspection
             impl #ident {

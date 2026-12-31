@@ -808,7 +808,6 @@ fn test_pyfunction_multiple_warnings() {
 }
 
 #[test]
-#[cfg(any(not(PyPy), Py_3_12))]
 fn test_pyfunction_is_not_static() {
     use pyo3::ffi;
 

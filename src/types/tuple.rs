@@ -4,13 +4,11 @@
 use crate::BoundObject;
 use crate::ffi::{self, Py_ssize_t};
 use crate::ffi_ptr_ext::FfiPtrExt;
-#[cfg(feature = "experimental-inspect")]
 use crate::inspect::{PyStaticExpr, type_hint_subscript};
 use crate::instance::Borrowed;
 use crate::internal_tricks::get_ssize_index;
 #[allow(unused_imports, reason = "used to build docs")]
 use crate::platform::prelude::*;
-#[cfg(feature = "experimental-inspect")]
 use crate::type_object::PyTypeInfo;
 use crate::types::{PyList, PySequence, sequence::PySequenceMethods};
 use crate::{
@@ -292,10 +290,12 @@ impl<'py> PyTupleMethods<'py> for Bound<'py, PyTuple> {
         }
     }
 
+    #[inline]
     fn get_item(&self, index: usize) -> PyResult<Bound<'py, PyAny>> {
         self.get_borrowed_item(index).map(Borrowed::to_owned)
     }
 
+    #[inline]
     fn get_borrowed_item<'a>(&'a self, index: usize) -> PyResult<Borrowed<'a, 'py, PyAny>> {
         self.as_borrowed().get_borrowed_item(index)
     }
@@ -348,6 +348,7 @@ impl<'py> PyTupleMethods<'py> for Bound<'py, PyTuple> {
 }
 
 impl<'a, 'py> Borrowed<'a, 'py, PyTuple> {
+    #[inline]
     fn get_borrowed_item(self, index: usize) -> PyResult<Borrowed<'a, 'py, PyAny>> {
         unsafe {
             ffi::PyTuple_GetItem(self.as_ptr(), index as Py_ssize_t)
@@ -643,7 +644,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
         type Output = Bound<'py, Self::Target>;
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $($T::OUTPUT_TYPE),+
@@ -662,7 +662,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
         type Output = Bound<'py, Self::Target>;
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const OUTPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $(<&$T>::OUTPUT_TYPE ),+
@@ -928,7 +927,6 @@ macro_rules! tuple_conversion (($length:expr, $(($n:tt, $T:ident)),+) => {
     impl<'a, 'py, $($T: FromPyObject<'a, 'py>),+> FromPyObject<'a, 'py> for ($($T,)+) {
         type Error = PyErr;
 
-        #[cfg(feature = "experimental-inspect")]
         const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(
             PyTuple::TYPE_HINT,
             $($T::INPUT_TYPE ),+

@@ -13,19 +13,25 @@ concurrency:
 env:
   UV_LOCKED: 1
   CARGO_TERM_COLOR: always
-  UV_PYTHON: "3.14t"
+  UV_PYTHON: "3.15t"
 
 permissions:
   contents: read
 
 jobs:
   benchmarks:
+    name: Benchmarks (${{ matrix.lang }}-${{ matrix.abi }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [rust, python]
+        abi: [full, abi3t]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
 
@@ -35,27 +41,21 @@ jobs:
         with:
           python-version: ${{ env.UV_PYTHON }}
 
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
-          workspaces: |
-            .
-            pyo3-benches
+          components: rust-src
+          workspaces: ${{ matrix.lang == 'rust' && 'pyo3-benches' || '.' }}
+          key: ${{ matrix.lang }}-${{ matrix.abi }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-          cache-all-crates: "true"
-          cache-workspace-crates: "true"
 
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.10
+        if: matrix.lang == 'rust'
         with:
           tool: cargo-codspeed
 
       - name: Run the benchmarks
-        uses: CodSpeedHQ/action@v5.8.0
+        uses: CodSpeedHQ/action@v5.8.3
         with:
-          run: uv run --isolated --only-group nox nox -s codspeed
+          run: uv run --isolated --only-group nox nox -s codspeed-${{ matrix.lang }} ${{ matrix.abi == 'abi3t' && '-- --features=pyo3/abi3t' || '' }}
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation

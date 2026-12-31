@@ -11,15 +11,10 @@ runs:
     - name: Select Python
       shell: bash
       run: echo "UV_PYTHON=3.15" >> "$GITHUB_ENV"
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         save-cache: ${{ inputs.save-cache }}
-    - name: Install Rust toolchain
-      shell: bash
-      run: |
-        rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target wasm32-unknown-emscripten
-        rustup default stable
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
     - name: Resolve CPython version
@@ -42,8 +37,10 @@ runs:
       with:
         path: .nox/emscripten
         key: emscripten-${{ hashFiles('wasm/emscripten/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - uses: $/.github/actions/setup-rust
       with:
+        components: rust-src
+        targets: wasm32-unknown-emscripten
         save-if: ${{ inputs.save-cache }}
     - name: Build
       if: steps.cache.outputs.cache-hit != 'true' && steps.cache-restore.outputs.cache-hit != 'true'

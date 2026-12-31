@@ -1,10 +1,12 @@
+mod bench_utils;
+
 use std::hint::black_box;
 
-use codspeed_criterion_compat::{criterion_group, criterion_main, Bencher, Criterion};
+use codspeed_criterion_compat::{Bencher, Criterion, criterion_group, criterion_main};
 
 use pyo3::{
     prelude::*,
-    types::{PyByteArray, PyBytes, PyList, PyString},
+    types::{PyByteArray, PyBytes, PyList, PyString, PyTuple},
 };
 
 #[derive(FromPyObject)]
@@ -117,7 +119,40 @@ fn vec_bytes_from_py_bytearray_large(b: &mut Bencher<'_>) {
     bench_vec_from_py_bytearray(b, &data);
 }
 
-fn criterion_benchmark(c: &mut Criterion) {
+fn vec_i64_from_py_list(b: &mut Bencher<'_>) {
+    Python::attach(|py| {
+        let any = PyList::new(py, 0..1_000usize).unwrap().into_any();
+
+        b.iter(|| black_box(&any).extract::<Vec<i64>>().unwrap());
+    })
+}
+
+fn vec_i64_from_py_tuple(b: &mut Bencher<'_>) {
+    Python::attach(|py| {
+        let any = PyTuple::new(py, 0..1_000usize).unwrap().into_any();
+
+        b.iter(|| black_box(&any).extract::<Vec<i64>>().unwrap());
+    })
+}
+
+fn array_i64_from_py_list(b: &mut Bencher<'_>) {
+    Python::attach(|py| {
+        let any = PyList::new(py, 0..64usize).unwrap().into_any();
+
+        b.iter(|| black_box(&any).extract::<[i64; 64]>().unwrap());
+    })
+}
+
+fn array_i64_from_py_tuple(b: &mut Bencher<'_>) {
+    Python::attach(|py| {
+        let any = PyTuple::new(py, 0..64usize).unwrap().into_any();
+
+        b.iter(|| black_box(&any).extract::<[i64; 64]>().unwrap());
+    })
+}
+
+fn criterion_benchmark(criterion: &mut Criterion) {
+    let mut c = bench_utils::Benchmarks(criterion);
     c.bench_function("enum_from_pyobject", enum_from_pyobject);
 
     c.bench_function("list_via_cast", list_via_cast);
@@ -153,6 +188,11 @@ fn criterion_benchmark(c: &mut Criterion) {
         "vec_bytes_from_py_bytearray_large",
         vec_bytes_from_py_bytearray_large,
     );
+
+    c.bench_function("vec_i64_from_py_list", vec_i64_from_py_list);
+    c.bench_function("vec_i64_from_py_tuple", vec_i64_from_py_tuple);
+    c.bench_function("array_i64_from_py_list", array_i64_from_py_list);
+    c.bench_function("array_i64_from_py_tuple", array_i64_from_py_tuple);
 }
 
 criterion_group!(benches, criterion_benchmark);

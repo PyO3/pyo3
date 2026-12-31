@@ -28,6 +28,9 @@ on:
       verbose:
         type: boolean
         default: false
+      cache-warmup:
+        type: boolean
+        default: false
 
 env:
   UV_LOCKED: 1
@@ -57,23 +60,14 @@ jobs:
           check-latest: true
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           # workaround for the above, only available for 3.9
           python-version: ${{ inputs.os == 'macos-latest' && contains(fromJSON('["3.9"]'), inputs.python-version) && inputs.python-architecture == 'x64' && format('cpython-{0}-macos-x86-64', inputs.python-version) || '' }}
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
 
-      - name: Install Rust toolchain
-        shell: bash
-        env:
-          RUST_TOOLCHAIN: ${{ inputs.rust }}
-          RUST_TARGET: ${{ inputs.rust-target }}
-        run: |
-          # rust-src needed to correctly format errors, see #1865
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update --component rust-src --target "$RUST_TARGET" --allow-downgrade
-          rustup default "$RUST_TOOLCHAIN"
-
       # On windows 32 bit, we are running on an x64 host, so we need to specifically set the target
+      # before restoring the Rust cache.
       # NB we don't do this for *all* jobs because it breaks coverage of proc macros to have an
       # explicit target set.
       - name: Set Rust target for Windows 32-bit
@@ -82,24 +76,31 @@ jobs:
         run: |
           echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> $GITHUB_ENV
 
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
+        id: rust-cache
         with:
+          toolchain: ${{ inputs.rust }}
+          components: rust-src # Needed to correctly format errors, see #1865.
+          targets: ${{ inputs.rust-target }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
+          workspaces: |
+            .
+            pyo3-ffi-check
 
       - if: inputs.os == 'ubuntu-latest'
         name: Prepare LD_LIBRARY_PATH (Ubuntu only)
         run: echo LD_LIBRARY_PATH=${pythonLocation}/lib >> $GITHUB_ENV
 
       - if: inputs.rust == inputs.MSRV
-        name: Prepare MSRV package versions
-        run: uv run --isolated --only-group nox nox -s set-msrv-package-versions
+        name: Use MSRV lockfile
+        run: uv run --isolated --only-group nox nox -s use-msrv-lockfile
 
       - if: inputs.rust != 'stable'
         name: Ignore changed error messages for ui tests (still run for coverage)
         run: echo "UI_TEST=ignore" >> "$GITHUB_ENV"
 
       - uses: dorny/paths-filter@v4.0.3
-        if: ${{ inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy') }}
+        if: ${{ inputs.rust == 'stable' && !inputs.cache-warmup }}
         id: ffi-changes
         with:
           base: ${{ github.event.merge_group.base_ref }}
@@ -112,12 +113,25 @@ jobs:
               - '.github/workflows/build.yml'
 
       - name: Run pyo3-ffi-check
-        # TODO: investigate graalpy failures
-        if: ${{ endsWith(inputs.python-version, '-dev') || (steps.ffi-changes.outputs.changed == 'true' && inputs.rust == 'stable' && !startsWith(inputs.python-version, 'graalpy')) }}
+        if: >-
+          ${{
+            endsWith(inputs.python-version, '-dev') ||
+            (inputs.rust == 'stable' && (
+              (inputs.cache-warmup && steps.rust-cache.outputs.cache-hit != 'true') ||
+              (!inputs.cache-warmup && steps.ffi-changes.outputs.changed == 'true')
+            ))
+          }}
         run: uv run --isolated --only-group nox nox -s ffi-check
 
       - uses: $/.github/actions/prepare-coverage
         if: ${{ inputs.os != 'windows-11-arm' }} # https://github.com/rust-lang/rust/issues/150123
+
+      # The idea is to prevent any unwanted dependencies from entering the build
+      - name: Fetch locked dependencies for offline builds
+        shell: bash
+        run: |
+          cargo fetch --locked
+          echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
 
       - name: Build docs
         run: uv run --isolated --only-group nox nox -s docs

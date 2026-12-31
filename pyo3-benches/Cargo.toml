@@ -14,14 +14,11 @@ pyo3-build-config = { path = "../pyo3-build-config" }
 
 [dev-dependencies]
 chrono = { version = "0.4.25", default-features = false }
-codspeed-criterion-compat = "6.0"
-criterion = "0.8.0"
+codspeed-criterion-compat = { version = "6.0", default-features = false }
+jiff = "1.0"
 num-bigint = "0.4.3"
 rust_decimal = { version = "1.0.0", default-features = false }
 hashbrown = "0.17"
-
-[features]
-abi3 = ["pyo3/abi3"]
 
 [[bench]]
 name = "bench_any"
@@ -37,6 +34,10 @@ harness = false
 
 [[bench]]
 name = "bench_call"
+harness = false
+
+[[bench]]
+name = "bench_cast"
 harness = false
 
 [[bench]]
@@ -81,6 +82,10 @@ harness = false
 
 [[bench]]
 name = "bench_pyclass"
+harness = false
+
+[[bench]]
+name = "bench_refcount"
 harness = false
 
 [[bench]]

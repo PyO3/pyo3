@@ -11,14 +11,9 @@ runs:
     - name: Select Python
       shell: bash
       run: echo "UV_PYTHON=3.15" >> "$GITHUB_ENV"
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         save-cache: ${{ inputs.save-cache }}
-    - name: Install Rust toolchain
-      shell: bash
-      run: |
-        rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target wasm32-wasip1
-        rustup default stable
     - name: Install wasmtime
       uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
     - name: Resolve CPython version
@@ -41,8 +36,10 @@ runs:
       with:
         path: .nox/wasi
         key: wasi-${{ hashFiles('wasm/wasi/*', 'wasm/common.mk') }}-${{ hashFiles('noxfile.py') }}-${{ steps.python.outputs.version }}
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - uses: $/.github/actions/setup-rust
       with:
+        components: rust-src
+        targets: wasm32-wasip1
         save-if: ${{ inputs.save-cache }}
     - name: Prepare CPython source
       id: prepare

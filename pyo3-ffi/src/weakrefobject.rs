@@ -17,33 +17,30 @@ extern_libpython! {
     #[cfg(not(RustPython))]
     static mut _PyWeakref_CallableProxyType: PyTypeObject;
 
-    #[cfg(any(all(PyPy, not(Py_3_12)), RustPython))]
-    #[cfg_attr(PyPy, link_name = "PyPyWeakref_CheckRef")]
+    #[cfg(RustPython)]
     pub fn PyWeakref_CheckRef(op: *mut PyObject) -> c_int;
 
-    #[cfg(any(all(PyPy, not(Py_3_12)), RustPython))]
-    #[cfg_attr(PyPy, link_name = "PyPyWeakref_CheckRefExact")]
+    #[cfg(RustPython)]
     pub fn PyWeakref_CheckRefExact(op: *mut PyObject) -> c_int;
 
-    #[cfg(any(all(PyPy, not(Py_3_12)), RustPython))]
-    #[cfg_attr(PyPy, link_name = "PyPyWeakref_CheckProxy")]
+    #[cfg(RustPython)]
     pub fn PyWeakref_CheckProxy(op: *mut PyObject) -> c_int;
 }
 
 #[inline]
-#[cfg(not(any(all(PyPy, not(Py_3_12)), RustPython)))]
+#[cfg(not(RustPython))]
 pub unsafe fn PyWeakref_CheckRef(op: *mut PyObject) -> c_int {
     PyObject_TypeCheck(op, &raw mut _PyWeakref_RefType)
 }
 
 #[inline]
-#[cfg(not(any(all(PyPy, not(Py_3_12)), RustPython)))]
+#[cfg(not(RustPython))]
 pub unsafe fn PyWeakref_CheckRefExact(op: *mut PyObject) -> c_int {
     Py_IS_TYPE(op, &raw mut _PyWeakref_RefType)
 }
 
 #[inline]
-#[cfg(not(any(all(PyPy, not(Py_3_12)), RustPython)))]
+#[cfg(not(RustPython))]
 pub unsafe fn PyWeakref_CheckProxy(op: *mut PyObject) -> c_int {
     (Py_IS_TYPE(op, &raw mut _PyWeakref_ProxyType) > 0
         || Py_IS_TYPE(op, &raw mut _PyWeakref_CallableProxyType) > 0) as c_int
@@ -55,12 +52,9 @@ pub unsafe fn PyWeakref_Check(op: *mut PyObject) -> c_int {
 }
 
 extern_libpython! {
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyWeakref_NewRef")]
     pub fn PyWeakref_NewRef(ob: *mut PyObject, callback: *mut PyObject) -> *mut PyObject;
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyWeakref_NewProxy")]
     pub fn PyWeakref_NewProxy(ob: *mut PyObject, callback: *mut PyObject) -> *mut PyObject;
     #[cfg(not(Py_3_15))]
-    #[cfg_attr(all(PyPy, not(Py_3_12)), link_name = "PyPyWeakref_GetObject")]
     #[cfg_attr(
         Py_3_13,
         deprecated(note = "deprecated since Python 3.13. Use `PyWeakref_GetRef` instead.")

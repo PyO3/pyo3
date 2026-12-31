@@ -277,6 +277,8 @@ pub struct PyTypeObject {
     pub tp_versions_used: u16,
     #[cfg(Py_3_15)]
     pub _tp_iteritem: Option<object::_Py_iteritemfunc>,
+    #[cfg(Py_3_16)]
+    pub _tp_cache: *mut c_void,
 }
 
 #[cfg(Py_3_11)]

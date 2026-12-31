@@ -1,5 +1,4 @@
 target
-Cargo.lock
 /doc
 /gh-pages
 build/

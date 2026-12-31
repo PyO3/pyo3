@@ -87,7 +87,7 @@ impl PyByteArray {
                     .assume_owned_or_err(py)?
                     .cast_into_unchecked();
 
-            let buffer: *mut u8 = ffi::PyByteArray_AsString(pybytearray.as_ptr()).cast();
+            let buffer = pybytearray.data();
             debug_assert!(!buffer.is_null());
             // Zero-initialise the uninitialised bytearray
             core::ptr::write_bytes(buffer, 0u8, len);
@@ -269,7 +269,14 @@ impl<'py> PyByteArrayMethods<'py> for Bound<'py, PyByteArray> {
     #[inline]
     fn len(&self) -> usize {
         // non-negative Py_ssize_t should always fit into Rust usize
-        unsafe { ffi::PyByteArray_Size(self.as_ptr()) as usize }
+        #[cfg(not(Py_LIMITED_API))]
+        unsafe {
+            ffi::PyByteArray_GET_SIZE(self.as_ptr()) as usize
+        }
+        #[cfg(Py_LIMITED_API)]
+        unsafe {
+            ffi::PyByteArray_Size(self.as_ptr()) as usize
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -313,7 +320,14 @@ impl<'py> PyByteArrayMethods<'py> for Bound<'py, PyByteArray> {
 
 impl<'a> Borrowed<'a, '_, PyByteArray> {
     fn data(&self) -> *mut u8 {
-        unsafe { ffi::PyByteArray_AsString(self.as_ptr()).cast() }
+        #[cfg(not(Py_LIMITED_API))]
+        unsafe {
+            ffi::PyByteArray_AS_STRING(self.as_ptr()).cast()
+        }
+        #[cfg(Py_LIMITED_API)]
+        unsafe {
+            ffi::PyByteArray_AsString(self.as_ptr()).cast()
+        }
     }
 
     pub(crate) unsafe fn as_bytes(self) -> &'a [u8] {

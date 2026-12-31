@@ -16,7 +16,7 @@ env:
   UV_LOCKED: 1
   CARGO_TERM_COLOR: always
   NOX_DEFAULT_VENV_BACKEND: uv
-  UV_PYTHON: 3.14
+  UV_PYTHON: &latest_stable_python "3.15"
 
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - name: Run zizmor
@@ -47,14 +47,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rustfmt
-          rustup default stable
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt
+          cache: false
       - name: Check formatting and lints
         run: uv run --isolated --only-group nox nox -s fmt
 
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - name: resolve MSRV
         id: resolve-msrv
         run: echo MSRV=`python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])'` >> $GITHUB_OUTPUT
@@ -93,14 +93,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - name: Fetch merge base
         id: fetch_merge_base
         uses: $/.github/actions/fetch-merge-base
         with:
           base_ref: "refs/heads/${{ github.event.pull_request.base.ref }}"
           head_ref: "refs/pull/${{ github.event.pull_request.number }}/merge"
-      - uses: obi1kenobi/cargo-semver-checks-action@v2.9
+      - uses: obi1kenobi/cargo-semver-checks-action@v2.10
         with:
           baseline-rev: ${{ steps.fetch_merge_base.outputs.merge_base }}
 
@@ -111,29 +111,26 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        env:
-          RUST_TOOLCHAIN: ${{ needs.resolve.outputs.MSRV }}
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update --component rust-src
-          rustup default "$RUST_TOOLCHAIN"
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
+          toolchain: ${{ needs.resolve.outputs.MSRV }}
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
       # This is a smoke test to confirm that CI will run on MSRV (including dev dependencies)
       - name: Check with MSRV package versions
         run: |
-          uv run --isolated --only-group nox nox -s set-msrv-package-versions
+          uv run --isolated --only-group nox nox -s use-msrv-lockfile
           uv run --isolated --only-group nox nox -s check-all
 
     env:
       CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+      RUSTFLAGS: "-D warnings"
 
   clippy:
     needs: [fmt]
@@ -165,17 +162,16 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        env:
-          RUST_TOOLCHAIN: ${{ matrix.rust }}
-          RUST_TARGET: ${{ matrix.target }}
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update --component clippy,rust-src --target "$RUST_TARGET"
-          rustup default "$RUST_TOOLCHAIN"
+      - uses: $/.github/actions/setup-rust
+        with:
+          toolchain: ${{ matrix.rust }}
+          components: clippy,rust-src
+          targets: ${{ matrix.target }}
+          cache: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s clippy-all
@@ -196,16 +192,16 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        env:
-          RUST_TARGET: ${{ matrix.target }}
-        run: |
-          rustup toolchain install nightly --profile minimal --no-self-update --component clippy,rust-src --target "$RUST_TARGET" --allow-downgrade
-          rustup default nightly
+      - uses: $/.github/actions/setup-rust
+        with:
+          toolchain: nightly
+          components: clippy,rust-src
+          targets: ${{ matrix.target }}
+          cache: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s check-all
@@ -236,7 +232,7 @@ jobs:
       fail-fast: ${{ !contains(github.event.pull_request.labels.*.name, 'CI-no-fail-fast') }}
       matrix:
         rust: [stable]
-        python-version: ["3.14"]
+        python-version: [*latest_stable_python]
         platform:
           [
             {
@@ -274,7 +270,7 @@ jobs:
           # Test nightly Rust on PRs so that PR authors have a chance to fix nightly
           # failures, as nightly does not block merge.
           - rust: nightly
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -284,25 +280,23 @@ jobs:
           # Also test free-threaded Python just for latest Python version, on ubuntu
           # (run for all OSes on build-full)
           - rust: stable
-            python-version: "3.14t"
-            platform:
-              {
-                os: "ubuntu-latest",
-                python-architecture: "x64",
-                rust-target: "x86_64-unknown-linux-gnu",
-              }
-          # Also test Python 3.15 and 3.15t, on ubuntu
-          # (run for all OSes on build-full)
-          - rust: stable
-            python-version: "3.15"
-            platform:
-              {
-                os: "ubuntu-latest",
-                python-architecture: "x64",
-                rust-target: "x86_64-unknown-linux-gnu",
-              }
-          - rust: stable
             python-version: "3.15t"
+            platform:
+              {
+                os: "ubuntu-latest",
+                python-architecture: "x64",
+                rust-target: "x86_64-unknown-linux-gnu",
+              }
+          - rust: stable
+            python-version: "3.16-dev"
+            platform:
+              {
+                os: "ubuntu-latest",
+                python-architecture: "x64",
+                rust-target: "x86_64-unknown-linux-gnu",
+              }
+          - rust: stable
+            python-version: "3.16t-dev"
             platform:
               {
                 os: "ubuntu-latest",
@@ -345,7 +339,8 @@ jobs:
             "3.14t",
             "3.15",
             "3.15t",
-            "pypy3.11",
+            "3.16-dev",
+            "3.16t-dev",
             "pypy3.12",
             "graalpy25.4", # 3.13
           ]
@@ -370,7 +365,7 @@ jobs:
         include:
           # Test minimal supported Rust version
           - rust: ${{ needs.resolve.outputs.MSRV }}
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -380,7 +375,7 @@ jobs:
 
           # Test the `nightly` feature
           - rust: nightly
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -390,7 +385,7 @@ jobs:
 
           # Run rust beta to help catch toolchain regressions
           - rust: beta
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-latest",
@@ -400,7 +395,7 @@ jobs:
 
           # Test 32-bit Windows and x64 macOS only with the latest Python version
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "windows-latest",
@@ -408,7 +403,7 @@ jobs:
                 rust-target: "i686-pc-windows-msvc",
               }
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "macos-latest",
@@ -436,7 +431,7 @@ jobs:
               }
           # test latest Python on arm64 linux & windows runners
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "ubuntu-24.04-arm",
@@ -444,7 +439,7 @@ jobs:
                 rust-target: "aarch64-unknown-linux-gnu",
               }
           - rust: stable
-            python-version: "3.14t"
+            python-version: "3.15t"
             platform:
               {
                 os: "ubuntu-24.04-arm",
@@ -452,7 +447,7 @@ jobs:
                 rust-target: "aarch64-unknown-linux-gnu",
               }
           - rust: stable
-            python-version: "3.14"
+            python-version: *latest_stable_python
             platform:
               {
                 os: "windows-11-arm",
@@ -460,7 +455,7 @@ jobs:
                 rust-target: "aarch64-pc-windows-msvc",
               }
           - rust: stable
-            python-version: "3.14t"
+            python-version: "3.15t"
             platform:
               {
                 os: "windows-11-arm",
@@ -497,18 +492,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.10
         with:
           tool: valgrind
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s test-rust -- release skip-full
@@ -527,20 +518,16 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
+          toolchain: nightly
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      # TODO: unpin to nightly once the below is fixed
-      # https://github.com/RalfJung/cargo-careful/issues/55
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install nightly-2026-08-06 --profile minimal --no-self-update --component rust-src
-          rustup default nightly-2026-08-06
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.10
         with:
           tool: cargo-careful
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s test-rust -- careful skip-full
@@ -558,14 +545,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
+          toolchain: nightly
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install nightly --profile minimal --no-self-update --component rust-src --allow-downgrade
-          rustup default nightly
       - run: cargo rustdoc --lib --no-default-features --features full -Zunstable-options --config "build.rustdocflags=[\"--cfg\", \"docsrs\"]"
 
   emscripten:
@@ -613,16 +598,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - name: Test
         run: uv run --isolated --only-group nox nox -s ${{ matrix.session }}
@@ -635,14 +617,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13+debug"
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -657,14 +636,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.11+debug"
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
@@ -682,15 +658,11 @@ jobs:
           ref: ${{ needs.resolve.outputs.coverage-sha }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
           save-if: ${{ needs.resolve.outputs.save-cache }}
       - uses: $/.github/actions/prepare-coverage
@@ -718,18 +690,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.15"
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
+          toolchain: ${{ matrix.rust }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.10
         with:
           tool: cargo-hack,cargo-minimal-versions
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
       - run: uv run --isolated --only-group nox nox -s check-feature-powerset -- ${{ matrix.rust != 'stable' && 'minimal-versions' || '' }}
@@ -768,21 +737,16 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.resolve.outputs.coverage-sha }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: Swatinem/rust-cache@v2.9.3
+          python-version: *latest_stable_python
+      - uses: $/.github/actions/setup-rust
         with:
-          workspaces: examples/maturin-starter
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
           key: ${{ matrix.target }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
       - name: Setup cross-compiler packages
         if: ${{ matrix.apt-packages }}
         run: sudo apt-get install -y ${{ matrix.apt-packages }}
@@ -793,7 +757,7 @@ jobs:
         uses: PyO3/maturin-action@v1.51.0
         with:
           target: ${{ matrix.target }}
-          args: --profile=dev -m examples/maturin-starter/Cargo.toml ${{ matrix.flags }}
+          args: --profile=dev -m examples/templates/maturin-starter/Cargo.toml ${{ matrix.flags }}
           manylinux: ${{ matrix.manylinux }}
           docker-options: >-
             -e LLVM_PROFILE_FILE
@@ -805,7 +769,7 @@ jobs:
         uses: PyO3/maturin-action@v1.51.0
         with:
           target: ${{ matrix.target }}
-          args: --profile=dev -m examples/maturin-starter/Cargo.toml --features abi3 ${{ matrix.flags }}
+          args: --profile=dev -m examples/templates/maturin-starter/Cargo.toml --features abi3 ${{ matrix.flags }}
           manylinux: ${{ matrix.manylinux }}
           docker-options: >-
             -e LLVM_PROFILE_FILE
@@ -829,14 +793,15 @@ jobs:
           ref: ${{ needs.resolve.outputs.coverage-sha }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ env.UV_PYTHON }}
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ needs.resolve.outputs.save-cache }}
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src --target x86_64-pc-windows-gnu,x86_64-pc-windows-msvc
-          rustup default stable
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rust-src
+          targets: x86_64-pc-windows-gnu,x86_64-pc-windows-msvc
+          cache: false
       # load cache (prepared in ci-cache-warmup.yml)
       - uses: actions/cache/restore@v6.1.0
         with:
@@ -887,21 +852,15 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        shell: bash
-        env:
-          RUST_TARGET: ${{ matrix.platform.rust-target }}
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --target "$RUST_TARGET"
-          rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
           architecture: ${{ matrix.platform.python-architecture }}
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          targets: ${{ matrix.platform.rust-target }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s test-introspection
@@ -916,14 +875,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s test-introspection
@@ -936,21 +894,18 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-emscripten
-          rustup default stable
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: *latest_stable_python
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: "6.0.13"
           actions-cache-folder: emsdk-cache
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: $/.github/actions/setup-rust
         with:
+          targets: wasm32-unknown-emscripten
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s test-introspection-wasm
@@ -962,19 +917,19 @@ jobs:
       # If one platform fails, allow the rest to keep testing if `CI-no-fail-fast` label is present
       fail-fast: ${{ !contains(github.event.pull_request.labels.*.name, 'CI-no-fail-fast') }}
       matrix:
-        checker: [mypy, pyrefly]
+        checker: [mypy, pyrefly, ty]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rust-src
+          cache: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v10.4.0
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --project .. --isolated --only-group nox nox -s ${{matrix.checker}}
@@ -988,14 +943,14 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --no-self-update --component rust-src
-          rustup default stable
-      - uses: actions/setup-python@v7.0.0
+      - uses: $/.github/actions/setup-rust
         with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v10.3.0
+          components: rust-src
+          cache: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: *latest_stable_python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
       - run: uv run --isolated --only-group nox nox -s verify-nostd
