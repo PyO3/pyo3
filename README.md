@@ -204,6 +204,7 @@ about this topic.
 - [epyxid](https://github.com/shpaker/epyxid) _Fast, globally unique and sortable XID generator, a Python binding to [xid-rs](https://github.com/kazk/xid-rs)._
 - [fastbloom](https://github.com/yankun1992/fastbloom) _A fast [bloom filter](https://github.com/yankun1992/fastbloom#BloomFilter) | [counting bloom filter](https://github.com/yankun1992/fastbloom#countingbloomfilter) implemented by Rust for Rust and Python!_
 - [fastuuid](https://github.com/thedrow/fastuuid/) _Python bindings to Rust's UUID library._
+- [fast-litellm](https://github.com/neul-labs/fast-litellm) _Beta LiteLLM extension with opt in Rust routing and standalone rate limiting, pooling and token counting._
 - [fast-paseto](https://github.com/CodingCogs-OSS/Fast-Paseto) _High-performance PASETO (Platform-Agnostic Security Tokens) implementation with Python bindings._
 - [feos](https://github.com/feos-org/feos) _Lightning fast thermodynamic modeling in Rust with fully developed Python interface._
 - [finalytics](https://github.com/Nnamdi-sys/finalytics) _Investment Analysis library in Rust | Python._
