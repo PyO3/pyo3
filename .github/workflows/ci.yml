@@ -496,7 +496,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: taiki-e/install-action@v2.91.10
+      - uses: taiki-e/install-action@v2.91.11
         with:
           tool: valgrind
       - uses: astral-sh/setup-uv@v10.4.2
@@ -524,7 +524,7 @@ jobs:
           toolchain: nightly
           components: rust-src
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: taiki-e/install-action@v2.91.10
+      - uses: taiki-e/install-action@v2.91.11
         with:
           tool: cargo-careful
       - uses: astral-sh/setup-uv@v10.4.2
@@ -695,7 +695,7 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
           save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'CI-save-pr-cache') }}
-      - uses: taiki-e/install-action@v2.91.10
+      - uses: taiki-e/install-action@v2.91.11
         with:
           tool: cargo-hack,cargo-minimal-versions
       - uses: astral-sh/setup-uv@v10.4.2
