@@ -121,6 +121,8 @@
 //! [`Py`]: Py
 use crate::conversion::IntoPyObject;
 use crate::err::{self, PyResult};
+#[cfg(all(Py_3_14, not(any(PyPy, GraalPy, RustPython, Py_LIMITED_API))))]
+use crate::init_config::{InitializeFromConfigError, PyInitConfig};
 use crate::internal::state::{AttachGuard, SuspendAttach};
 use crate::types::any::PyAnyMethods;
 use crate::types::code::PyCodeInput;
@@ -474,6 +476,37 @@ impl Python<'_> {
     #[cfg(not(any(PyPy, GraalPy)))]
     pub fn initialize() {
         crate::interpreter_lifecycle::initialize();
+    }
+
+    /// Initializes the python interpreter from configuration.
+    ///
+    /// # Panic
+    /// Panics if the interpreter is already initialized or if initialization fails.
+    #[cfg(all(Py_3_14, not(any(PyPy, GraalPy, RustPython, Py_LIMITED_API))))]
+    #[inline]
+    pub fn initialize_from_init_config(config: PyInitConfig) {
+        match Self::try_initialize_from_init_config(config) {
+            Ok(()) => (),
+            Err(InitializeFromConfigError::Exit(code)) => cfg_select! {
+                wip_feature_std => std::process::exit(code),
+                _ => panic!("python interpreter requested exit with code: {code}"),
+            },
+            Err(InitializeFromConfigError::Message(message)) => panic!("{message}"),
+        }
+    }
+
+    /// Initializes the python interpreter from the configuration.
+    ///
+    /// # Panic
+    /// Panics if the interpreter is already initialized.
+    // NOTE: this is not pub because we don't have a way to cleanly handle errors
+    //       in the import site.
+    #[cfg(all(Py_3_14, not(any(PyPy, GraalPy, RustPython, Py_LIMITED_API))))]
+    #[inline]
+    fn try_initialize_from_init_config(
+        config: PyInitConfig,
+    ) -> Result<(), InitializeFromConfigError> {
+        crate::interpreter_lifecycle::initialize_from_config(config)
     }
 
     /// Like [`Python::attach`] except Python interpreter state checking is skipped.

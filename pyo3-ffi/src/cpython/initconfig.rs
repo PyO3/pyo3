@@ -256,7 +256,7 @@ extern_libpython! {
     pub fn PyInitConfig_GetInt(
         config: *mut PyInitConfig,
         name: *const c_char,
-        value: *mut u64,
+        value: *mut i64,
     ) -> c_int;
     pub fn PyInitConfig_GetStr(
         config: *mut PyInitConfig,
@@ -271,7 +271,7 @@ extern_libpython! {
     ) -> c_int;
     pub fn PyInitConfig_FreeStrList(length: usize, items: *mut *mut c_char);
 
-    pub fn PyInitConfig_SetInt(config: *mut PyInitConfig, name: *const c_char, value: u64)
+    pub fn PyInitConfig_SetInt(config: *mut PyInitConfig, name: *const c_char, value: i64)
     -> c_int;
     pub fn PyInitConfig_SetStr(
         config: *mut PyInitConfig,
@@ -288,7 +288,7 @@ extern_libpython! {
     pub fn PyInitConfig_AddModule(
         config: *mut PyInitConfig,
         name: *const c_char,
-        initfunc: extern "C" fn() -> *mut PyObject,
+        initfunc: unsafe extern "C" fn() -> *mut PyObject,
     ) -> c_int;
 
     pub fn Py_InitializeFromInitConfig(config: *mut PyInitConfig) -> c_int;
