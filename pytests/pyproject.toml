@@ -20,6 +20,41 @@ classifiers = [
 ]
 requires-python = ">=3.9"
 
+[tool.uv]
+cache-keys = [
+    # The extension and the recipe modules included by src/lib.rs.
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "build.rs" },
+    { file = "MODULE_DOC.md" },
+    { file = "src/**" },
+    { file = "../examples/recipes/decorator/src/**" },
+    { file = "../examples/recipes/getitem/src/**" },
+    { file = "../examples/recipes/word-count/src/**" },
+    # PyO3 and its local Rust dependencies, including uncommitted changes.
+    { file = "../Cargo.toml" },
+    { file = "../Cargo.lock" },
+    { file = "../build.rs" },
+    { file = "../src/**" },
+    { file = "../guide/pyclass-parameters.md" },
+    { file = "../pyo3-build-config/Cargo.toml" },
+    { file = "../pyo3-build-config/src/**" },
+    { file = "../pyo3-ffi/Cargo.toml" },
+    { file = "../pyo3-ffi/build.rs" },
+    { file = "../pyo3-ffi/src/**" },
+    { file = "../pyo3-macros/Cargo.toml" },
+    { file = "../pyo3-macros/src/**" },
+    { file = "../pyo3-macros-backend/Cargo.toml" },
+    { file = "../pyo3-macros-backend/build.rs" },
+    { file = "../pyo3-macros-backend/src/**" },
+    # Nox and CI can build the same package with different features or targets.
+    { env = "MATURIN_PEP517_ARGS" },
+    { env = "CARGO_BUILD_TARGET" },
+    { env = "CARGO_ENCODED_RUSTFLAGS" },
+    { env = "RUSTFLAGS" },
+    { env = "PYO3_WIP_NO_STD" },
+]
+
 [tool.ty.environment]
 python-version = "3.14"  # Same as the version the nox session runs on
 

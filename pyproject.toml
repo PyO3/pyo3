@@ -75,6 +75,9 @@ members = [
   "examples/templates/maturin-starter-nostd",
   "examples/templates/plugin/plugin_api",
   "examples/templates/setuptools-rust-starter",
+  "pyo3-ffi/examples/string-sum",
+  # TODO: Add pyo3-ffi/examples/sequential when PyO3 drops Python 3.11 support,
+  # then remove its standalone uv.lock.
 ]
 
 [tool.uv.dependency-groups]

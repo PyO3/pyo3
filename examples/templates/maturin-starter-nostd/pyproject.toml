@@ -17,3 +17,32 @@ classifiers = [
 
 [dependency-groups]
 test = ["pytest"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**" },
+    { file = "maturin_starter_nostd/**/*.py" },
+    # PyO3 is a path dependency in the checkout.
+    { file = "../../../Cargo.toml" },
+    { file = "../../../Cargo.lock" },
+    { file = "../../../build.rs" },
+    { file = "../../../src/**" },
+    { file = "../../../guide/pyclass-parameters.md" },
+    { file = "../../../pyo3-build-config/Cargo.toml" },
+    { file = "../../../pyo3-build-config/src/**" },
+    { file = "../../../pyo3-ffi/Cargo.toml" },
+    { file = "../../../pyo3-ffi/build.rs" },
+    { file = "../../../pyo3-ffi/src/**" },
+    { file = "../../../pyo3-macros/Cargo.toml" },
+    { file = "../../../pyo3-macros/src/**" },
+    { file = "../../../pyo3-macros-backend/Cargo.toml" },
+    { file = "../../../pyo3-macros-backend/build.rs" },
+    { file = "../../../pyo3-macros-backend/src/**" },
+    { env = "MATURIN_PEP517_ARGS" },
+    { env = "CARGO_BUILD_TARGET" },
+    { env = "CARGO_ENCODED_RUSTFLAGS" },
+    { env = "RUSTFLAGS" },
+    { env = "PYO3_WIP_NO_STD" },
+]

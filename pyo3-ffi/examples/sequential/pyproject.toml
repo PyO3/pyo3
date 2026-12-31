@@ -18,3 +18,22 @@ requires-python = ">=3.12"
 
 [project.optional-dependencies]
 dev = ["pytest"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "build.rs" },
+    { file = "src/**" },
+    { file = "../../../Cargo.toml" },
+    { file = "../../../Cargo.lock" },
+    { file = "../../Cargo.toml" },
+    { file = "../../build.rs" },
+    { file = "../../src/**" },
+    { file = "../../../pyo3-build-config/Cargo.toml" },
+    { file = "../../../pyo3-build-config/src/**" },
+    { env = "MATURIN_PEP517_ARGS" },
+    { env = "CARGO_BUILD_TARGET" },
+    { env = "CARGO_ENCODED_RUSTFLAGS" },
+    { env = "RUSTFLAGS" },
+]

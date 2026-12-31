@@ -1,5 +1,5 @@
 [template]
-ignore = [".nox"]
+ignore = [".nox", "uv.lock"]
 
 [hooks]
 pre = [".template/pre-script.rhai"]

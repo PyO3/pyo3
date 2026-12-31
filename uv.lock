@@ -20,6 +20,7 @@ members = [
     "pyo3-introspection",
     "pyo3-pytests",
     "setuptools-rust-starter",
+    "string-sum",
 ]
 
 [[package]]
@@ -1726,6 +1727,21 @@ test = [
 
 [package.metadata.requires-dev]
 test = [{ name = "pytest" }]
+
+[[package]]
+name = "string-sum"
+version = "0.1.0"
+source = { editable = "pyo3-ffi/examples/string-sum" }
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
+    { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'" }]
+provides-extras = ["dev"]
 
 [[package]]
 name = "test-results-parser"
