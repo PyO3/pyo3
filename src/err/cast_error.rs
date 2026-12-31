@@ -49,7 +49,7 @@ impl<'a, 'py> CastError<'a, 'py> {
     /// Create a new `CastError` representing a failure to interpret a smart pointer to
     /// `from` as a type from the given `classinfo`.
     ///
-    /// As with [`PyTypeCheck::classinfo_object`][crate::PyTypeCheck::classinfo_object],
+    /// As with [`PyTypeCheck::classinfo_object`],
     /// valid `classinfo` values are those which can be used with `isinstance`, such as `type`
     /// objects, tuples of `type` objects, or `typing.Union` instances.
     #[inline]
