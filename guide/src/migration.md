@@ -2713,6 +2713,7 @@ There can be two fixes:
    After:
 
    ```rust,no_run
+   # #![allow(deprecated)]
    # #![allow(dead_code)]
    use pyo3::prelude::*;
 
