@@ -12,7 +12,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-target-lexicon = "0.13.3"
+target-lexicon = "0.13.6"
 
 [features]
 default = []
