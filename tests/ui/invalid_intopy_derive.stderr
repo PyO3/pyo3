@@ -186,4 +186,16 @@ error: `rename_all` is useless on tuple structs and variants.
 188 |     #[pyo3(rename_all = "camelCase")]
     |            ^^^^^^^^^^
 
-error: aborting due to 29 previous errors
+error: `unit_as_str` is unsupported for structs
+   --> tests/ui/invalid_intopy_derive.rs:200:8
+    |
+200 | #[pyo3(unit_as_str)]
+    |        ^^^^^^^^^^^
+
+error: Useless variant `unit_as_str` - enum is already annotated with `unit_as_str`
+   --> tests/ui/invalid_intopy_derive.rs:207:12
+    |
+207 |     #[pyo3(unit_as_str)]
+    |            ^^^^^^^^^^^
+
+error: aborting due to 31 previous errors

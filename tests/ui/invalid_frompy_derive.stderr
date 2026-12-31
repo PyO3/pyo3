@@ -278,4 +278,16 @@ error: Useless variant `rename_all` - enum is already annotated with `rename_all
 300 |     #[pyo3(rename_all = "camelCase")]
     |            ^^^^^^^^^^
 
-error: aborting due to 43 previous errors
+error: `unit_as_str` is unsupported for structs
+   --> tests/ui/invalid_frompy_derive.rs:306:8
+    |
+306 | #[pyo3(unit_as_str)]
+    |        ^^^^^^^^^^^
+
+error: Useless variant `unit_as_str` - enum is already annotated with `unit_as_str`
+   --> tests/ui/invalid_frompy_derive.rs:313:12
+    |
+313 |     #[pyo3(unit_as_str)]
+    |            ^^^^^^^^^^^
+
+error: aborting due to 45 previous errors

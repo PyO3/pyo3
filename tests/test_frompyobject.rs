@@ -629,6 +629,8 @@ fn test_unit_enum_variants() {
 pub enum MixedUnitEnum {
     #[pyo3(unit_as_str, rename_all = "SCREAMING_SNAKE_CASE")]
     ShapeOfUnn,
+    #[pyo3(unit_as_str)]
+    MarkOfPride,
     Number(usize),
     Caught(String),
     #[pyo3(unit_as_str)]
@@ -642,6 +644,12 @@ fn test_unit_enum_variant_mixed_with_other_variants() {
         assert_eq!(
             charm.extract::<MixedUnitEnum>().unwrap(),
             MixedUnitEnum::ShapeOfUnn
+        );
+
+        let charm = "MarkOfPride".into_pyobject(py).unwrap();
+        assert_eq!(
+            charm.extract::<MixedUnitEnum>().unwrap(),
+            MixedUnitEnum::MarkOfPride
         );
 
         let pair = 1usize.into_pyobject(py).unwrap();

@@ -302,4 +302,17 @@ enum UselessRenameAllEnum {
     Tuple { inner_field: String },
 }
 
+#[derive(FromPyObject)]
+#[pyo3(unit_as_str)]
+//~^ ERROR: `unit_as_str` is unsupported for structs
+struct UnitAsStrStruct(String);
+
+#[derive(FromPyObject)]
+#[pyo3(unit_as_str)]
+enum UselessUnitAsStrEnum {
+    #[pyo3(unit_as_str)]
+//~^ ERROR: Useless variant `unit_as_str` - enum is already annotated with `unit_as_str`
+    Tuple { inner_field: String },
+}
+
 fn main() {}
